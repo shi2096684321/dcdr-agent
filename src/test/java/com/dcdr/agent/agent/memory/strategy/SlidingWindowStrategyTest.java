@@ -77,6 +77,15 @@ class SlidingWindowStrategyTest {
     }
 
     @Test
+    @DisplayName("上限为 0 表示不限制 —— 上下文交给 token 预算控制, 不再按条数截断")
+    void zeroMeansUnlimited() {
+        ContextStrategy.View view = strategy(0).apply("s1", null, dialogue(50), 300_000);
+
+        assertEquals(100, view.messages().size(), "0 = 保留全部对话消息");
+        assertNull(view.notice(), "不限制就不该弹窗口提示");
+    }
+
+    @Test
     @DisplayName("空历史: 返回空列表, 不抛异常")
     void handlesEmptyHistory() {
         ContextStrategy.View view = strategy(4).apply("s1", null, List.of(), 300_000);

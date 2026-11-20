@@ -140,7 +140,9 @@ agent:
     strategy: summary
 
     # 滑动窗口策略的条数上限(仅 strategy=sliding-window 或摘要降级时生效)
-    max-messages: 20
+    # 0 = 不限制(默认): 上下文大小由 token 预算(compaction.trigger-tokens)控制,
+    # 条数窗口只在需要"硬性丢弃早期对话"时才配成正数。
+    max-messages: 0
     storage: memory
     # 上下文上限提示: 估算 token 达到上限的 warn-ratio 时, 建议用户开启新对话
     context-token-limit: 300000

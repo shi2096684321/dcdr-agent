@@ -35,7 +35,10 @@ public class SlidingWindowStrategy implements ContextStrategy {
     public View apply(String sessionId, String userId, List<Message> fullHistory, int contextLimit) {
         if (fullHistory == null || fullHistory.isEmpty()) return View.of(List.of());
 
-        int maxMessages = Math.max(1, properties.getMemory().getMaxMessages());
+        // 0 / 负数 = 不限制。V3.4 起上下文大小由 token 预算(摘要压缩)控制, 条数窗口只在
+        // 需要"硬性丢弃早期对话"时才显式配成正数 —— 它不该在降级路径里悄悄把历史砍掉。
+        int maxMessages = properties.getMemory().getMaxMessages();
+        if (maxMessages <= 0) return View.of(fullHistory);
         List<Message> systemMsgs = new ArrayList<>();
         List<Message> others = new ArrayList<>();
         for (Message m : fullHistory) {

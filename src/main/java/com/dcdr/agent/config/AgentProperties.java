@@ -22,7 +22,8 @@ public class AgentProperties {
 
     @Data
     public static class MemoryConfig {
-        private int maxMessages = 6;
+        /** 滑动窗口条数上限; <=0 表示不限制(默认), 上下文交给 token 预算控制 */
+        private int maxMessages = 0;
         private String storage = "memory";
         /** 估算上下文 token 上限, 达到 warn-ratio 比例时提示用户开启新对话 */
         private int contextTokenLimit = 8000;
