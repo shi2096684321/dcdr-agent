@@ -57,9 +57,9 @@ class SessionSourceTest {
         String uid = newUser();
         sessionManager.createSession("我的对话", null, uid);
         sessionManager.createSession("定时任务 · 早报", null, uid,
-                SessionSource.SCHEDULE.code(), "sched_a");
+                SessionSource.SCHEDULE.code(), "sched_a", SessionMode.AGENT);
         sessionManager.createSession("工作流 · 抓取", null, uid,
-                SessionSource.WORKFLOW.code(), "wf_a");
+                SessionSource.WORKFLOW.code(), "wf_a", SessionMode.AGENT);
 
         List<SessionDTO> list = sessionManager.listSessions(uid, false, SessionSource.parseFilter(null));
 
@@ -74,9 +74,9 @@ class SessionSourceTest {
         String uid = newUser();
         sessionManager.createSession("我的对话", null, uid);
         sessionManager.createSession("定时任务 · 早报", null, uid,
-                SessionSource.SCHEDULE.code(), "sched_b");
+                SessionSource.SCHEDULE.code(), "sched_b", SessionMode.AGENT);
         sessionManager.createSession("工作流 · 抓取", null, uid,
-                SessionSource.WORKFLOW.code(), "wf_b");
+                SessionSource.WORKFLOW.code(), "wf_b", SessionMode.AGENT);
 
         List<SessionDTO> automation = sessionManager.listSessions(uid, false,
                 SessionSource.parseFilter("automation"));
@@ -96,11 +96,11 @@ class SessionSourceTest {
         String uid = newUser();
         for (int i = 0; i < 5; i++) {
             sessionManager.createSession("定时任务 · 第 " + i + " 次", null, uid,
-                    SessionSource.SCHEDULE.code(), "sched_keep");
+                    SessionSource.SCHEDULE.code(), "sched_keep", SessionMode.AGENT);
         }
         // 另一个任务的数据不能被连带清掉
         sessionManager.createSession("定时任务 · 别的任务", null, uid,
-                SessionSource.SCHEDULE.code(), "sched_other");
+                SessionSource.SCHEDULE.code(), "sched_other", SessionMode.AGENT);
 
         sessionManager.trimAutoSessions(SessionSource.SCHEDULE.code(), "sched_keep", 2);
 

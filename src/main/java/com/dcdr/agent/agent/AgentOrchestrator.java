@@ -19,6 +19,7 @@ import com.dcdr.agent.agent.governance.CostSource;
 import com.dcdr.agent.agent.governance.CostTracker;
 import com.dcdr.agent.config.SystemPromptProperties;
 import com.dcdr.agent.agent.session.SessionManager;
+import com.dcdr.agent.agent.session.SessionMode;
 import com.dcdr.agent.audit.AuditService;
 import com.dcdr.agent.dto.ChatChunk;
 import com.dcdr.agent.dto.ChatRequest;
@@ -48,6 +49,7 @@ import com.dcdr.agent.workspace.WorkspaceContextHolder;
 import com.dcdr.agent.workspace.WorkspacePromptProvider;
 import com.dcdr.agent.tool.ToolInventory;
 import com.dcdr.agent.tool.ToolRegistry;
+import com.dcdr.agent.tool.ToolScope;
 import com.dcdr.agent.tool.websearch.WebSearchTool;
 import com.dcdr.agent.tool.websearch.WebExtractTool;
 import com.dcdr.agent.tool.ToolInfo;
@@ -389,7 +391,8 @@ public class AgentOrchestrator {
             String forcedKbNotice,   // 强制检索的即时提示(空结果时告知用户"未找到", 命中时为 null)
             List<String> agenticKbIds,   // Agentic 语义触发的工具检索范围(未显式选择时含用户全部自有库)
             WorkspaceAccess workspaceAccess, // 工作区授权档位(null=未绑定), 决定注入哪些工作区工具
-            List<Message> volatileFragments  // 档位三: 每轮都变的 system 片段(记忆/时间/RAG), 追加在本轮 user 之后
+            List<Message> volatileFragments, // 档位三: 每轮都变的 system 片段(记忆/时间/RAG), 追加在本轮 user 之后
+            SessionMode sessionMode          // 会话用途(V4.0): 决定是否给工作区工具, 见 ToolScope
     ) {}
 
     /** 图片预处理结果(含路由元信息, 用于落库与前端提示) */
@@ -492,16 +495,19 @@ public class AgentOrchestrator {
                         // + OpenAI Map(legacy 手写 Provider 回退), 各 Provider 按需取用
                         // V3.3 F-49: 再叠加工作区授权档位 —— READ 档下写/删工具根本不注入,
                         // 而不是注入后等执行期 403(那会白烧一轮, 模型还会换参数重试)
+                        // V4.0: 还要叠加会话用途 —— 对话会话零文件工具, 工作会话未绑空间时同样零
                         final WorkspaceAccess workspaceAccess = ctx.workspaceAccess();
+                        final ToolScope toolScope = ctx.sessionMode() == SessionMode.AGENT
+                                ? ToolScope.AGENT : ToolScope.CHAT;
                         List<Map<String, Object>> toolDefs = toolRegistry.getStreamingToolDefinitionsFiltered(
-                                ctx.agentAllowedTools(), workspaceAccess);
+                                ctx.agentAllowedTools(), workspaceAccess, toolScope);
                         // V3.2: 工具定义是每轮重发的上下文成本, 超阈值说明该做合并/裁剪了
                         toolInventory.warnIfContextTooLarge(toolDefs.size());
                         if (provider.supportsFunctionCalling() && !toolDefs.isEmpty()) {
                             request.setTools(toolDefs);
                             request.setToolSpecifications(
                                     toolRegistry.getStreamingToolSpecificationsFiltered(
-                                            ctx.agentAllowedTools(), workspaceAccess));
+                                            ctx.agentAllowedTools(), workspaceAccess, toolScope));
                         }
 
                         // 流式调用模型
@@ -3112,7 +3118,9 @@ public class AgentOrchestrator {
                 // 档位在准备阶段解析: 这里在 boundedElastic 上, 允许查库; 流式主链路里不应该再打 DB
                 workspacePromptProvider.accessForSession(sessId),
                 // 档位三: 每轮都变的内容, 由 chat 主链路追加在「本轮 user 消息之后」
-                volatileTail);
+                volatileTail,
+                // 会话用途同样在准备阶段解析(V4.0): 工具注入期据此决定给不给工作区工具
+                sessionManager.getSessionMode(sessId));
     }
 
     /**

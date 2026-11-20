@@ -5,6 +5,7 @@ import com.dcdr.agent.dto.MemoryDtos.MemoryView;
 import com.dcdr.agent.dto.MemoryDtos.SaveRequest;
 import com.dcdr.agent.tool.ToolInfo;
 import com.dcdr.agent.tool.ToolRegistry;
+import com.dcdr.agent.tool.ToolScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -213,7 +214,7 @@ class MemoryToolTest {
 
         // ① 暴露: schema 构建失败时 ToolRegistry 会"注册执行但不暴露给 LLM"(见其 register 的 catch),
         //    模型就永远看不到这个工具 —— 表现是"说了记住毫无反应", 且没有任何报错
-        assertTrue(registry.getStreamingToolSpecificationsFiltered(null).stream()
+        assertTrue(registry.getStreamingToolSpecificationsFiltered(null, ToolScope.PLATFORM).stream()
                         .anyMatch(s -> "memory".equals(s.name())),
                 "工具没进流式工具清单: 先查 MemoryTool.getParameters() 的 schema 是否构建失败");
 

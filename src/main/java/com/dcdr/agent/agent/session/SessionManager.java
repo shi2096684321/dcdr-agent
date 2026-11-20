@@ -66,25 +66,32 @@ public class SessionManager {
                 + String.format("%06x", ThreadLocalRandom.current().nextInt(0x1000000));
     }
 
-    /** 创建新会话(带 userId, V2.2 数据隔离) */
+    /** 创建新会话(带 userId, V2.2 数据隔离); 用途缺省为对话 */
     @Transactional
     public SessionDTO createSession(String title, String model, String userId) {
-        return createSession(title, model, userId, SessionSource.USER.code(), null);
+        return createSession(title, model, userId, SessionSource.USER.code(), null, SessionMode.CHAT);
     }
 
     /**
-     * 创建新会话(带来源, V3.3)。
+     * 创建新会话(带来源 V3.3 + 用途 V4.0)。
      * <p>
      * 定时任务 / 工作流执行时用 {@link SessionSource#SCHEDULE} / {@link SessionSource#WORKFLOW},
      * 并把任务或工作流 ID 放进 {@code sourceRef} —— 这两件事决定了它会不会出现在对话侧边栏,
      * 以及保留数量按什么粒度收敛。
+     * <p>
+     * <b>用途必须显式传, 且自动执行链路一律传 {@link SessionMode#AGENT}</b>:
+     * 它们本来就在用户目录里干活, 建成对话会话后会在工具过滤生效那天悄然失去文件能力
+     * (表现只是"模型说它没有工具")。刻意不提供省略用途的重载 —— 多一个默认 chat 的入口,
+     * 就多一处会漏传的地方。
      *
      * @param source    会话来源 code, 见 {@link SessionSource}
      * @param sourceRef 来源聚合 ID(定时任务 ID / 工作流 ID); 用户会话为 null
+     * @param mode      会话用途, 见 {@link SessionMode}; null 按对话处理(收窄的一侧)
      */
     @Transactional
     public SessionDTO createSession(String title, String model, String userId,
-                                    String source, String sourceRef) {
+                                    String source, String sourceRef, SessionMode mode) {
+        SessionMode effectiveMode = mode != null ? mode : SessionMode.CHAT;
         String id = nextSessionId();
         LocalDateTime now = LocalDateTime.now();
         SessionEntity entity = new SessionEntity();
@@ -95,14 +102,15 @@ public class SessionManager {
         entity.setUserId(userId);
         entity.setSource(source == null || source.isBlank() ? SessionSource.USER.code() : source);
         entity.setSourceRef(sourceRef);
+        entity.setMode(effectiveMode.code());
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         sessionRepository.save(entity);
 
         // V3.1: 不再把用户角色设定写为独立 system 消息(用户文本不得以系统指令身份生效),
         // 仅存 sessions.system_prompt 字段, 对话时由 AgentOrchestrator 包装后注入(平台包壳)。
-        log.info("创建会话: {} (user={}, source={}, sourceRef={}, title={})",
-                id, userId, entity.getSource(), sourceRef, entity.getTitle());
+        log.info("创建会话: {} (user={}, source={}, sourceRef={}, mode={}, title={})",
+                id, userId, entity.getSource(), sourceRef, entity.getMode(), entity.getTitle());
         return toDTO(entity);
     }
 
@@ -117,15 +125,39 @@ public class SessionManager {
         return sessionRepository.findByIdAndUserId(id, userId).map(SessionManager::toDTO).orElse(null);
     }
 
-    /** 获取指定来源的会话列表 (不分用户, 供认证关闭的多用户兼容模式使用) */
+    /**
+     * 取会话用途(V4.0), 供工具注入期决定给不给工作区工具({@code AgentOrchestrator} 准备阶段)。
+     * <p>
+     * 只查一列: 注入期每轮都要这个值, 而完整 DTO 会带上知识库解析、反馈回填等无关开销。
+     * 会话不存在时按对话处理 —— 构造不出"能干活的会话"这个状态, 交给后续步骤报"会话不存在"。
+     */
+    public SessionMode getSessionMode(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) return SessionMode.CHAT;
+        return sessionRepository.findById(sessionId)
+                .map(SessionEntity::getMode)
+                .map(SessionMode::ofStored)
+                .orElse(SessionMode.CHAT);
+    }
+
+    /** 获取指定来源的会话列表 (不分用户, 供认证关闭的多用户兼容模式使用); 不按用途过滤 */
     public List<SessionDTO> listSessions(List<String> sources) {
-        return sessionRepository.findBySourceInOrderByUpdatedAtDesc(sources).stream()
+        return listSessions(sources, SessionMode.allCodes());
+    }
+
+    /** 获取指定来源 + 用途的会话列表 (不分用户, 供认证关闭的多用户兼容模式使用) */
+    public List<SessionDTO> listSessions(List<String> sources, List<String> modes) {
+        return sessionRepository.findBySourceInAndModeInOrderByUpdatedAtDesc(sources, modes).stream()
                 .map(SessionManager::toDTO)
                 .toList();
     }
 
+    /** 获取会话列表(V2.2 数据隔离, V3.3 按来源筛选); 不按用途过滤 */
+    public List<SessionDTO> listSessions(String userId, boolean isAdmin, List<String> sources) {
+        return listSessions(userId, isAdmin, sources, SessionMode.allCodes());
+    }
+
     /**
-     * 获取会话列表(V2.2 数据隔离, V3.3 按来源筛选)。
+     * 获取会话列表(V2.2 数据隔离, V3.3 按来源筛选, V4.0 再按用途筛选)。
      * <p>
      * V3.1 F-41: 管理员返回全部会话; 普通用户仅自己的。
      * {@code userId == null}(认证关闭)退化为全部, 兼容 V2.1 单用户部署。
@@ -133,10 +165,14 @@ public class SessionManager {
      * {@code sources} 由 {@link SessionSource#parseFilter} 解析: 对话侧边栏只传
      * {@code user}, 「任务对话」传 {@code schedule + workflow}。筛选放在服务端而非前端,
      * 是为了让"自动执行产生的会话"在接口层面就不可能漏进对话列表。
+     * <p>
+     * {@code modes} 由 {@link SessionMode#parseFilter} 解析: 「对话」传 {@code chat},
+     * 「空间」传 {@code agent}, 不传则是全部取值(= 不过滤)。用途不做前端二次过滤,
+     * 同一条理由: 想让它"不可能出现在对面那个列表里", 只能落在 SQL 的 where 上。
      */
-    public List<SessionDTO> listSessions(String userId, boolean isAdmin, List<String> sources) {
-        if (isAdmin || userId == null) return listSessions(sources);
-        return sessionRepository.findByUserIdAndSourceInOrderByUpdatedAtDesc(userId, sources).stream()
+    public List<SessionDTO> listSessions(String userId, boolean isAdmin, List<String> sources, List<String> modes) {
+        if (isAdmin || userId == null) return listSessions(sources, modes);
+        return sessionRepository.findByUserIdAndSourceInAndModeInOrderByUpdatedAtDesc(userId, sources, modes).stream()
                 .map(SessionManager::toDTO)
                 .toList();
     }

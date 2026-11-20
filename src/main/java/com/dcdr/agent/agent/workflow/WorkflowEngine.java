@@ -6,6 +6,7 @@ import com.dcdr.agent.agent.governance.CostSource;
 import com.dcdr.agent.agent.governance.CostTracker;
 import com.dcdr.agent.agent.memory.Message;
 import com.dcdr.agent.agent.session.SessionManager;
+import com.dcdr.agent.agent.session.SessionMode;
 import com.dcdr.agent.agent.session.SessionSource;
 import com.dcdr.agent.agent.version.WorkflowVersionDiffer;
 import com.dcdr.agent.auth.ownership.OwnershipGuard;
@@ -1175,8 +1176,9 @@ public class WorkflowEngine {
                 AgentDefinitionEntity agent = agentDefinitionService.loadEntity(step.getAgentId());
                 r.setAgentName(agent.getName());
             } catch (Exception ignored) {}
+            // V4.0: 用途显式给 agent(工作流步骤同样在用户目录里干活), 理由见 ScheduledTaskService
             SessionDTO sess = sessionManager.createSession("工作流 · " + step.getName(), null, ctx.userId,
-                    SessionSource.WORKFLOW.code(), ctx.entity.getWorkflowId());
+                    SessionSource.WORKFLOW.code(), ctx.entity.getWorkflowId(), SessionMode.AGENT);
             callLogWriter.bind(trace, ctx.userId, sess.getId(), input, SessionSource.WORKFLOW);
             ChatRequest req = new ChatRequest();
             req.setSessionId(sess.getId());

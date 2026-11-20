@@ -14,13 +14,25 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 工具注入期的授权档位过滤测试(V3.3 F-49)。
+ * 工具注入期的「会话用途 + 授权档位」过滤测试(V3.3 F-49 / V4.0)。
  * <p>
- * 守的是"模型看不到就不该有的选择": READ 档下写/删工具不能出现在注入列表里。
+ * 守的是"模型看不到就不该有的选择":
+ * <ul>
+ *   <li>对话会话一个工作区工具都不该有 —— 即使调用方误传了全权档位;</li>
+ *   <li>工作会话没绑定空间时同样一个都没有(准备态);</li>
+ *   <li>绑定后按档位裁: READ 不给写/删, FULL 六个都在。</li>
+ * </ul>
  * 两个出口(框架原生 spec / OpenAI 兼容 Map)必须给出一致的集合 —— 换个 Provider 就换权限
  * 是这类实现最隐蔽的 bug, 所以两边都断言。
  */
 class ToolRegistryWorkspaceAccessTest {
+
+    private static final Set<String> READ_TOOLS =
+            Set.of("workspace_list", "workspace_read", "workspace_search");
+    private static final Set<String> WRITE_TOOLS = Set.of("workspace_list", "workspace_read", "workspace_search",
+            "workspace_write", "workspace_edit");
+    private static final Set<String> FULL_TOOLS = Set.of("workspace_list", "workspace_read", "workspace_search",
+            "workspace_write", "workspace_edit", "workspace_delete");
 
     private static Tool stub(String name) {
         return new Tool() {
@@ -46,11 +58,12 @@ class ToolRegistryWorkspaceAccessTest {
         };
     }
 
+    /** 六个工作区工具 + 一个普通工具: 覆盖 READ ⊂ WRITE ⊂ FULL 三档 */
     private static ToolRegistry registry() {
         ToolRegistry registry = new ToolRegistry(new ToolsProperties());
-        registry.register(stub("workspace_read"));
-        registry.register(stub("workspace_write"));
-        registry.register(stub("workspace_delete"));
+        for (String name : FULL_TOOLS) {
+            registry.register(stub(name));
+        }
         registry.register(stub("web_search"));
         return registry;
     }
@@ -67,49 +80,98 @@ class ToolRegistryWorkspaceAccessTest {
     }
 
     @Test
-    @DisplayName("只读档: 写/删工具不注入, 读工具与非工作区工具照常")
-    void readLevelHidesWriteAndDelete() {
+    @DisplayName("对话会话: 一个工作区工具都不注入, 即使档位是全权")
+    void chatScopeHidesAllWorkspaceTools() {
         ToolRegistry registry = registry();
 
-        Set<String> specs = specNames(registry.getStreamingToolSpecificationsFiltered(null, WorkspaceAccess.READ));
-        assertEquals(Set.of("workspace_read", "web_search"), specs);
+        Set<String> specs = specNames(registry.getStreamingToolSpecificationsFiltered(
+                null, WorkspaceAccess.FULL, ToolScope.CHAT));
+        assertEquals(Set.of("web_search"), specs,
+                "对话会话不碰用户磁盘 —— 误传全权档位也不能把文件工具放出来");
 
-        Set<String> defs = defNames(registry.getStreamingToolDefinitionsFiltered(null, WorkspaceAccess.READ));
+        Set<String> defs = defNames(registry.getStreamingToolDefinitionsFiltered(
+                null, WorkspaceAccess.FULL, ToolScope.CHAT));
         assertEquals(specs, defs, "两个出口必须给出一致的工具集合");
     }
 
     @Test
-    @DisplayName("可写档: 有 write, 仍无 delete")
+    @DisplayName("工作会话未绑空间: 档位为空时同样没有工作区工具(准备态)")
+    void agentScopeWithoutAccessHidesAllWorkspaceTools() {
+        ToolRegistry registry = registry();
+
+        assertEquals(Set.of("web_search"), specNames(registry.getStreamingToolSpecificationsFiltered(
+                null, null, ToolScope.AGENT)));
+        assertEquals(Set.of("web_search"), defNames(registry.getStreamingToolDefinitionsFiltered(
+                null, null, ToolScope.AGENT)));
+    }
+
+    @Test
+    @DisplayName("只读档: 写/删工具不注入, 读工具与非工作区工具照常")
+    void readLevelHidesWriteAndDelete() {
+        ToolRegistry registry = registry();
+
+        Set<String> specs = specNames(registry.getStreamingToolSpecificationsFiltered(
+                null, WorkspaceAccess.READ, ToolScope.AGENT));
+        assertEquals(withWeb(READ_TOOLS), specs);
+
+        Set<String> defs = defNames(registry.getStreamingToolDefinitionsFiltered(
+                null, WorkspaceAccess.READ, ToolScope.AGENT));
+        assertEquals(specs, defs, "两个出口必须给出一致的工具集合");
+    }
+
+    @Test
+    @DisplayName("可写档: 有 write/edit, 仍无 delete")
     void writeLevelHidesDelete() {
         ToolRegistry registry = registry();
 
-        assertEquals(Set.of("workspace_read", "workspace_write", "web_search"),
-                specNames(registry.getStreamingToolSpecificationsFiltered(null, WorkspaceAccess.WRITE)));
-        assertEquals(Set.of("workspace_read", "workspace_write", "web_search"),
-                defNames(registry.getStreamingToolDefinitionsFiltered(null, WorkspaceAccess.WRITE)));
+        assertEquals(withWeb(WRITE_TOOLS), specNames(registry.getStreamingToolSpecificationsFiltered(
+                null, WorkspaceAccess.WRITE, ToolScope.AGENT)));
+        assertEquals(withWeb(WRITE_TOOLS), defNames(registry.getStreamingToolDefinitionsFiltered(
+                null, WorkspaceAccess.WRITE, ToolScope.AGENT)));
     }
 
     @Test
-    @DisplayName("全权档与不传档位: 全部工具都在(不传档位不等于没权限)")
-    void fullAndNullKeepEverything() {
+    @DisplayName("全权档: 六个工作区工具都在")
+    void fullLevelKeepsAll() {
         ToolRegistry registry = registry();
-        Set<String> all = Set.of("workspace_read", "workspace_write", "workspace_delete", "web_search");
 
-        assertEquals(all, specNames(registry.getStreamingToolSpecificationsFiltered(null, WorkspaceAccess.FULL)));
-        assertEquals(all, specNames(registry.getStreamingToolSpecificationsFiltered(null, (WorkspaceAccess) null)));
-        assertEquals(all, specNames(registry.getStreamingToolSpecificationsFiltered(null)),
-                "老签名(不带档位)必须保持全放行, 否则启动期自检与 Agent 校验会误判");
-        assertEquals(all, defNames(registry.getStreamingToolDefinitionsFiltered(null, WorkspaceAccess.FULL)));
+        assertEquals(withWeb(FULL_TOOLS), specNames(registry.getStreamingToolSpecificationsFiltered(
+                null, WorkspaceAccess.FULL, ToolScope.AGENT)));
+        assertEquals(withWeb(FULL_TOOLS), defNames(registry.getStreamingToolDefinitionsFiltered(
+                null, WorkspaceAccess.FULL, ToolScope.AGENT)));
     }
 
     @Test
-    @DisplayName("档位过滤叠加在 Agent 白名单之上, 不会把白名单外的工具放回来")
+    @DisplayName("平台级清单不按会话裁: Agent 草稿生成要能选到工作区工具")
+    void platformScopeKeepsWorkspaceTools() {
+        ToolRegistry registry = registry();
+        Set<String> all = withWeb(FULL_TOOLS);
+
+        assertEquals(all, specNames(registry.getStreamingToolSpecificationsFiltered(
+                null, null, ToolScope.PLATFORM)));
+        // 无参出口(工具盘点 / 启动期自检)与平台级同口径
+        assertEquals(all, specNames(registry.getStreamingToolSpecifications()));
+        assertEquals(all, defNames(registry.getStreamingToolDefinitions()));
+    }
+
+    @Test
+    @DisplayName("作用域过滤叠加在 Agent 白名单之上, 不会把白名单外的工具放回来")
     void accessFilterDoesNotBypassWhitelist() {
         ToolRegistry registry = registry();
 
         Set<String> specs = specNames(registry.getStreamingToolSpecificationsFiltered(
-                List.of("workspace_delete", "web_search"), WorkspaceAccess.READ));
+                List.of("workspace_delete", "web_search"), WorkspaceAccess.READ, ToolScope.AGENT));
         assertEquals(Set.of("web_search"), specs,
                 "白名单里有 workspace_delete, 但 READ 档不允许 —— 两个条件是与的关系");
+
+        // 白名单里有工作区工具、档位也够, 但会话是对话 → 仍然不给
+        assertEquals(Set.of("web_search"), specNames(registry.getStreamingToolSpecificationsFiltered(
+                List.of("workspace_delete", "web_search"), WorkspaceAccess.FULL, ToolScope.CHAT)));
+    }
+
+    private static Set<String> withWeb(Set<String> workspaceTools) {
+        Set<String> all = new java.util.HashSet<>(workspaceTools);
+        all.add("web_search");
+        return all;
     }
 }

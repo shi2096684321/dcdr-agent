@@ -3,6 +3,7 @@ package com.dcdr.agent.agent.schedule;
 import com.dcdr.agent.agent.AgentOrchestrator;
 import com.dcdr.agent.agent.definition.AgentDefinitionService;
 import com.dcdr.agent.agent.session.SessionManager;
+import com.dcdr.agent.agent.session.SessionMode;
 import com.dcdr.agent.agent.session.SessionSource;
 import com.dcdr.agent.auth.ownership.OwnershipGuard;
 import com.dcdr.agent.auth.ownership.ResourceType;
@@ -590,9 +591,11 @@ public class ScheduledTaskService {
             // V3.3: 执行会话标记来源=schedule + sourceRef=任务 ID。
             // 会话不再用完即删: 它归档到「自动化 → 任务对话」, 用户可以回看"这次到底问了/答了什么"。
             // 保留数量按任务收敛(见 finally), 不会因为分钟级 cron 无限膨胀。
+            // V4.0: 用途显式给 agent —— 定时任务本来就在用户目录里干活; 漏传会被建成对话会话,
+            // 在工具过滤生效那天悄然丢掉文件能力(表现只是"模型说它没有工具")。
             var sess = sessionManager.createSession(
                     "定时任务 · " + task.getName(), null, task.getUserId(),
-                    SessionSource.SCHEDULE.code(), task.getId());
+                    SessionSource.SCHEDULE.code(), task.getId(), SessionMode.AGENT);
             sessionId = sess.getId();
             // 先落一条 running 记录, 再开始干活: 实测单次执行要 405s, 而原先记录只在结束时才写,
             // 用户在「执行历史」里看到的是"什么都没有" —— 分不清是在跑、没触发、还是已经挂了。

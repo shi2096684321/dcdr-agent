@@ -7,6 +7,7 @@ import com.dcdr.agent.agent.memory.strategy.SummaryCompactionStrategy;
 import com.dcdr.agent.agent.prompt.ContextLimitPreference;
 import com.dcdr.agent.agent.prompt.ContextUsageService;
 import com.dcdr.agent.agent.session.SessionManager;
+import com.dcdr.agent.agent.session.SessionMode;
 import com.dcdr.agent.agent.session.SessionSource;
 import com.dcdr.agent.auth.ownership.OwnershipGuard;
 import com.dcdr.agent.common.Result;
@@ -76,25 +77,37 @@ public class SessionController {
     @Operation(summary = "获取会话列表",
             description = "返回当前用户的可访问会话(认证启用时按 userId 隔离; 未登录返回全部)。"
                     + "V3.3: 默认只返回用户自己开的对话(user); 定时任务 / 工作流自动执行产生的会话"
-                    + "需显式传 source=automation 才会返回")
+                    + "需显式传 source=automation 才会返回。"
+                    + "V4.0: mode=chat 只出对话会话(「对话」入口), mode=agent 只出工作会话(「空间」入口), "
+                    + "不传则两种都返回 —— 默认不过滤是为了让不传 mode 的旧客户端在升级后列表内容不变")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = SessionDTO.class)))
+    @ApiResponse(responseCode = "400", description = "无法识别的会话来源或用途")
     @GetMapping
     public Mono<Result<List<SessionDTO>>> list(
             @Parameter(description = "会话来源: user(默认) | schedule | workflow | automation(两者合并) | all")
-            @RequestParam(required = false) String source) {
+            @RequestParam(required = false) String source,
+            @Parameter(description = "会话用途: chat(对话) | agent(工作); 不传=不过滤")
+            @RequestParam(required = false) String mode) {
         List<String> sources = SessionSource.parseFilter(source);
+        List<String> modes = SessionMode.parseFilter(mode);
         return ownershipGuard.currentContext()
-                .map(ctx -> Result.success(sessionManager.listSessions(ctx.userId(), ctx.admin(), sources)));
+                .map(ctx -> Result.success(sessionManager.listSessions(ctx.userId(), ctx.admin(), sources, modes)));
     }
 
-    @Operation(summary = "创建会话", description = "创建新的对话会话; V2.2 关联当前登录用户")
+    @Operation(summary = "创建会话",
+            description = "创建新会话; V2.2 关联当前登录用户; V4.0 起 body 可选 mode=chat|agent(缺省 chat)。"
+                    + "用途创建后不可改 —— 中途改会让同一会话前几轮没工具、后几轮有, 历史不可解释")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = SessionDTO.class)))
+    @ApiResponse(responseCode = "400", description = "无法识别的会话用途")
     @PostMapping
     public Mono<Result<SessionDTO>> create(@RequestBody Map<String, String> body) {
         String title = body.get("title");
         String model = body.get("model");
+        // 用途在响应式链外先解析: 非法值尽早 400, 不必等到取了上下文才发现参数不对
+        SessionMode mode = SessionMode.of(body.get("mode"));
         return ownershipGuard.currentContext()
-                .map(ctx -> Result.success(sessionManager.createSession(title, model, ctx.userId())));
+                .map(ctx -> Result.success(sessionManager.createSession(
+                        title, model, ctx.userId(), SessionSource.USER.code(), null, mode)));
     }
 
     @Operation(summary = "获取会话详情")

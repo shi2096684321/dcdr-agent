@@ -2529,3 +2529,77 @@ capability `single_system` **显式声明**。但自定义模型的 capabilities
 **代价**：被并进卡片的那条"回答"消息不能从界面单独编辑/撤回。若需要，可在卡片上加「撤回这次回答」入口（未做）。
 **验证**：`npm run build` 通过；后端无改动。**待人工确认**：单选 / 多选 / 自定义输入 / 跳过 四条路径各走一遍，
 看是否还出现"两段"的观感，以及回答是否仍落在同一会话。
+
+---
+
+## V4.0 施工批 1 第 3 步：会话用途 chat / agent 落库与列表分区（2026-11-20）
+
+**背景**：`docs/24` 第 14 节第 3 步。会话此前只有 `workspace_id`，工作能力靠"绑没绑目录"推断 ——
+推断不出"我要干活但还没挑空间"这个中间态，也给不了"这个会话零文件工具"的确定性。
+
+### 已实现
+- 新增 `agent/session/SessionMode`（`chat` / `agent`）：`of(raw)` 创建时解析（缺省 chat，非法 400）；
+  `parseFilter(raw)` 列表时解析（缺省**全部取值** = 不过滤）；`allCodes()` 显式表达"不按用途过滤"。
+- `SessionRepository`：两个 source-only 派生查询换成 source + mode 组合查询
+  （`findBySourceInAndModeInOrderByUpdatedAtDesc` / `findByUserIdAndSourceInAndModeInOrderByUpdatedAtDesc`）。
+- `SessionManager`：`createSession` 增加显式 `SessionMode` 的 6 参重载，**删掉 5 参重载**；
+  `listSessions` 增加带 `modes` 的重载，原 3 参重载委托为"不过滤用途"。
+- `SessionController`：`GET /api/sessions` 收 `mode`、`POST /api/sessions` 收 `body.mode`，非法值 400。
+- `ScheduledTaskService` / `WorkflowEngine`：建会话显式传 `SessionMode.AGENT`。
+- 测试：新增 `SessionModeFilterTest`（5 例：落库、列表分区、解析、自动会话归 agent）；
+  `SessionModeTest` 仍是原来的 DTO 映射单测（未动）；`SessionSourceTest` 的自动会话改为传 AGENT。
+
+### 关键设计决策
+- **列表默认不过滤，与来源筛选的默认值（user）取向相反**：升级瞬间存量工作会话会被回填成 `agent`，
+  若这里默认只出 `chat`，不传 mode 的旧客户端里这些会话会凭空消失，用户第一反应是数据丢了。
+  默认不过滤 → 升级后列表内容不变；新前端两个入口各自显式传值，行为可解释。
+- **删掉 5 参 `createSession` 而不是留一个默认 chat 的重载**：多一个可省略用途的入口，
+  就多一处会漏传的地方；漏传的后果是自动执行会话在工具过滤生效那天悄然失去文件能力
+  （表现只是"模型说它没有工具"，界面无任何提示）。让编译期拦下来比让用户事后排查便宜。
+- **用途不做前端二次过滤**：与来源同一条口径 —— 想让它"不可能出现在对面那个列表里"，
+  只能落在 SQL 的 where 上，`stream().filter()` 会把"某条会话到底属于哪个入口"变成两处判断。
+- **`mode` 不加索引**：基数为 2，走 `(user_id, source)` 索引后剩几十行，过滤代价可忽略；
+  而 `sessions` 每轮对话都要 touch `updated_at`，多一个索引就多一次维护。
+
+### 下一步
+第 4 步 `ToolScope` + `accessAllows` 改造（**先写测试**）：现在 `ToolRegistry.accessAllows`
+仍是 `access == null` 全放行，chat 会话照样拿得到 6 个 `workspace_*` 工具。
+第 10 步之前，聊天模式前端不传 `mode` 也仍是两种都返回，属预期。
+
+---
+
+## V4.0 施工批 1 第 4 步：工具注入按会话用途分层（2026-11-20）
+
+**背景**：`docs/24` 第 14 节第 4 步。V3.3 的档案过滤只有一维判断——
+`access == null` 就全放行。那段逻辑写的时候只有工作会话，`null` 的含义是"不知道该给多大权限"；
+现在多了从此不碰磁盘的对话会话，`null` 必须拆成"没有空间"与"不需要空间"，靠档位推不出来。
+
+### 已实现
+- 新增 `tool/ToolScope { CHAT, AGENT, PLATFORM }`。
+- `ToolRegistry`：四个注入出口都带上 `ToolScope`，`accessAllows` 改成
+  「必须是 AGENT 且档位覆盖该工具」；`PLATFORM` 不做会话裁剪。
+- `AgentOrchestrator`：`ChatContext` 增加 `sessionMode`（准备阶段用
+  `SessionManager#getSessionMode` 解析，那里已在 boundedElastic 上）；注入处映射成 `ToolScope`。
+- `SessionMode#ofStored`：读库用，空值/脏值按 chat 处理且不抛异常。
+- 测试：`ToolRegistryWorkspaceAccessTest` 重写为三态断言（chat 全裁、agent 未绑全裁、
+  agent 按档位、platform 不裁、白名单与作用域是与的关系，两个出口一致）；
+  `ToolRegistryTest` / `MemoryToolTest` 的调用点补 `ToolScope.PLATFORM`。
+
+### 关键设计决策
+- **多出一个 `PLATFORM` 取值，而不是让"不传 scope = 放行"**：`getToolSpecifications()` 的调用方是
+  Agent 草稿生成、工具盘点、启动期自检 —— 它们要的是"平台总共有什么工具"，不是"某次对话给什么"。
+  若也走 `CHAT`，Agent 草稿里就选不到 `workspace_*`，表现为"生成的工作助手没有文件能力"；
+  若继续用 `null`，就又把"忘传参数 = 全放行"这个坑原样留着。用第三个取值把两种语义分开写。
+- **`getStreamingToolSpecifications()` / `getToolDefinitions()` 等无 scope 出口保留，语义固定为 PLATFORM**：
+  它们在生产链路里只剩盘点与自检用；会话注入必须走带 scope 的重载，方法注释已写明。
+- **`ToolScope` 存在 `ChatContext` 里的是 `SessionMode`，映射只写在注入点一处**：
+  两处各写一遍判断，迟早出现"过滤按 agent、提示按 chat"的不一致。
+- **同步链路不必单独处理**：`docs/24` 第 6.2 节说"`doChatSync` 今天不注入工具定义"已经过时 ——
+  该方法已被 `chatSync`（复用流式管线）取代，同步路径同样经过这套过滤。
+- **`workspace_exec` 不塞进 `WorkspaceAccess.toolNames()`**（第 7 步会用到）：那三档是文件族并集，
+  `isWorkspaceTool` 依赖这个性质；命令工具按"独立条件"过滤。
+
+### 遗留（第 5 步收口）
+本轮起对话会话已没有 `workspace_*` 工具，但**提示词仍在给绑过目录的 chat 会话注入工作区摘要**
+（`WorkspacePromptProvider` 还是"有空间 / 没空间"两态）—— 于是模型会看到"你有目录"却调不到工具。
+这正是第 5 步要补的三态，不是新问题。第 10 步之前前端聊天入口不传 `mode` 仍返回两种会话，属预期。

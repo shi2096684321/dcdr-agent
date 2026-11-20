@@ -22,10 +22,16 @@ public interface SessionRepository extends JpaRepository<SessionEntity, String> 
     Optional<SessionEntity> findByIdAndUserId(String id, String userId);
 
     // ===== V3.3 按来源筛选 (对话列表只看 user, 任务对话看 schedule/workflow) =====
+    // ===== V4.0 叠加按用途筛选 (对话列表只看 chat, 空间列表只看 agent) =====
+    // 来源与用途是两个正交维度, 一次查询同时过滤; "不按用途过滤"由调用方传全部取值表达
+    // (mode in ('chat','agent')), 不另开一套不带 mode 的方法 —— 两条路径迟早会有入口漏传用途。
 
-    List<SessionEntity> findBySourceInOrderByUpdatedAtDesc(Collection<String> sources);
+    List<SessionEntity> findBySourceInAndModeInOrderByUpdatedAtDesc(Collection<String> sources,
+                                                                   Collection<String> modes);
 
-    List<SessionEntity> findByUserIdAndSourceInOrderByUpdatedAtDesc(String userId, Collection<String> sources);
+    List<SessionEntity> findByUserIdAndSourceInAndModeInOrderByUpdatedAtDesc(String userId,
+                                                                            Collection<String> sources,
+                                                                            Collection<String> modes);
 
     /**
      * 某一来源聚合下的全部自动会话 (新→旧)。
