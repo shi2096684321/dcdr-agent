@@ -10,7 +10,7 @@
     <button type="button" class="command" @click="emit('open-command')">
       <span class="command-icon" v-html="ICON_SEARCH" />
       <span class="command-text">搜索会话、Agent、工作流…</span>
-      <kbd class="command-kbd">⌘K</kbd>
+      <kbd class="command-kbd">{{ MOD_KEY }}K</kbd>
     </button>
 
     <div class="header-right">
@@ -171,6 +171,8 @@ import { getUserModels, createUserModel, updateUserModel, deleteUserModel, extra
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import NotifyConfigDialog from '@/components/NotifyConfigDialog.vue'
 import logoUrl from '@/assets/dcdr-logo.png'
+// 命令入口的修饰键按平台显示(Mac: ⌘K / Windows: Ctrl+K), 与全局快捷键判定一致
+import { MOD_KEY } from '@/utils/platform'
 // 版本号来自虚拟模块(见 vite.config.js): 唯一真值源是 package.json。
 // 此前这里是硬编码的 "v3.1", package.json 升到 3.2.0-ui 后它一直没跟着改。
 import appVersion from 'virtual:app-version'

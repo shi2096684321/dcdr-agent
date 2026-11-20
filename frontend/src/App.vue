@@ -140,8 +140,8 @@ function onCommandSelect(cmd) {
 
 /**
  * 全局快捷键：
- *   ⌘K / Ctrl+K 命令面板
- *   ⌘1…⌘7 切换一级入口（与图标轨道顺序一致）
+ *   修饰键+K 命令面板（Mac 为 ⌘K，Windows 为 Ctrl+K）
+ *   修饰键+1…7 切换一级入口（与图标轨道顺序一致）
  */
 function onKeydown(e) {
   const meta = e.metaKey || e.ctrlKey

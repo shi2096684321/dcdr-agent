@@ -8,6 +8,8 @@
  * 图标统一用 currentColor 描边，颜色由 CSS 控制（未选中 = 次级文字，选中 = 强调色），
  * 这样一套图标吃两个主题，不用为选中态复制一份亮色图形。
  */
+import { modHint } from '@/utils/platform'
+
 const ICONS = {
   chat: `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 6.6C4 5.2 5.2 4 6.6 4H17.4C18.8 4 20 5.2 20 6.6V14.4C20 15.8 18.8 17 17.4 17H10.4L6.2 20.4V17H6.6C5.2 17 4 15.8 4 14.4V6.6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`,
 
@@ -24,17 +26,19 @@ const ICONS = {
   ops: `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M2.6 12H6.6L9.4 5.4L13.4 18.6L16 12H21.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 }
 
+// 快捷键提示必须按平台渲染: 判定是 metaKey || ctrlKey(两平台都能按), 但文案写死 ⌘ 时
+// Windows 用户看到的是"按 ⌘1", 且 U+2318 在部分 Windows 字体里没有字形
 export const NAV_ITEMS = [
-  { value: 'chat', label: '对话', hint: '对话工作台（⌘1）', icon: ICONS.chat },
-  { value: 'creative', label: '创作', hint: '图片与视频生成（⌘2）', icon: ICONS.creative },
-  { value: 'knowledge', label: '知识库', hint: '文档管理与检索测试（⌘3）', icon: ICONS.knowledge },
-  { value: 'expert', label: '专家', hint: '专家 / 技能 / 市场（⌘4）', icon: ICONS.expert },
-  { value: 'memory', label: '记忆', hint: '长期记忆（⌘5）', icon: ICONS.memory },
-  { value: 'auto', label: '自动化', hint: '工作流 / DAG / 定时任务 / 任务对话（⌘6）', icon: ICONS.auto },
-  { value: 'ops', label: '运维', hint: '监控与成本 / 调用链 / 路由（⌘7）', icon: ICONS.ops }
+  { value: 'chat', label: '对话', hint: `对话工作台（${modHint(1)}）`, icon: ICONS.chat },
+  { value: 'creative', label: '创作', hint: `图片与视频生成（${modHint(2)}）`, icon: ICONS.creative },
+  { value: 'knowledge', label: '知识库', hint: `文档管理与检索测试（${modHint(3)}）`, icon: ICONS.knowledge },
+  { value: 'expert', label: '专家', hint: `专家 / 技能 / 市场（${modHint(4)}）`, icon: ICONS.expert },
+  { value: 'memory', label: '记忆', hint: `长期记忆（${modHint(5)}）`, icon: ICONS.memory },
+  { value: 'auto', label: '自动化', hint: `工作流 / DAG / 定时任务 / 任务对话（${modHint(6)}）`, icon: ICONS.auto },
+  { value: 'ops', label: '运维', hint: `监控与成本 / 调用链 / 路由（${modHint(7)}）`, icon: ICONS.ops }
 ]
 
-/** 快捷键 ⌘1..⌘7 到 mode 的映射，App 里注册 */
+/** 快捷键 修饰键+1..7 到 mode 的映射，App 里注册 */
 export const NAV_SHORTCUTS = NAV_ITEMS.reduce((acc, item, i) => {
   acc[String(i + 1)] = item.value
   return acc

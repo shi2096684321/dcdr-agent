@@ -40,7 +40,7 @@
           <div class="cmdk-foot">
             <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
             <span><kbd>↵</kbd> 执行</span>
-            <span><kbd>⌘K</kbd> 开关</span>
+            <span><kbd>{{ MOD_KEY }}K</kbd> 开关</span>
           </div>
         </div>
       </div>
@@ -51,6 +51,8 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { THEME_MODES, useThemeStore } from '@/stores/theme'
+// 修饰键按平台显示: Mac 是 ⌘, Windows 是 Ctrl(与 App.vue 的 metaKey||ctrlKey 判定对齐)
+import { MOD_KEY, modHint } from '@/utils/platform'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -77,7 +79,7 @@ const allGroups = computed(() => {
         type: 'nav',
         value: n.value,
         label: n.label,
-        hint: `⌘${i + 1}`
+        hint: modHint(i + 1)
       }))
     },
     {
