@@ -28,6 +28,9 @@ public class WorkspaceDTO {
     @Schema(description = "授权档位", allowableValues = {"READ", "WRITE", "FULL"})
     private WorkspaceAccess accessLevel;
 
+    @Schema(description = "是否允许模型在该目录执行命令 (V4.0)；默认关闭，命令副作用不可撤回")
+    private boolean execEnabled;
+
     @Schema(description = "创建时间")
     private LocalDateTime createdAt;
 

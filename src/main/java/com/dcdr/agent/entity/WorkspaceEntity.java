@@ -47,6 +47,10 @@ public class WorkspaceEntity implements OwnedEntity {
     @Column(nullable = false, length = 16)
     private WorkspaceAccess accessLevel = WorkspaceAccess.READ;
 
+    @Schema(description = "是否允许模型在该目录执行命令 (V4.0)。默认关闭；开启要求至少 WRITE 档，命令副作用不可撤回")
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private Boolean execEnabled = false;
+
     @Schema(description = "创建时间")
     @Column(nullable = false)
     private LocalDateTime createdAt;

@@ -8,7 +8,7 @@ import org.hibernate.annotations.DynamicUpdate;
 import java.time.LocalDateTime;
 
 /**
- * 会话实体 (对话模式)
+ * 会话实体
  * <p>
  * {@code @DynamicUpdate}(V3.4): 这个实体上有多条<b>互不相干</b>的窄写路径 —— 每轮对话收尾时
  * {@code touch}(只改 updatedAt)、{@code saveContextUsage}(只改 contextUsage)、
@@ -34,6 +34,11 @@ public class SessionEntity implements OwnedEntity {
     @Schema(description = "会话标题")
     @Column(nullable = false)
     private String title;
+
+    @Schema(description = "会话用途 (V4.0): chat=对话(零文件/零命令); agent=工作(绑定空间后按档位授权)。创建后不可改",
+            allowableValues = {"chat", "agent"})
+    @Column(nullable = false, length = 16, columnDefinition = "varchar(16) default 'chat'")
+    private String mode = "chat";
 
     @Schema(description = "标题是否为自动默认标题（首个用户问题到达后会被替换为问题内容并置为 false）")
     @Column(nullable = false, columnDefinition = "boolean default true")

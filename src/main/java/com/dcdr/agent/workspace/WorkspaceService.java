@@ -266,6 +266,7 @@ public class WorkspaceService {
         dto.setName(e.getName());
         dto.setRootPath(e.getRootPath());
         dto.setAccessLevel(e.getAccessLevel());
+        dto.setExecEnabled(Boolean.TRUE.equals(e.getExecEnabled()));
         dto.setCreatedAt(e.getCreatedAt());
         dto.setUpdatedAt(e.getUpdatedAt());
         return dto;

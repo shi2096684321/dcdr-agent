@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 会话 DTO (对话模式)
+ * 会话 DTO
  */
 @Data
 @Schema(description = "会话信息（对话模式）")
@@ -18,6 +18,8 @@ public class SessionDTO {
     private String id;
     @Schema(description = "标题")
     private String title;
+    @Schema(description = "会话用途 (V4.0): chat=对话; agent=工作。创建后不可改", allowableValues = {"chat", "agent"})
+    private String mode;
     @Schema(description = "标题是否为自动默认标题（首个用户问题到达后自动更新）")
     private boolean titleAuto;
     @Schema(description = "默认模型")

@@ -444,6 +444,8 @@ public class SessionManager {
         SessionDTO dto = new SessionDTO();
         dto.setId(e.getId());
         dto.setTitle(e.getTitle());
+        // 兼容尚未执行回填的旧库：读不到用途时按能力更窄的 chat 解释，不能默认放出文件工具。
+        dto.setMode(e.getMode() == null || e.getMode().isBlank() ? "chat" : e.getMode());
         dto.setTitleAuto(Boolean.TRUE.equals(e.getTitleAuto()));
         dto.setModel(e.getModel());
         dto.setKnowledgeBaseIds(parseKbIds(e.getKbIds()));
