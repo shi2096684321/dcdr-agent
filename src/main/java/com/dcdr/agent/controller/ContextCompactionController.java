@@ -26,7 +26,7 @@ import reactor.core.scheduler.Schedulers;
 import java.util.List;
 
 /**
- * 上下文压缩记录查询接口(V3.5)。
+ * 上下文压缩记录查询接口(V4.0)。
  *
  * <p>对应前端「运维台 → 压缩记录」页与对话右侧上下文面板里的「压缩记录」抽屉。
  * 一次压缩/降级/作废/清除/改写落一条, 用于回答:

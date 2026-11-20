@@ -5,7 +5,7 @@ import { readSseStream, stopChat } from './stream'
 /**
  * 会话列表。
  * <p>
- * V3.5 起后端默认只返回用户自己开的对话(user) —— 定时任务 / 工作流自动执行产生的会话
+ * V4.0 起后端默认只返回用户自己开的对话(user) —— 定时任务 / 工作流自动执行产生的会话
  * 会被排除, 改由「自动化 → 任务对话」用 source=automation 单独拉取。
  *
  * @param {string} [source] user(默认) | schedule | workflow | automation | all

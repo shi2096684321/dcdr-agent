@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 上下文压缩事件的查询视图(V3.5)。
+ * 上下文压缩事件的查询视图(V4.0)。
  *
  * <p>与 {@code LlmCallLogDtos} 同一套分页结构(前端两个页面共用分页组件的取数方式),
  * 但字段是压缩特有的: 触发阈值、前后 token、被压/保留条数、摘要字数、边界 seq、失败原因。

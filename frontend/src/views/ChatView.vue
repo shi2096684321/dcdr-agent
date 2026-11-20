@@ -409,7 +409,7 @@
         </div>
       </div>
 
-      <!-- 压缩记录(V3.5): 摘要卡片只说"现在记得什么", 表达不了"什么时候压过、哪次没压成"。
+      <!-- 压缩记录(V4.0): 摘要卡片只说"现在记得什么", 表达不了"什么时候压过、哪次没压成"。
            入口放在面板里而不是弹提示: 压缩是背景事件, 不该每轮打断对话 -->
       <div v-if="currentSessionId" class="ctx-card">
         <div class="ctx-card-title">压缩记录</div>
@@ -441,7 +441,7 @@
       </template>
     </el-dialog>
 
-    <!-- 压缩记录抽屉(V3.5): 排查"这个会话为什么突然忘事"的第一现场 ——
+    <!-- 压缩记录抽屉(V4.0): 排查"这个会话为什么突然忘事"的第一现场 ——
          只列本会话, 全局视图在运维台的「压缩记录」页 -->
     <el-drawer v-model="compactionsOpen" title="压缩记录 · 当前会话" size="540px" append-to-body>
       <div v-loading="compactionsLoading" class="cmp-wrap">
@@ -682,7 +682,7 @@ const summarySnippet = computed(() => {
   return t.length > 120 ? t.slice(0, 120) + '…' : t
 })
 
-// ===== 压缩记录 (V3.5) =====
+// ===== 压缩记录 (V4.0) =====
 /** 当前会话的压缩事件; 打开抽屉时才拉取, 不跟着每轮对话刷新 */
 const compactions = ref([])
 const compactionsOpen = ref(false)
@@ -1030,7 +1030,7 @@ function isImage(file) {
 /**
  * 会话列表只取 source=user(用户自己开的对话)。
  * <p>
- * V3.5 起定时任务 / 工作流自动执行产生的会话会被后端排除 —— 它们归到
+ * V4.0 起定时任务 / 工作流自动执行产生的会话会被后端排除 —— 它们归到
  * 「自动化 → 任务对话」, 这样侧边栏里每条都是"我聊过的", 不用再从一堆
  * "定时任务 · xxx"里翻自己的会话。显式传 user 而不是依赖后端默认值,
  * 是为了让这里出现"要不要改取哪些来源"的意图变得可见。
@@ -2186,7 +2186,7 @@ onMounted(() => { loadSessions(); loadContextLimit() })
 .ctx-act.danger:hover { border-color: var(--dcdr-danger); color: var(--dcdr-danger); }
 .summary-tip { margin-bottom: 10px; font-size: 12px; line-height: 1.6; color: var(--dcdr-text-3); }
 
-/* 压缩记录抽屉(V3.5): 每条事件挂在一条竖线上, 让"什么时候压过"有先后感 */
+/* 压缩记录抽屉(V4.0): 每条事件挂在一条竖线上, 让"什么时候压过"有先后感 */
 .cmp-wrap { padding: 4px 2px; }
 .cmp-item { padding: 10px 0 10px 12px; margin-left: 3px; border-left: 2px solid var(--dcdr-border); }
 .cmp-top { display: flex; align-items: center; gap: 8px; }

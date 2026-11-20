@@ -5,7 +5,7 @@
     <WorkflowView v-if="tab === 'workflow'" @open-dag="openDag" />
     <DagEditorView v-else-if="tab === 'dag'" :initial-workflow-id="dagTargetId" />
     <ScheduledTaskView v-else-if="tab === 'schedule'" @open-conversation="openConversation" />
-    <!-- V3.5: 定时任务 / 工作流自动执行产生的会话单独归到这里, 不再混进对话列表 -->
+    <!-- V4.0: 定时任务 / 工作流自动执行产生的会话单独归到这里, 不再混进对话列表 -->
     <TaskConversationView v-else-if="tab === 'conversation'" :initial-session-id="conversationSessionId" />
   </HubShell>
 </template>

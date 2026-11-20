@@ -34,7 +34,7 @@ public class SessionCleanupService {
     private final MessageRepository messageRepository;
     private final FeedbackService feedbackService;
     private final LlmCallLogRepository llmCallLogRepository;
-    /** V3.5 压缩事件: 与会话解除引用, 理由同调用链日志 */
+    /** V4.0 压缩事件: 与会话解除引用, 理由同调用链日志 */
     private final ContextCompactionRepository contextCompactionRepository;
     private final ChatMemory memory;
 

@@ -2341,7 +2341,7 @@ K/M 缩写口径、配置被写坏时兜到下限）；与 `ContextUsageServiceT
 **验证**：本机无 `mvn`，**未做编译验证**（仅 IDE 诊断 0 错误）。建议人工回归：让模型连着调工具直到 token 上限，
 确认最后一条助手消息有正文、`done` 前有"已达 token 上限"提示、调用链出现 `round-N-wrapup` 且该轮无工具定义。
 
-## V3.5 修复：自部署 Qwen3 端点 400「System message must be at the beginning.」
+## V4.0 修复：自部署 Qwen3 端点 400「System message must be at the beginning.」
 
 **现象**：接 `https://developer.amd.com.cn/radeon/api/v1`（自部署 vLLM + Qwen3.8-27B）后，每轮对话都失败：
 `System message must be at the beginning.`（`type: BadRequest`）。
@@ -2376,7 +2376,7 @@ K/M 缩写口径、配置被写坏时兜到下限）；与 `ContextUsageServiceT
 
 ---
 
-## V3.5 对话内向用户提问（ask_user，2026-11-10）
+## V4.0 对话内向用户提问（ask_user，2026-11-10）
 
 ### 已实现
 - 新增流式工具 `tool/ask/AskUserTool`（`supportsStreaming=true`）与 SSE 块 `ChatChunk.type=user_input_request`；
@@ -2417,7 +2417,7 @@ K/M 缩写口径、配置被写坏时兜到下限）；与 `ContextUsageServiceT
 
 ---
 
-## V3.5 上下文压缩记录：前端可查的压缩日志（2026-11-10）
+## V4.0 上下文压缩记录：前端可查的压缩日志（2026-11-10）
 
 **背景**：压缩原先只有 `log.info` 落在服务端文件日志里 —— 本机跑 dev 还能看控制台，部署之后
 「这个会话为什么突然忘事 / 这一轮为什么没压成」基本无从查。摘要在界面上只能看到「当前这一版正文」，
@@ -2454,7 +2454,7 @@ K/M 缩写口径、配置被写坏时兜到下限）；与 `ContextUsageServiceT
 - **未做真实链路联调**：建议让某个会话真实超阈值压缩一次，确认「压缩记录」页出现 compacted、
   摘要卡片入口能拉开抽屉、手工清除后出现 cleared、撤回历史后出现 invalidated。
 
-## V3.5 复发修复：自部署端点再次 400「System message must be at the beginning.」
+## V4.0 复发修复：自部署端点再次 400「System message must be at the beginning.」
 
 **现象**：接自部署 Qwen3.8-27B（AMD radeon 端点）后，每轮流式都失败：
 `流式调用失败: {"error":{...,"usedProvider":"self-dploy","requestedModel":"Qwen3.8-27B"}}`。
@@ -2504,7 +2504,7 @@ capability `single_system` **显式声明**。但自定义模型的 capabilities
 **待人工确认**：用该自部署端点实际对话一轮，确认不再 400；调用链快照里 `messages[0]` 只有一条 system。
 
 
-## V3.5 提问卡片：一次回答不该看起来像两段对话（2026-11-16）
+## V4.0 提问卡片：一次回答不该看起来像两段对话（2026-11-16）
 
 **现象**：模型用 `ask_user` 给出选项，用户选完继续后，界面变成两段：提问轮的"思考 + token + 重新生成 + 点赞"、
 一张飘在消息列之外（x≈0）的卡片、然后是新的头像 + 思考 + 回答。与 WorkBuddy 的"同一轮里问一句、你点一下、

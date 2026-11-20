@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * 上下文压缩事件的落库器(V3.5)。
+ * 上下文压缩事件的落库器(V4.0)。
  *
  * <p><b>两条硬约束</b>:
  * <ol>
