@@ -18,6 +18,7 @@
 | `v3.2_schema.sql` | llm_call_logs.failed_step / error_message（调用链失败定位） | `04_`；纯增量，全部 `IF NOT EXISTS`，仅补列与 COMMENT |
 | `v3.3_schema.sql` | workspaces + sessions.workspace_id（F-49 工作区）→ scheduled_tasks 推送字段（F-50 结果推送）→ scheduled_tasks.model + user_notify_configs（用户级推送配置）→ sessions.source / sessions.source_ref（会话来源分类）→ llm_call_logs.source（调用链来源） | `05_`；各段独立，均为 `IF NOT EXISTS`；两段来源字段都带存量回填（历史数据一律归 `user`） |
 | `v3.4_schema.sql` | users.context_token_limit（上下文分母）→ sessions.context_usage（占用快照）→ sessions.context_summary / context_summary_seq（历史摘要压缩） | `06_`；纯增量、全部 `IF NOT EXISTS`；**不回填存量**（老会话没有快照/摘要就是没有，补 0 会被读成"上下文是空的"） |
+| `v4.0_schema.sql` | sessions.mode（会话用途 chat/agent）→ workspaces.exec_enabled（空间级命令授权） | `07_`；纯增量、可重复执行；**必须回填**：绑过 `workspace_id` 的存量会话要改回 `agent`，否则升级后它们会突然失去文件能力 |
 
 > **升级路径**：从旧库升级 = 按版本逐个执行（或一条 psql 带多个 `-f`，见第九节）；
 > 全新部署 = `docker compose up -d` 自动完成。应用侧 `ddl-auto=update` 始终兜底补齐表与列。
@@ -48,7 +49,7 @@ docker compose up -d
 启动后自动完成：
 1. 拉取 `pgvector/pgvector:pg16` 与 `redis:7-alpine` 镜像
 2. 创建数据库 `dcdr_agent`、用户/密码 `dcdr_agent` / `dcdr_agent`
-3. 挂载 `docs/sql/` 下 v2.0 / v3.0 / v3.1 / v3.2 / v3.3 / v3.4 六个脚本到初始化目录（`01_~06_` 前缀排序），
+3. 挂载 `docs/sql/` 下 v2.0 / v3.0 / v3.1 / v3.2 / v3.3 / v3.4 / v4.0 七个脚本到初始化目录（`01_~07_` 前缀排序），
    **首次建库时自动全量执行（含 pgvector 扩展）** —— 全新部署无需手工执行任何 SQL
 4. 数据持久化到名为 `pgdata` 的 Docker 卷
 
@@ -181,11 +182,12 @@ netstat -ano | findstr :5432
    CREATE USER dcdr_agent WITH PASSWORD 'dcdr_agent';
    GRANT ALL PRIVILEGES ON DATABASE dcdr_agent TO dcdr_agent;
    ```
-4. 执行 schema（一条命令、六个文件按序；全部幂等可重复执行）：
+4. 执行 schema（一条命令、七个文件按序；全部幂等可重复执行）：
    ```bash
    psql -U dcdr_agent -d dcdr_agent \
      -f docs/sql/v2.0_schema.sql -f docs/sql/v3.0_schema.sql \
      -f docs/sql/v3.1_schema.sql -f docs/sql/v3.2_schema.sql \
-     -f docs/sql/v3.3_schema.sql -f docs/sql/v3.4_schema.sql
+     -f docs/sql/v3.3_schema.sql -f docs/sql/v3.4_schema.sql \
+     -f docs/sql/v4.0_schema.sql
    ```
 5. Redis 可用 Windows 版或 WSL 内 `apt install redis-server` 启动。
