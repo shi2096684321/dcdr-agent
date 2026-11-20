@@ -11,7 +11,7 @@
 - 接入方式用 **Spring Security 官方响应式方法级安全**（`@EnableReactiveMethodSecurity` + `@PreAuthorize("@ownershipGuard.requireRead/Write(...)")`），Controller 方法**零额外上下文参数**；当前用户由框架从 Reactor Context 提供
 - 会话修改类接口（persona / title / delete / messages / export）越权缺口关闭，**越权统一 404**（避免资源枚举探测），越权尝试写审计 `access_denied`
 - 对话内检索的 kbId 归属校验：请求携带的越权 kbId **静默剔除**，不报错也不检索
-- ⚠️ **如实说明**：横向越权矩阵用例（TC-OWN-01~29）记录在 [docs/10-完整测试用例文档.md](10-完整测试用例文档.md) §2.1，**尚未全部自动化**（部分为"待验证"），规划文档中"纳入 CI"的表述超前于现状
+- ⚠️ **如实说明**：横向越权矩阵用例（TC-OWN-01~29）记录在 [docs/10-完整测试用例文档.md](10-完整测试用例文档.md) 第 2.1 节，**尚未全部自动化**（部分为"待验证"），规划文档中"纳入 CI"的表述超前于现状
 
 **专家与技能体系（F-45，范围调整见下）**
 - 技能定义管理：`/api/skills`（增删改查 / 启用停用 / 导入导出）
@@ -19,7 +19,7 @@
 - 技能目录注入 system prompt + 平台级 `skill_load` 工具（**不受 Agent 工具白名单限制**，由平台机制保证"看得见就取得到"）
 - 专家体系：专家工作台（专家 / 自动化 / 运维三个 Hub）+ 专家维度字段（profession / category / tags / quick-prompts）
 - 表 `skill_definitions`、`agent_definitions` 扩列，见 [docs/sql/v3.1_schema.sql](sql/v3.1_schema.sql)（「F-45 专家与技能」段落）；设计见 [docs/17-专家与技能体系.md](17-专家与技能体系.md)
-- ⚠️ **范围调整**：规划中 F-45 为「**远程模板市场**」，实际交付的是「专家与技能体系」；**远程模板仓库（`agent.market.remote-repos[]`）未交付**（`docs/17` §9.4 已记录）
+- ⚠️ **范围调整**：规划中 F-45 为「**远程模板市场**」，实际交付的是「专家与技能体系」；**远程模板仓库（`agent.market.remote-repos[]`）未交付**（`docs/17` 第 9.4 节已记录）
 
 **代码执行沙箱（F-43）**
 - 新增 `code_interpreter` 工具：在受控沙箱中运行 Python（数据分析 / 计算类任务闭环）
