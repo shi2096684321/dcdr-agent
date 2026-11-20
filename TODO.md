@@ -129,7 +129,7 @@
 - **场景收敛**：一期只做**纯计算**（代码经文件投递，**不挂载数据目录**）。
   依据：真需求是"让模型能精确算数"——现有 `CalculatorTool` 在 Java 17 下**已失效**
   （Nashorn 在 Java 15 被移除，`getEngineByName("js")` 恒为 null，只剩"两操作数"降级分支）；
-  "表格数据分析"虽是真实痛点，但 `docs/15-产品定位.md` §4.3 明确暂不纳入财务 / 票据场景。
+  "表格数据分析"虽是真实痛点，但 `docs/15-产品定位.md` 第 4.3 节明确暂不纳入财务 / 票据场景。
 
 ### 架构
 ```
@@ -1130,7 +1130,7 @@ PostgreSQL 全部业务数据（用户账号 / 会话 / 知识库 / Agent / 工�
   - `ProjectEntity` 补 `userId` 归属列 + PG DDL 脚本 `docs/sql/v3.1_schema.sql（归属段落，原 v3.1_ownership_schema.sql）`。
   - 已验证（H2 启动 + 端到端）：**会话域 9 项 + 创作项目域 8 项**横向越权矩阵全部符合预期 ——
     用户 A 访问/删除自己的资源返回 200；用户 B 跨用户读取/改名/改人设/读消息/删消息/导出/删除一律 404。
-    详见 `docs/10-完整测试用例文档.md` §2.1。
+    详见 `docs/10-完整测试用例文档.md` 第 2.1 节。
   - **迁移状态（全部完成）**：12 类受保护资源的 HTTP 入口均已切换到
     `@PreAuthorize` + `OwnershipGuard.currentContext()`，Controller 方法**不再声明 `ServerWebExchange` 参数**。
     覆盖 SessionController / ProjectController / GenerationController / VideoController / ImageController /
@@ -1148,7 +1148,7 @@ PostgreSQL 全部业务数据（用户账号 / 会话 / 知识库 / Agent / 工�
       需继续显式传 userId —— 现有 Service 签名均保留 userId 参数正是为此。
   - **实测发现一个 V3.0 遗留缺陷（非本次引入）**：市场分享只写 `template_share` 记录，
     未把被分享资源置为 `isPublic`，导致他人**无法克隆**已分享的模板（迁移前 403，现统一 404）。
-    已记入 `docs/10-完整测试用例文档.md` §2.1 的 TC-OWN-29，建议后续修复。
+    已记入 `docs/10-完整测试用例文档.md` 第 2.1 节的 TC-OWN-29，建议后续修复。
 
 - ✅ 刷新页面后 token 使用量消失：`SessionManager.getMessages` 主路径补充 `setTokenUsage(msg.getTokenUsage())`。
 - ✅ `application.yml` 的 chat 场景 prompt 含未填充的 `{user_question}` / `{search_context}` 占位符：移除占位符，system 消息保持静态，用户问题与搜索结果由 history（user 消息 + tool 结果）自然提供。
@@ -2109,6 +2109,7 @@ web_search 怎么用，一个字没提 web_extract，而搜索结果的每条又
 - **老会话不回填 0**：没快照是事实（当时确实没算），补 0 会被读成「上下文是空的」。
   接口返回 `available=false`，界面显示空态。
 - **本仓库没有「子智能体」概念**，该分类目前只统计工具定义，名字先占位。
+  （V4.0 批 4 起会有：子智能体设计见 `docs/24` 第 15.7 节，届时该分类才真正有「子智能体」这一段的定义可算。）
 - **图例的五行百分比用最大余数法分摊**（与 WorkBuddy 同口径）：各自四舍五入会出现
   `12.4 + 12.4 + 12.4 = 37%` 而顶部写 `37.1%` 的情况，用户一加就发现对不上。
 - **弹层自己定位，不叠 el-popover + el-tooltip**：两者都要占用同一个锚点元素，套在一起时
