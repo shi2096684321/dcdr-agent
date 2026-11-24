@@ -308,7 +308,7 @@
               <span class="status-dot"></span>{{ statusHint }}
             </div>
             <!-- 等待首个内容块期间的思考动画: 覆盖准备阶段(记忆召回/知识库检索/图片识别/路由)与首 token 等待 -->
-            <div v-if="streamContent" class="msg-bubble streaming" v-html="renderStreamBubble(streamContent)" @click="onCodeClick"></div>
+            <div v-if="streamContent" class="msg-bubble streaming" v-html="renderStreamBubble(streamRenderContent)" @click="onCodeClick"></div>
             <div v-else-if="!statusHint && !pipeline && !streamTrace.length" class="msg-thinking">
               <span class="think-dots"><i></i><i></i><i></i></span>
               <span class="think-label">思考中<template v-if="thinkSeconds > 0">（{{ thinkSeconds }}s）</template></span>
@@ -724,6 +724,42 @@ const streaming = ref(false)
 const streamSessionId = ref(null)
 const interruptedRef = ref(false)
 const streamContent = ref('')
+/**
+ * 流式正文的「渲染副本」。
+ * <p>
+ * 后端按 token 逐块下发, 而模板里是 `v-html` + 全量 markdown 重渲染 —— 每个 chunk 都重跑一遍
+ * `md.render` 并整块替换 DOM, 长回复(几千字 / 多个代码块)时会明显掉帧, 滚动也跟着卡,
+ * 体感上就像"后端很慢"。
+ * <p>
+ * 这里把「累积」和「渲染」解耦: streamContent 仍然每个 chunk 都累加(收尾/落库用的是它),
+ * 只把重渲染压到约 12 次/秒。流结束时 watch 会立刻补最后一帧, 不会留下半截内容。
+ */
+const streamRenderContent = ref('')
+let streamRenderTimer = 0
+let streamRenderAt = 0
+const STREAM_RENDER_INTERVAL = 80
+
+watch(streamContent, (v) => {
+  if (!v) {
+    if (streamRenderTimer) { clearTimeout(streamRenderTimer); streamRenderTimer = 0 }
+    streamRenderContent.value = ''
+    return
+  }
+  const wait = STREAM_RENDER_INTERVAL - (Date.now() - streamRenderAt)
+  // 首帧必须立即渲染: 容器由 v-if="streamContent" 控制, 晚一拍会出现空白气泡
+  if (wait <= 0 || !streamRenderContent.value) {
+    streamRenderAt = Date.now()
+    streamRenderContent.value = v
+    return
+  }
+  if (streamRenderTimer) return
+  streamRenderTimer = setTimeout(() => {
+    streamRenderTimer = 0
+    streamRenderAt = Date.now()
+    streamRenderContent.value = streamContent.value
+  }, wait)
+})
+onUnmounted(() => { if (streamRenderTimer) clearTimeout(streamRenderTimer) })
 const reasoningContent = ref('')
 const streamImages = ref([])
 const statusHint = ref('')

@@ -9,6 +9,13 @@ const md = new MarkdownIt()
 const CODE_ACTIONS_ENV = { codeActions: true }
 
 /**
+ * 在「代码块按钮」之上再开启 mermaid 图表。
+ * <p>只给静态消息(落库后的历史消息)用: 那里文本已完整, fence 一定闭合。
+ * 流式路径继续用 {@link CODE_ACTIONS_ENV}, 避免把没写完的图当成完整图去解析。
+ */
+const MERMAID_ENV = { codeActions: true, mermaid: true }
+
+/**
  * 把 markdown-it 生成的 <pre><code> 包一层, 加上语言标签与「复制 / 运行预览」按钮。
  * 按钮不带内联事件(正文由 v-html 注入), 由容器上的事件委托统一处理 —— 见 useCodeBlock。
  */
@@ -30,9 +37,19 @@ function wrapCodeBlock(preHtml, lang, code) {
 // 覆写 fence 规则: 未开启标记时保持原有输出, 保证其它调用方行为不变
 const defaultFence = md.renderer.rules.fence
 md.renderer.rules.fence = function (tokens, idx, options, env, self) {
+  const token = tokens[idx]
+  const lang = (token.info || '').trim().split(/\s+/)[0].toLowerCase()
+
+  // mermaid 图表: 换成占位节点, 由 useMermaid 在 DOM 就绪后异步画成 SVG。
+  // 流式路径刻意不开 env.mermaid —— 那时 fence 可能还没闭合, 提前渲染会出半张图或直接报错。
+  if (lang === 'mermaid' && env && env.mermaid) {
+    return '<div class="mermaid-block" data-mermaid-src="'
+      + encodeURIComponent(token.content) + '">'
+      + '<div class="mermaid-loading">图表渲染中…</div></div>'
+  }
+
   const html = defaultFence(tokens, idx, options, env, self)
   if (!env || !env.codeActions) return html
-  const token = tokens[idx]
   return wrapCodeBlock(html, token.info, token.content)
 }
 
@@ -43,12 +60,15 @@ md.renderer.rules.fence = function (tokens, idx, options, env, self) {
  *
  * @param text    原始 Markdown 文本
  * @param sources 引用来源列表(可为空, 为空时不渲染角标跳转)
+ * @param opts    { mermaid: true } 时把 ```mermaid 画成图; 调用方需在渲染后调 renderMermaidBlocks。
+ *                流式路径不要开 —— 未闭合的 fence 会被当成半张图。
  * @return 可直接 v-html 的 HTML 字符串
  */
-function renderBubbleHtml(text, sources) {
+function renderBubbleHtml(text, sources, opts) {
   if (!text) return ''
   const src = sources || []
-  let html = md.render(text, CODE_ACTIONS_ENV)
+  const env = opts && opts.mermaid ? MERMAID_ENV : CODE_ACTIONS_ENV
+  let html = md.render(text, env)
   // stash: 先摘出不应被角标正则改写的片段, 处理完再原样放回
   const stash = []
   const hold = (m) => {

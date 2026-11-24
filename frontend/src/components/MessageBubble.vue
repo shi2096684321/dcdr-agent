@@ -60,7 +60,7 @@
           </div>
         </div>
 
-        <div v-if="displayContent && !hideBody" class="msg-bubble" v-html="renderBubble(displayContent)" @click="onBubbleClick"></div>
+        <div v-if="displayContent && !hideBody" ref="bubbleEl" class="msg-bubble" v-html="renderBubble(displayContent)" @click="onBubbleClick"></div>
 
         <!-- 正文下方精简 favicon 汇总(二次强化"有来源"的感知) -->
         <div v-if="hasSources && !hideBody" class="search-summary-bottom">
@@ -161,12 +161,13 @@
 </template>
 
 <script setup>
-import { ref, computed, onBeforeUpdate } from 'vue'
+import { ref, computed, onBeforeUpdate, onMounted, nextTick, watch } from 'vue'
 import logoUrl from '@/assets/dcdr-logo.png'
 import ThinkingTrace from '@/components/ThinkingTrace.vue'
 import { buildTraceSegments } from '@/utils/toolTrace'
 import { useMarkdown } from '@/composables/useMarkdown'
 import { useCodeBlock } from '@/composables/useCodeBlock'
+import { renderMermaidBlocks } from '@/composables/useMermaid'
 import { submitFeedback, withdrawFeedback, getFeedbackReasonTags, extractMessage } from '@/api'
 import { ElMessage } from 'element-plus'
 
@@ -316,10 +317,23 @@ function onFaviconError(e) {
 }
 
 // 把模型正文里的 [[n]] 与行内 [n] 引用标记渲染成圆形数字角标(deepseek 风格)
-// 复用 useMarkdown.renderBubbleHtml, 与流式输出保持完全一致
+// 复用 useMarkdown.renderBubbleHtml, 与流式输出保持完全一致。
+// 唯独这里是「已经落库的完整消息」, 可以安全地把 ```mermaid 画成图(流式路径不画, 见 useMarkdown 的说明)
 function renderBubble(text) {
-  return renderBubbleHtml(text, props.msg?.sources)
+  return renderBubbleHtml(text, props.msg?.sources, { mermaid: true })
 }
+
+// ===== mermaid 图表 =====
+// 正文经 v-html 注入, 图表得等 DOM 真正挂上之后由 useMermaid 扫出来画
+const bubbleEl = ref(null)
+async function paintMermaid() {
+  await nextTick()
+  renderMermaidBlocks(bubbleEl.value)
+}
+onMounted(paintMermaid)
+// 内容变化(编辑后保存 / 重新生成 / 流式结束落到本组件)要重画;
+// 已画过的节点带着 data-mermaid-rendered, useMermaid 会跳过, 不会重复渲染
+watch(() => props.msg?.content, paintMermaid)
 
 function renderInline(text) {
   if (!text) return ''
@@ -549,6 +563,13 @@ async function withdraw() {
 .msg-bubble :deep(.code-action) { border: 1px solid var(--dcdr-code-border); background: transparent; color: var(--dcdr-code-dim); font-size: 11px; line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
 .msg-bubble :deep(.code-action:hover) { border-color: var(--dcdr-accent); color: #eaf2ff; background: rgba(46,167,255,0.18); }
 .msg-bubble :deep(.code-action.is-done) { border-color: var(--dcdr-success); color: var(--dcdr-code-ok); }
+/* mermaid 图表: 占位 -> SVG。宽图横向滚动而不是撑破气泡 */
+.msg-bubble :deep(.mermaid-block) { margin: 12px 0; padding: 12px; border-radius: 11px; border: 1px solid var(--dcdr-code-border); background: var(--dcdr-code-bg); overflow-x: auto; text-align: center; }
+.msg-bubble :deep(.mermaid-block svg) { max-width: 100%; height: auto; display: inline-block; }
+.msg-bubble :deep(.mermaid-loading) { font-size: 12px; color: var(--dcdr-code-dim); padding: 8px 0; }
+/* 渲染失败: 保留源码, 用户至少能自己看懂内容或复制去别处画 */
+.msg-bubble :deep(.mermaid-error-tip) { font-size: 12px; color: var(--dcdr-danger, #e5534b); margin-bottom: 8px; text-align: left; }
+.msg-bubble :deep(.mermaid-source) { margin: 0; text-align: left; font-size: 12px; }
 .msg-bubble :deep(h1) { font-size: 20px; font-weight: 700; margin: 16px 0 10px; color: var(--dcdr-text-1); border-bottom: 2px solid var(--dcdr-border); padding-bottom: 6px; }
 .msg-bubble :deep(h2) { font-size: 17px; font-weight: 700; margin: 14px 0 8px; color: var(--dcdr-text-1); }
 .msg-bubble :deep(h3) { font-size: 15px; font-weight: 600; margin: 12px 0 6px; color: var(--dcdr-text-1); }
