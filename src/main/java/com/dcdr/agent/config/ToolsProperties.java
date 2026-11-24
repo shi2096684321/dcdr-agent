@@ -39,7 +39,7 @@ public class ToolsProperties {
      * (业界实测: 全量工具集下选择准确率可下降 20 个百分点以上)。
      * 超过该阈值说明到了该"合并/裁剪工具"而不是继续加工具的时候。
      */
-    private int contextWarnCount = 15;
+    private int contextWarnCount = 20;
 
     @Data
     public static class WeatherConfig {
@@ -207,7 +207,7 @@ public class ToolsProperties {
         /**
          * 单次请求内允许发起的 {@code web_search} 次数上限。
          *
-         * <p><b>为什么必须有这道闸</b>: 之前只有 {@code MAX_TOOL_ROUNDS=10} 兜底, 而模型会在一轮里
+         * <p><b>为什么必须有这道闸</b>: 之前只有工具轮次上限(chat 10 / agent 25)兜底, 而模型会在一轮里
          * 并行发 3~4 个不同关键词的搜索 —— 关键词不同, 循环检测(相同签名)一个都不命中,
          * 于是能一路搜到第 10 轮。实测一次对话 40 次搜索、0.2 元, 而回答只用了其中几条。
          *

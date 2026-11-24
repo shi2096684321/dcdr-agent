@@ -19,6 +19,8 @@ const TOOL_META = {
   workspace_delete: { label: '删除文件', target: ['path'], icon: 'file' },
   workspace_list: { label: '浏览目录', target: ['path', 'dir'], icon: 'file' },
   workspace_search: { label: '搜索工作区', target: ['query', 'pattern'], icon: 'search' },
+  // V4.0 空间内命令执行: 行内展示命令原文, 退出码另由 execBadge 从结果里取
+  workspace_exec: { label: '执行命令', target: ['command'], icon: 'tool' },
   // 联网 / 知识库
   web_search: { label: '联网搜索', target: ['query'], icon: 'globe' },
   web_extract: { label: '抓取网页', target: ['url'], icon: 'globe' },
@@ -126,6 +128,30 @@ export function describeTool(name, argsRaw) {
     : (raw.startsWith('mcp__') ? '调用 ' + raw.split('__').pop() : raw)
   const iconKey = meta ? meta.icon : 'tool'
   return { label, target, icon: ICON_PATHS[iconKey] || ICON_PATHS.tool }
+}
+
+/** 命令被拒绝时工具返回的文案前缀（见 AbstractWorkspaceTool#run） */
+const EXEC_REJECT_PREFIX = '操作失败:'
+
+/**
+ * 命令工具的结果摘要，用于 ThinkingTrace 的行内小标（如 `exit 0` / `超时` / `已拒绝`）。
+ *
+ * <p>为什么单独解析结果文本而不是让后端多下发一个字段：工具结果本来就是模型读的那段文字，
+ * 前端再解析一遍属于"同一事实两个来源"；但这里的解析只用于展示，解析不出就返回 null ——
+ * 不会因为后端换了措辞就把界面弄坏，最差只是少一个小标。
+ *
+ * @param {string} name   工具名
+ * @param {string} result 工具结果原文
+ * @return {{text: string, ok: boolean}|null}
+ */
+export function execBadge(name, result) {
+  if (name !== 'workspace_exec' || !result) return null
+  const text = String(result)
+  const exit = /退出码:\s*(-?\d+)/.exec(text)
+  if (exit) return { text: 'exit ' + exit[1], ok: exit[1] === '0' }
+  if (text.includes('状态: 超时')) return { text: '超时', ok: false }
+  if (text.startsWith(EXEC_REJECT_PREFIX)) return { text: '已拒绝', ok: false }
+  return null
 }
 
 /** 毫秒 → 人读的耗时（<1s 用 ms，其余保留一位小数秒） */

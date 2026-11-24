@@ -4,14 +4,31 @@
       <!-- 会话导航栏: 标题 + 会话数 + 收起。原来这里只有一颗"新建对话"按钮,
            没有"这是哪"的标题, 也没有搜索入口 —— 会话一多只能靠滚动找。 -->
       <div class="sidebar-header">
-        <span class="sidebar-title">对话</span>
+        <span class="sidebar-title">{{ isAgent ? '空间' : '对话' }}</span>
         <span v-if="sessions.length" class="sidebar-count">{{ sessions.length }}</span>
+        <!-- 空间主页(V4.0 批 3): 只读目录与产物。刻意不做成第四个一级导航 ——
+             它回答的是"这个目录里有什么", 属于「空间」内部的一个视图 -->
+        <button v-if="isAgent" class="collapse-btn home-btn" @click="openSpaceHome"
+                title="空间主页（只读：目录 / 产物）">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 9.5 12 4l8 5.5V19H4z"/><path d="M9.5 19v-5h5v5"/>
+          </svg>
+        </button>
         <button class="collapse-btn" @click="sidebarCollapsed = true" title="收起侧边栏">«</button>
       </div>
       <div class="sidebar-nav">
         <button class="new-btn" @click="newSession">
           <svg class="new-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-          <span>新建对话</span>
+          <span>{{ isAgent ? '新建工作' : '新建对话' }}</span>
+        </button>
+        <!-- Plan 模式(V4.0 批 3): 只有部署方开启时才出现 —— 关着却显示按钮,
+             点一次报一次错, 用户会以为功能坏了 -->
+        <button v-if="isAgent && planEnabled" class="new-btn plan-new-btn" @click="newPlanSession"
+                title="先出计划，确认后再动手">
+          <svg class="new-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 4.5h9.5L19 8v11.5H6z"/><path d="M9 9.5h6M9 12.5h6M9 15.5h3.5"/>
+          </svg>
+          <span>新建计划</span>
         </button>
         <label class="session-search">
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="M16 16l4 4"/></svg>
@@ -57,18 +74,26 @@
         </template>
         <div v-if="!filteredSessions.length" class="session-empty">
           <span v-if="sessionQuery">没有匹配「{{ sessionQuery }}」的会话</span>
-          <span v-else>还没有对话，点上方「新建对话」开始</span>
+          <span v-else>{{ isAgent ? '还没有工作会话，点上方「新建工作」开始' : '还没有对话，点上方「新建对话」开始' }}</span>
         </div>
       </div>
     </aside>
     <button v-if="sidebarCollapsed" class="sidebar-expand" @click="sidebarCollapsed = false" title="展开侧边栏">»</button>
+
+    <!-- 空间主页: 不绑会话也能看目录, 因此独立于当前会话; 只是"从当前会话的空间打开"省一步选择 -->
+    <SpaceHomePanel
+      v-if="isAgent"
+      v-model:visible="spaceHomeVisible"
+      :initial-workspace-id="currentWorkspaceId || ''"
+      @open-session="onOpenSessionFromHome"
+    />
 
     <div class="chat-area">
       <!-- 上下文警告 -->
       <div v-if="contextWarning" class="context-warning">
         <svg class="cw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5l8.2 14.5H3.8L12 4.5z"/><path d="M12 10v4M12 17h.01"/></svg>
         <span class="cw-text">{{ contextWarning }}</span>
-        <button class="cw-new" @click="newSession">开启新对话</button>
+        <button class="cw-new" @click="newSession">{{ isAgent ? '新建工作' : '开启新对话' }}</button>
         <button class="cw-close" @click="contextWarning = null" title="忽略">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
@@ -82,43 +107,87 @@
           <div class="welcome-badge">
             <img :src="logoUrl" class="welcome-icon" alt="DCDR" />
           </div>
-          <h2>你好，我是 DCDR</h2>
-          <p>文字对话、图片理解、视频分析，也可以直接让我画</p>
-          <div class="quick-actions">
-            <button class="quick-card" @click="quickSend('帮我分析这张图片')">
-              <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect x="3.2" y="4.4" width="17.6" height="15.2" rx="2.6" stroke="currentColor" stroke-width="1.7"/>
-                <circle cx="8.8" cy="9.8" r="1.7" stroke="currentColor" stroke-width="1.7"/>
-                <path d="M3.6 16.8L8.4 12.6L13 16.8L16.4 14L20.4 17.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-              <span class="quick-text">
-                <b>图片理解</b>
-                <i>上传截图或照片</i>
-              </span>
-            </button>
-            <button class="quick-card" @click="quickSend('描述这个视频的内容')">
-              <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect x="3.2" y="5.4" width="13.4" height="13.2" rx="2.4" stroke="currentColor" stroke-width="1.7"/>
-                <path d="M16.6 10.4L20.4 8.2V15.8L16.6 13.6" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-                <path d="M6.8 9.4H11.4M6.8 12.2H10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-              </svg>
-              <span class="quick-text">
-                <b>视频分析</b>
-                <i>逐帧理解与摘要</i>
-              </span>
-            </button>
-            <button class="quick-card" @click="quickSend('帮我创作一张图片')">
-              <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M12 3.4L13.6 8.8L19 10.4L13.6 12L12 17.4L10.4 12L5 10.4L10.4 8.8L12 3.4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-                <path d="M18.2 15.6L18.9 17.7L21 18.4L18.9 19.1L18.2 21.2L17.5 19.1L15.4 18.4L17.5 17.7L18.2 15.6Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-              </svg>
-              <span class="quick-text">
-                <b>AI 绘图</b>
-                <i>用一句话生成图片</i>
-              </span>
-            </button>
-          </div>
-          <div class="welcome-hint mono">Enter 发送 · Shift + Enter 换行 · 支持图片与视频附件</div>
+          <!-- 两种模式的欢迎页不只是文案不同: 快捷入口代表"这个入口默认能干什么",
+               对话给看/画, 空间给读/改/跑。混用会让用户第一眼就误判这个页面能做什么 -->
+          <template v-if="isAgent">
+            <h2>在空间里干活</h2>
+            <p>先在输入框上方选一个目录，然后让我读代码、改文件、跑构建</p>
+            <div class="quick-actions">
+              <button class="quick-card" @click="quickSend('讲讲这个目录的结构和主要模块')">
+                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M3.6 7.4C3.6 6.2 4.6 5.2 5.8 5.2H9.4L11.2 7.2H18.2C19.4 7.2 20.4 8.2 20.4 9.4V17.4C20.4 18.6 19.4 19.6 18.2 19.6H5.8C4.6 19.6 3.6 18.6 3.6 17.4V7.4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                  <path d="M7.4 12.2L9.6 14L7.4 15.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M11.4 15.8H15.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                </svg>
+                <span class="quick-text">
+                  <b>讲讲这个目录</b>
+                  <i>先看结构再动手</i>
+                </span>
+              </button>
+              <button class="quick-card" @click="quickSend('改好这个脚本并跑通构建')">
+                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="3.2" y="4.6" width="17.6" height="14.8" rx="2.4" stroke="currentColor" stroke-width="1.7"/>
+                  <path d="M7 9.6L9.6 11.8L7 14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M11.6 14H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                </svg>
+                <span class="quick-text">
+                  <b>改好并跑通构建</b>
+                  <i>改文件 + 跑命令验证</i>
+                </span>
+              </button>
+              <button class="quick-card" @click="quickSend('把 README 补一下')">
+                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M5.4 5.2C5.4 4.1 6.3 3.2 7.4 3.2H18.4V17.6H7.4C6.3 17.6 5.4 18.5 5.4 19.6V5.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                  <path d="M18.4 17.6V20.8H7.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                  <path d="M9 7.8H14.6M9 11H13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                </svg>
+                <span class="quick-text">
+                  <b>补 README</b>
+                  <i>读代码写文档</i>
+                </span>
+              </button>
+            </div>
+            <div class="welcome-hint mono">Enter 发送 · Shift + Enter 换行 · 文件改动可撤回，命令不可撤回</div>
+          </template>
+          <template v-else>
+            <h2>你好，我是 DCDR</h2>
+            <p>文字对话、图片理解、视频分析，也可以直接让我画</p>
+            <div class="quick-actions">
+              <button class="quick-card" @click="quickSend('帮我分析这张图片')">
+                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="3.2" y="4.4" width="17.6" height="15.2" rx="2.6" stroke="currentColor" stroke-width="1.7"/>
+                  <circle cx="8.8" cy="9.8" r="1.7" stroke="currentColor" stroke-width="1.7"/>
+                  <path d="M3.6 16.8L8.4 12.6L13 16.8L16.4 14L20.4 17.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span class="quick-text">
+                  <b>图片理解</b>
+                  <i>上传截图或照片</i>
+                </span>
+              </button>
+              <button class="quick-card" @click="quickSend('描述这个视频的内容')">
+                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="3.2" y="5.4" width="13.4" height="13.2" rx="2.4" stroke="currentColor" stroke-width="1.7"/>
+                  <path d="M16.6 10.4L20.4 8.2V15.8L16.6 13.6" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                  <path d="M6.8 9.4H11.4M6.8 12.2H10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                </svg>
+                <span class="quick-text">
+                  <b>视频分析</b>
+                  <i>逐帧理解与摘要</i>
+                </span>
+              </button>
+              <button class="quick-card" @click="quickSend('帮我创作一张图片')">
+                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M12 3.4L13.6 8.8L19 10.4L13.6 12L12 17.4L10.4 12L5 10.4L10.4 8.8L12 3.4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                  <path d="M18.2 15.6L18.9 17.7L21 18.4L18.9 19.1L18.2 21.2L17.5 19.1L15.4 18.4L17.5 17.7L18.2 15.6Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                </svg>
+                <span class="quick-text">
+                  <b>AI 绘图</b>
+                  <i>用一句话生成图片</i>
+                </span>
+              </button>
+            </div>
+            <div class="welcome-hint mono">Enter 发送 · Shift + Enter 换行 · 支持图片与视频附件</div>
+          </template>
         </div>
 
         <!-- 已持久化消息项 -->
@@ -144,9 +213,9 @@
             @preview-code="openCodePreview"
             @feedback="onFeedbackChange"
           >
-            <!-- 提问卡片插在思考与正文之间: 阅读顺序是"想 → 问你 → 给答案", 同一条时间线 -->
-            <template v-if="row.type === 'ask'" #after-trace>
-              <div v-if="editingSeq !== rowMessage(row).seq" class="ask-slot">
+            <!-- 提问卡片与命令审批卡片插在思考与正文之间: 阅读顺序是"想 → 问你 → 给答案", 同一条时间线 -->
+            <template #after-trace>
+              <div v-if="row.type === 'ask' && editingSeq !== rowMessage(row).seq" class="ask-slot">
                 <AskUserCard
                   :questions="row.questions"
                   :answered="!!row.answer"
@@ -155,10 +224,39 @@
                   @skip="onAskSkip"
                 />
               </div>
+              <div v-else-if="row.type === 'approval' && editingSeq !== rowMessage(row).seq" class="ask-slot">
+                <ExecApprovalCard
+                  :items="row.approvals"
+                  :busy="approvalBusy"
+                  @allow="onApprovalAllow"
+                  @deny="onApprovalDeny"
+                />
+              </div>
             </template>
           </MessageBubble>
           </div>
         </template>
+
+        <!-- 命令审批卡片(流式期间就显示): 审批要用户当场决策, 不能等收尾后再出现 -->
+        <div v-if="streaming && approvalRound && streamSessionId === currentSessionId" class="approval-live">
+          <ExecApprovalCard
+            :items="approvalRound"
+            :busy="approvalBusy"
+            @allow="onApprovalAllow"
+            @deny="onApprovalDeny"
+          />
+        </div>
+
+        <!-- 挂起中的命令(resume 形态): 来自后端的审批表, 刷新 / 重启 / 换设备都还在。
+             inline 形态不会走到这里 —— 那时后端根本不留挂起记录, 卡片只活在流式里。 -->
+        <div v-if="approvalMode === 'resume' && pendingApprovals.length && !streaming" class="approval-live">
+          <ExecApprovalCard
+            :items="pendingApprovals"
+            :busy="approvalBusy"
+            @allow="onApprovalAllow"
+            @deny="onApprovalDeny"
+          />
+        </div>
 
         <!-- 流式输出中(仅当当前会话正是该流归属会话时展示; 切走则不显示, 返回继续) -->
         <div v-if="streaming && streamSessionId === currentSessionId"
@@ -259,14 +357,37 @@
           </div>
         </div>
 
+        <!-- 任务清单进度(V4.0 批 2): 回答"还剩几步"。只在空间模式显示 ——
+             对话页输入区已经有知识库/技能 chips, 再加一条进度只会更挤 -->
+        <div v-if="isAgent && todos.total" class="todo-line">
+          <TodoProgress :items="todos.items" :done="todos.done" :total="todos.total" />
+        </div>
+
+        <!-- 模型不支持工具调用时, 空间模式就是"看起来能干活、实际只能聊天" —— 必须当场说明,
+             否则用户只会觉得工作模式变傻了 -->
+        <div v-if="isAgent && !toolCapable" class="mode-warning">
+          当前模型不支持工具调用，无法读写文件或执行命令。请在上方切换到支持 function calling 的模型。
+        </div>
+
         <div class="input-box">
           <!-- V3.3 F-49 工作区: 绑定在会话上, 徽标常驻显示当前授权目录与档位。
                V3.4 起放进输入框内部 —— 它和"这轮带什么上下文"是同一类信息(知识库/技能/工作区),
                摆在框外会让人以为它是页面级设置, 而不是本会话的授权状态 -->
-          <div class="ws-toolbar">
+          <!-- Plan 模式(V4.0 批 3): 计划待确认时, 输入框上方常驻确认条 ——
+               确认门必须一直在视野里, 否则用户会以为模型卡住了(它只是被禁止动手) -->
+          <div v-if="isAgent && currentPlanState === 'planned'" class="plan-bar">
+            <span class="plan-tag">计划待确认</span>
+            <span class="plan-text">模型已给出计划。确认后它才会修改文件、执行命令。</span>
+            <button class="plan-approve" type="button" :disabled="approvalBusy" @click="approvePlanNow">
+              {{ approvalBusy ? '提交中…' : '确认计划并开始执行' }}
+            </button>
+          </div>
+          <div v-if="isAgent" class="ws-toolbar">
             <WorkspaceSelector :session-id="currentSessionId || ''" @need-session="ensureSession" />
             <!-- 变更面板: 模型改完文件后, 用户必须能看清"改了什么"并一键退回 -->
             <WorkspaceChangePanel ref="changePanelRef" :session-id="currentSessionId || ''" @changed="onChangesReverted" />
+            <!-- 命令输出留存(V4.0 批 2): 回灌给模型的输出是截断的, 完整版在这里查 -->
+            <ExecOutputPanel ref="execOutputRef" :session-id="currentSessionId || ''" />
           </div>
           <textarea ref="inputEl" v-model="input" placeholder="输入消息，Enter 发送，Shift + Enter 换行"
                     @keydown.enter.exact.prevent="send" rows="1"
@@ -487,7 +608,7 @@ import {
   getSessions, createSession, getMessages, deleteMessages,
   streamChat, streamChatImage, stopChat,
   renameSession, deleteSession, uploadFile,
-  setSessionKnowledgeBases,
+  setSessionKnowledgeBases, getTodos,
   buildExportUrl, getKnowledgeBases, getAgents, getSkills, rewindSession, undoOperation,
   getContextUsage, getContextLimit, updateContextLimit,
   getSessionSummary, updateSessionSummary, clearSessionSummary,
@@ -498,8 +619,16 @@ import logoUrl from '@/assets/dcdr-logo.png'
 import MessageBubble from '@/components/MessageBubble.vue'
 import ThinkingTrace from '@/components/ThinkingTrace.vue'
 import AskUserCard from '@/components/AskUserCard.vue'
+import ExecApprovalCard from '@/components/ExecApprovalCard.vue'
+import TodoProgress from '@/components/TodoProgress.vue'
+import { pendingApprovalsOf } from '@/utils/execApproval'
+import { getExecApprovals, resumeExecApproval } from '@/api/execApprovals'
+import { getPlanCapability, approvePlanStream } from '@/api/chat'
 import WorkspaceSelector from '@/components/WorkspaceSelector.vue'
 import WorkspaceChangePanel from '@/components/WorkspaceChangePanel.vue'
+import ExecOutputPanel from '@/components/ExecOutputPanel.vue'
+import SpaceHomePanel from '@/components/SpaceHomePanel.vue'
+import { listWorkspaces } from '@/api/workspaces'
 import ImagePreviewModal from '@/components/ImagePreviewModal.vue'
 import CodePreviewModal from '@/components/CodePreviewModal.vue'
 import ContextUsageRing from '@/components/ContextUsageRing.vue'
@@ -526,8 +655,30 @@ const props = defineProps({
   webSearch: { type: Boolean, default: false },
   thinkingEnabled: { type: Boolean, default: true },
   // 顶栏模型分组数据: 用于发送前判断"当前选中的是不是对话模型"(切换模型已不再自动跳页)
-  models: { type: Array, default: () => [] }
+  models: { type: Array, default: () => [] },
+  /**
+   * V4.0 会话用途: 'chat'(对话) | 'agent'(空间/工作)。
+   * <p>同一个组件承担两种页面: 消息渲染、流式、撤回是这里最复杂的部分, 复制一份代价最大;
+   * 而模式差异集中在侧栏文案、分组方式、输入区的工作区徽标与欢迎页。App.vue 用两个 key
+   * 各挂一个实例, 两边的流式状态互不干扰(见 App.vue 的 key 注释)。
+   */
+  sessionMode: { type: String, default: 'chat' }
 })
+
+/** 是不是「空间」(工作模式)。页面里所有模式差异都以它为准, 不再散落字符串比较 */
+const isAgent = computed(() => props.sessionMode === 'agent')
+
+/**
+ * 当前模型是否支持工具调用。
+ * <p>能力来自后端 ModelInfo.capabilities(`function_calling`)。列表未加载、或配置里没写能力时
+ * 一律当作"支持": 与 ensureChatModel 同一口径 —— 宁可让后端给出准确报错, 也不在前端误伤正常模型。
+ */
+const toolCapable = computed(() => {
+  const m = (props.models || []).find((x) => x.name === props.currentModel)
+  if (!m || !Array.isArray(m.capabilities) || !m.capabilities.length) return true
+  return m.capabilities.includes('function_calling')
+})
+
 const authStore = useAuthStore()
 
 const sessions = ref([])
@@ -540,6 +691,51 @@ const input = ref('')
  * 不做持久化 —— 刷新后的卡片是从消息的 toolCalls 里还原出来的。
  */
 const askRound = ref(null)
+/**
+ * 本轮待审批的命令(V4.0 批 2)。
+ * <p>来源是 SSE 的 exec_approval_request 块; 收尾时挂到消息上(pendingApprovals), 刷新后由
+ * {@link pendingApprovalsOf} 从工具结果里重新推导 —— 否则一刷新卡片就没了, 用户再也点不到"允许"。
+ */
+const approvalRound = ref(null)
+/** 审批提交中: 防止连点导致同一份凭证被提交两次 */
+const approvalBusy = ref(false)
+/**
+ * 命令审批形态（V4.0 批 3）。
+ * <p>inline = 批 2：答复写成一条用户消息带哈希回传；resume = 挂起落库，答复调恢复接口。
+ * 由后端下发，前端不猜 —— 猜错的后果是"该发消息却调了恢复"，用户只看到一次失败。
+ */
+const approvalMode = ref('inline')
+/** 挂起中的命令（resume 形态，来自后端表；刷新后靠它把卡片画回来） */
+const pendingApprovals = ref([])
+/** 本部署是否启用 Plan 模式（V4.0 批 3）：关着时不显示「新建计划」入口 */
+const planEnabled = ref(false)
+/** 空间主页(只读)是否展开 */
+const spaceHomeVisible = ref(false)
+/** 当前会话绑定的空间: 打开空间主页时预填, 用户可改选(主页不属于任何一次对话) */
+const currentWorkspaceId = computed(() =>
+  sessions.value.find((s) => s.id === currentSessionId.value)?.workspaceId || '')
+
+function openSpaceHome() {
+  spaceHomeVisible.value = true
+}
+
+/** 产物条目「打开会话」: 跳到那次任务, 主页随之收起(用户已经到目的地了) */
+function onOpenSessionFromHome(sessionId) {
+  spaceHomeVisible.value = false
+  if (sessionId && sessionId !== currentSessionId.value) switchSession(sessionId)
+}
+/**
+ * 当前会话的计划态。
+ * <p>取自己加载的会话列表（DTO 带 planState），确认计划后列表会重新拉一次，确认条随之消失。
+ */
+const currentPlanState = computed(() =>
+  sessions.value.find((s) => s.id === currentSessionId.value)?.planState || 'none')
+/**
+ * 会话任务清单(V4.0 批 2)。
+ * <p>它落库在 todo_items，本组件只读：刷新、切会话、隔天回来都还在。
+ * 只在空间模式显示 —— 对话页的输入区已经有知识库/技能 chips，再加一条进度会让它更挤。
+ */
+const todos = ref({ items: [], done: 0, total: 0 })
 const streaming = ref(false)
 // 方案 B: 流式输出归属会话隔离。streamSessionId 记录当前流式输出归属的会话。
 // 由于同一时刻最多只有一个流式(send/sendImage 均有 streaming 互斥), 全局流式展示变量
@@ -736,6 +932,8 @@ const sidebarCollapsed = ref(false)
 const inputEl = ref(null)
 /** 变更面板: 流式结束后要刷新一次计数(模型刚改完文件) */
 const changePanelRef = ref(null)
+/** 命令输出面板: 同理, 模型刚跑过命令时计数要跟着变 */
+const execOutputRef = ref(null)
 
 /**
  * 输入框随内容长高(上限由 CSS 的 max-height 决定)。
@@ -1069,11 +1267,43 @@ function dayBucket(iso) {
 }
 
 /**
+ * 空间 ID → 名称。工作会话按空间分组时用。
+ * <p>空间数量是个位到十位级, 前端自己做映射就够, 不值得让后端 join 会话列表;
+ * 拉取失败只把组名退化成"未知空间", 不阻断会话列表本身。
+ */
+const workspaceNames = ref({})
+
+async function loadWorkspaceNames() {
+  if (!isAgent.value) return
+  try {
+    const list = await listWorkspaces()
+    workspaceNames.value = Object.fromEntries((list || []).map((w) => [w.id, w.name]))
+  } catch {
+    workspaceNames.value = {}
+  }
+}
+
+/**
  * 分组后的会话（空组不下发）。
- * <p>按"今天 / 昨天 / 更早"切分：会话一多，纯时间倒序排下来，找三天前的那条只能靠
- * 记住滚动位置。空组过滤掉，否则新用户会看到三个空标题。
+ * <p>对话按"今天 / 昨天 / 更早"切分：会话一多，纯时间倒序排下来，找三天前的那条只能靠
+ * 记住滚动位置。
+ * <p>空间按"绑定的目录"分组：用户记的是"这是我那个项目的会话"，不是"这是周二的会话"——
+ * 未绑定空间的会话(准备态)统一归入「未选空间」。
  */
 const sessionGroups = computed(() => {
+  if (isAgent.value) {
+    const buckets = new Map()
+    for (const s of filteredSessions.value) {
+      const key = s.workspaceId || ''
+      if (!buckets.has(key)) buckets.set(key, [])
+      buckets.get(key).push(s)
+    }
+    return [...buckets.entries()].map(([id, items]) => ({
+      key: id || 'unbound',
+      label: id ? (workspaceNames.value[id] || '未知空间') : '未选空间',
+      items
+    }))
+  }
   const buckets = { today: [], yesterday: [], earlier: [] }
   for (const s of filteredSessions.value) {
     buckets[dayBucket(s.updatedAt || s.createdAt)].push(s)
@@ -1085,15 +1315,55 @@ const sessionGroups = computed(() => {
   ].filter((g) => g.items.length)
 })
 
-async function loadSessions() { sessions.value = await getSessions('user') }
+async function loadSessions() {
+  // 会话列表按用途过滤: 「对话」只出对话会话, 「空间」只出工作会话 —— 不传后端就两种都返回,
+  // 两个入口会看到同一锅会话, "这是两个模式"这件事就不成立
+  const [list] = await Promise.all([
+    getSessions('user', props.sessionMode),
+    loadWorkspaceNames()
+  ])
+  sessions.value = list
+}
 
-async function newSession() {
-  const s = await createSession({ title: 'New Chat', model: props.currentModel })
+/**
+ * 读取当前会话的任务清单。
+ * <p>非空间模式、未选会话、接口失败一律按"没有清单"处理：进度条是辅助信息，
+ * 它出问题不该影响对话本身（这里不弹错误提示）。
+ */
+async function loadTodos() {
+  if (!isAgent.value || !currentSessionId.value) {
+    todos.value = { items: [], done: 0, total: 0 }
+    return
+  }
+  try {
+    const s = await getTodos(currentSessionId.value)
+    todos.value = {
+      items: Array.isArray(s?.items) ? s.items : [],
+      done: s?.done || 0,
+      total: s?.total || 0
+    }
+  } catch (e) {
+    todos.value = { items: [], done: 0, total: 0 }
+  }
+}
+
+async function newSession(plan = false) {
+  // 用途必须显式传: 后端缺省是 chat, 走默认会在「空间」里建出一条对话会话,
+  // 表现为"文件工具突然都没了"(见 docs/24 第 10.2 节)
+  const s = await createSession({
+    title: plan === true ? '新计划' : (isAgent.value ? '新工作' : 'New Chat'),
+    model: props.currentModel,
+    mode: props.sessionMode,
+    // Plan 模式(V4.0 批 3): 先出计划再执行。计划态不是用途, 所以仍传 mode=agent
+    plan: plan === true ? true : undefined
+  })
   sessions.value.unshift(s)
   // 清掉搜索词: 否则新建的会话被上一轮的过滤条件挡住, 用户会以为"新建没成功"
   sessionQuery.value = ''
   currentSessionId.value = s.id
   messages.value = []
+  // 新会话没有清单: 不重置的话会短暂显示上一个会话的进度
+  todos.value = { items: [], done: 0, total: 0 }
   // 新会话继承当前的知识库选择: 用户的心智是"我在用这批资料工作", 不该每开一个对话重勾一遍
   // (对齐 ChatGPT / Claude 的"项目内新对话自动继承项目知识库")
   if (selectedKbIds.value.length) {
@@ -1102,6 +1372,15 @@ async function newSession() {
   // 新会话没有快照与摘要: 清空而不是沿用上一个会话的
   contextUsage.value = null
   summaryView.value = null
+}
+
+/** 新建计划会话: 建完直接进会话, 提示用户先说需求(模型只会出计划) */
+async function newPlanSession() {
+  try {
+    await newSession(true)
+  } catch (e) {
+    ElMessage.error(e?.message || '新建计划会话失败')
+  }
 }
 
 /**
@@ -1124,6 +1403,9 @@ async function switchSession(id) {
   // 占用与摘要都按会话独立, 切过去就要换成这个会话的
   loadContextUsage(id)
   loadSummary(id)
+  loadTodos()
+  // 挂起中的命令属于会话: 切过来就要看到(可能是十分钟前挂起的)
+  loadPendingApprovals(id)
   // 知识库同理: 各会话挂了哪些库是独立事实, 不能沿用上一个会话的选择
   restoreSessionKbs(sessions.value.find((s) => s.id === id))
   forceScrollBottom()
@@ -1268,6 +1550,194 @@ function previewImage(url) {
   previewImageUrl.value = url
 }
 
+/**
+ * 命令审批(V4.0 批 2)。
+ * <p>允许: 把后端下发的哈希作为凭证随下一条消息送回 —— 服务端只认凭证, 模型自己在回复里写
+ * "用户已批准"不算数。拒绝: 送回拒绝哈希, 同一命令再发一次会被直接拒绝。
+ */
+function onApprovalAllow(hashes) {
+  submitApproval(hashes, true)
+}
+
+function onApprovalDeny(hashes) {
+  submitApproval(hashes, false)
+}
+
+function submitApproval(items, allowed) {
+  const list = Array.isArray(items) ? items : []
+  if (!list.length || streaming.value) return
+
+  // resume 形态(V4.0 批 3): 卡片项带主键, 走恢复接口 —— 服务端直接执行并续跑,
+  // 不再发一条"允许执行"的用户消息(那条消息在 B 形态里没有意义, 只会污染历史)。
+  if (approvalMode.value === 'resume' && list[0].id) {
+    resumeApproval(list[0].id, allowed)
+    return
+  }
+
+  // inline 形态(批 2): 凭证是哈希, 随下一条消息回传; 服务端只认它
+  const hashes = list.map((it) => it.hash).filter(Boolean)
+  if (!hashes.length) return
+  approvalBusy.value = true
+  // 先把这张卡片收起: 用户已经做过选择, 再显示"允许执行"会让人以为没生效
+  for (const m of messages.value) {
+    const pending = Array.isArray(m.pendingApprovals) ? m.pendingApprovals : []
+    if (pending.some((it) => hashes.includes(it.hash))) {
+      m.approvalDismissed = true
+      m.pendingApprovals = []
+    }
+  }
+  const opts = allowed
+    ? { text: '允许执行上述命令', execApprovals: hashes }
+    : { text: '拒绝执行上述命令', execDenials: hashes }
+  Promise.resolve(send(opts)).finally(() => { approvalBusy.value = false })
+}
+
+/**
+ * 拉取挂起中的命令（resume 形态）。
+ * <p>为什么必须从后端拉而不是从消息里推导：挂起那一轮落库的是「未执行」工具结果 +
+ * 隐藏的 assistant(tool_calls)，前端拿不到判定所需的一切；而"用户 10 分钟后才点允许"
+ * 意味着卡片必须能脱离这次 SSE 存在。
+ */
+async function loadPendingApprovals(sid = currentSessionId.value) {
+  if (!sid) {
+    pendingApprovals.value = []
+    return
+  }
+  try {
+    const res = await getExecApprovals(sid)
+    approvalMode.value = res?.mode || 'inline'
+    pendingApprovals.value = Array.isArray(res?.items) ? res.items : []
+  } catch (e) {
+    // 辅助信息: 拉不到就不显示卡片, 不要因此打断用户正在看的对话
+    pendingApprovals.value = []
+  }
+}
+
+/**
+ * 接一条「续跑流」（V4.0 批 3）。
+ *
+ * <p>审批恢复与计划确认返回的是<b>同一种块协议</b>，差别只有入口地址与首句提示，因此共用一份：
+ * 复制两份的代价是"改了恢复的收尾、忘了计划的"，表现为一个入口刷新后消息对得上、另一个对不上。
+ * <p>这里只处理"续跑之后会出现"的几类块（正文 / 工具 / 再挂起 / 错误）；收尾直接以后端历史为准
+ * （{@code getMessages}）—— 这两轮的消息形状（assistant + 工具结果）本地拼不齐。
+ *
+ * @param {string} sid     归属会话
+ * @param {string} hint    首个状态提示
+ * @param {(onChunk, onDone, onError) => Promise} start 发起请求
+ * @param {string} failText 连接失败时的提示
+ */
+async function runContinuation(sid, hint, start, failText) {
+  streaming.value = true
+  streamSessionId.value = sid
+  streamContent.value = ''
+  reasoningContent.value = ''
+  streamImages.value = []
+  streamSources.value = []
+  streamTrace.value = []
+  statusHint.value = hint
+  pipeline.value = null
+  interruptedRef.value = false
+  forceScrollBottom()
+  await start(
+    (chunk) => {
+      if (chunk.type === 'status') { statusHint.value = chunk.message || ''; scrollBottom(); return }
+      if (chunk.type === 'error') { streamContent.value += '\n[错误] ' + (chunk.message || ''); return }
+      if (chunk.type === 'tool_call') { beginToolStep(chunk); statusHint.value = `正在调用工具：${chunk.tool || ''}…`; scrollBottom(); return }
+      if (chunk.type === 'tool_result') {
+        statusHint.value = ''
+        finishToolStep(chunk)
+        if (chunk.tool === 'todo_write') loadTodos()
+        scrollBottom()
+        return
+      }
+      if (chunk.type === 'exec_approval_request') {
+        // 续跑里模型又发起了一条需要确认的命令: 同一个通道再挂起一次
+        statusHint.value = ''
+        approvalRound.value = chunk.execApprovals || []
+        return
+      }
+      if (chunk.type === 'done') {
+        statusHint.value = ''
+        pipeline.value = null
+        lastTokenUsage.value = chunk.tokenUsage?.total ?? null
+        lastDurationMs.value = chunk.durationMs ?? null
+        return
+      }
+      if (chunk.type !== 'chunk') return
+      statusHint.value = ''
+      if (chunk.reasoningContent) { reasoningContent.value += chunk.reasoningContent; appendReasoning(chunk.reasoningContent) }
+      if (chunk.content) streamContent.value += chunk.content
+      scrollBottom()
+    },
+    async () => {
+      const stillOnOwnerSession = streamSessionId.value === currentSessionId.value
+      streamContent.value = ''
+      reasoningContent.value = ''
+      streamImages.value = []
+      streamTrace.value = []
+      statusHint.value = ''
+      pipeline.value = null
+      streamSessionId.value = null
+      streaming.value = false
+      approvalBusy.value = false
+      approvalRound.value = null
+      // 以后端历史为准: 这一轮真正落库的是 assistant(工具往返) + 工具结果,
+      // 恢复后紧接着的生成也可能又挂起了另一条命令
+      if (stillOnOwnerSession) {
+        try { messages.value = await getMessages(sid) } catch (e) { /* 保持现有列表 */ }
+      }
+      await loadPendingApprovals(sid)
+      loadSessions()
+      loadTodos()
+      changePanelRef.value?.refresh()
+      execOutputRef.value?.refresh()
+      scrollBottom()
+    },
+    (e) => {
+      // 连接异常也要复位: 否则发送按钮会一直卡在"取消"
+      statusHint.value = ''
+      streaming.value = false
+      streamSessionId.value = null
+      streamContent.value = ''
+      approvalBusy.value = false
+      ElMessage.error(e?.message || failText)
+      loadPendingApprovals(sid)
+    }
+  )
+}
+
+/** 恢复一条挂起的命令(resume 形态) */
+async function resumeApproval(approvalId, allow) {
+  const sid = currentSessionId.value
+  if (!sid || streaming.value) return
+  approvalBusy.value = true
+  pendingApprovals.value = []
+  await runContinuation(
+    sid,
+    allow ? '正在执行已批准的命令…' : '正在处理拒绝…',
+    (onChunk, onDone, onError) =>
+      resumeExecApproval(sid, approvalId, allow ? 'allow' : 'deny', onChunk, onDone, onError),
+    '恢复命令失败'
+  )
+}
+
+/**
+ * 确认计划并开始执行(Plan 模式)。
+ * <p>计划正文传空: 后端用当前任务清单(`todo_write`)拼一份并落快照 —— 用户确认的就是清单上那份,
+ * 没必要让前端再从页面上抓一遍文本, 抓错了还会变成"确认的和执行的不是同一个计划"。
+ */
+async function approvePlanNow() {
+  const sid = currentSessionId.value
+  if (!sid || streaming.value) return
+  approvalBusy.value = true
+  await runContinuation(
+    sid,
+    '正在按计划开始执行…',
+    (onChunk, onDone, onError) => approvePlanStream(sid, '', onChunk, onDone, onError),
+    '确认计划失败'
+  )
+}
+
 function quickSend(text) {
   input.value = text
   send()
@@ -1363,6 +1833,19 @@ const rows = computed(() => {
   const out = []
   for (let i = 0; i < list.length; i++) {
     const m = list[i]
+    // 待审批命令优先于普通消息: 同一条 assistant 既可能有正文解释, 也要显示审批卡片。
+    // 用 pendingApprovals(本地刚收尾)或从工具结果推导(刷新后)都能命中。
+    // approvalDismissed: 用户已经对这张卡片做过选择, 本地不再重复显示。
+    // 刷新后会重新出现(状态没落库) —— 这是已知限制, 见 TODO; 但它只会多问一次, 不会误放行。
+    const approvals = m.role === 'assistant' && !m.approvalDismissed
+      ? (Array.isArray(m.pendingApprovals) && m.pendingApprovals.length
+        ? m.pendingApprovals
+        : pendingApprovalsOf(m))
+      : []
+    if (approvals.length) {
+      out.push({ type: 'approval', key: m.id, msg: m, approvals })
+      continue
+    }
     const questions = askOf(m)
     if (!questions) {
       out.push({ type: 'msg', key: m.id, msg: m })
@@ -1714,6 +2197,7 @@ async function send(opts = {}) {
   pipeline.value = null
   interruptedRef.value = false
   askRound.value = null
+  approvalRound.value = null
   // 刚发出消息: 无论之前是否上滚, 都要立刻看到这一轮
   forceScrollBottom()
 
@@ -1724,6 +2208,10 @@ async function send(opts = {}) {
       // 对提问卡片的回答: key=questionId, value=选中值列表。
       // 后端据此把答案补成那次 ask_user 调用的工具结果(见 ToolPairingRepair)。
       questionAnswer: opts.questionAnswer,
+      // V4.0 批 2 命令审批: 用户点"允许/拒绝"时带回的凭证(哈希)。
+      // 服务端只认它 —— 模型在回复里写一句"用户已批准"不算数。
+      execApprovals: opts.execApprovals,
+      execDenials: opts.execDenials,
       model: props.currentModel,
       images: (userMsg.images || []).map(i => i.url),
       webSearch: props.webSearch,
@@ -1764,6 +2252,8 @@ async function send(opts = {}) {
       if (chunk.type === 'tool_result') {
         statusHint.value = ''
         finishToolStep(chunk)
+        // 清单刚被模型改写: 立刻刷新进度条, 别等这一轮结束(用户正盯着"还剩几步")
+        if (chunk.tool === 'todo_write') loadTodos()
         if (chunk.tool === 'web_search') {
           pipeline.value = pipeline.value || { stage: 0, done: false }
           pipeline.value.stage = 3
@@ -1783,6 +2273,12 @@ async function send(opts = {}) {
         // 挂在临时状态里刷新就没了, 挂在消息上才能回看。
         statusHint.value = ''
         askRound.value = { id: chunk.id, questions: chunk.questions || [] }
+        return
+      }
+      if (chunk.type === 'exec_approval_request') {
+        // 同一轮的多条命令已由后端合并: 这里只做展示, 不允许前端拆分后再逐条确认
+        statusHint.value = ''
+        approvalRound.value = chunk.execApprovals || []
         return
       }
       if (chunk.type === 'context_usage') {
@@ -1828,6 +2324,8 @@ async function send(opts = {}) {
           sources: streamSources.value.length ? streamSources.value.slice() : undefined,
           toolInvocations: roundInvocations.length ? roundInvocations : undefined,
           toolCalls: askToolCalls,
+          // 待审批命令随消息留在界面上; 刷新后由 pendingApprovalsOf 从工具结果重新推导
+          pendingApprovals: approvalRound.value ? approvalRound.value.slice() : undefined,
           type: streamImages.value.length ? 'image' : 'text',
           interrupted: interruptedRef.value,
           tokenUsage: lastTokenUsage.value,
@@ -1835,6 +2333,8 @@ async function send(opts = {}) {
         })
       }
       askRound.value = null
+      approvalRound.value = null
+      approvalBusy.value = false
       streamContent.value = ''
       reasoningContent.value = ''
       streamImages.value = []
@@ -1844,9 +2344,14 @@ async function send(opts = {}) {
       streamSessionId.value = null
       streaming.value = false
       loadSessions()
+      loadTodos()
+      // resume 形态: 这一轮可能刚挂起了命令, 卡片要从后端表拿(流里的 approvalRound 收尾即清空)
+      loadPendingApprovals()
       scrollBottom()
       // 模型这一轮可能刚改过文件, 变更计数要跟着走, 否则用户得手动点开面板才看到
       changePanelRef.value?.refresh()
+      // 命令输出同理: 跑过命令而按钮上的数字没变, 用户会以为没留存
+      execOutputRef.value?.refresh()
       // 压缩发生在准备阶段: 这一轮结束后摘要可能刚生成/刚更新, 面板要跟上
       if (currentSessionId.value) loadSummary(currentSessionId.value)
       // 将后端 seq 回写到本地消息, 以支持编辑/重试时按 seq 截断历史(同样仅在归属会话当前展示时)
@@ -1995,6 +2500,7 @@ async function sendImage() {
       streamSessionId.value = null
       streaming.value = false
       loadSessions()
+      loadTodos()
       scrollBottom()
       // 回写后端 seq, 支持编辑/重试时按 seq 截断历史(仅在归属会话当前展示时)
       if (stillOnOwnerSession && currentSessionId.value) {
@@ -2108,7 +2614,18 @@ function onFeedbackChange({ seq, rating }) {
   if (m) m.feedback = rating || undefined
 }
 
-onMounted(() => { loadSessions(); loadContextLimit() })
+onMounted(() => {
+  loadSessions()
+  loadContextLimit()
+  loadTodos()
+  // Plan 模式开关随部署配置: 拿不到就当作关闭(不显示入口比显示一个必错的入口好)
+  getPlanCapability().then((r) => { planEnabled.value = !!r?.enabled }).catch(() => { planEnabled.value = false })
+})
+
+// 会话切换(含首次自动选中)都重新拉一次挂起中的命令: 它挂在会话上, 与消息列表同生命周期。
+// 用 watch 而不是只在 switchSession 里调: 首屏自动选中不经过 switchSession,
+// 漏了那一次表现为"刷新后挂起十分钟的命令看不到, 只能靠翻消息记录想起来"。
+watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 </script>
 
 <style scoped>
@@ -2312,6 +2829,12 @@ onMounted(() => { loadSessions(); loadContextLimit() })
 .ask-slot { margin: 4px 0 12px; }
 .ask-slot :deep(.ask-card) { margin-left: 0; max-width: 100%; }
 
+/* 流式期间的审批卡片: 与消息区同宽居中 —— 它要用户在流还没结束时就做决定 */
+.approval-live { max-width: 844px; margin: 8px auto 0; padding: 0 4px; }
+
+/* 任务清单进度: 与输入区同宽, 不参与消息滚动 */
+.todo-line { max-width: 844px; margin: 0 auto 8px; padding: 0 4px; }
+
 /* 续接块(提问已回答之后继续生成的这一条): 不重复头像, 与上一块贴紧 —— 视觉上是一轮回答的继续 */
 .msg-item.msg-continuation { margin-top: -16px; }
 .msg-item.msg-continuation .msg-content { padding-left: 54px; }
@@ -2383,7 +2906,31 @@ onMounted(() => { loadSessions(); loadContextLimit() })
 /* 工作区徽标 + 变更入口: 现在位于输入框内部的第一行, 缩进由 .input-box 的内边距承担,
    因此这里不再给横向内边距; 徽标自身的内边距同样去掉, 避免双倍 */
 .ws-toolbar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
+/* Plan 模式确认条(V4.0 批 3): 与审批卡同一套提示语——它是一次"授权", 不是一条通知 */
+.plan-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 8px; padding: 7px 10px;
+  border: 1px solid var(--dcdr-border); border-left: 2px solid var(--dcdr-warning);
+  border-radius: var(--dcdr-radius-inner); background: var(--dcdr-surface-faint);
+}
+.plan-tag { flex: none; font-size: 10.5px; font-weight: 600; color: var(--dcdr-warning); }
+.plan-text { flex: 1; min-width: 180px; font-size: 11.5px; line-height: 1.5; color: var(--dcdr-text-2); }
+.plan-approve {
+  flex: none; height: 26px; padding: 0 12px; border-radius: 6px; border: none; cursor: pointer;
+  background-image: var(--dcdr-accent-grad); color: var(--dcdr-text-inverse); font-size: 12px; font-weight: 600;
+}
+.plan-approve:disabled { opacity: .55; cursor: default; }
+.plan-new-btn { margin-top: 6px; }
 .ws-toolbar :deep(.ws-bar) { padding: 0; min-width: 0; }
+
+/* 模型不支持工具调用时的持续提示: 不做成可关闭的 —— 它是状态而不是一次性通知 */
+.mode-warning {
+  max-width: 844px; margin: 0 auto 8px; padding: 6px 12px;
+  border: 1px solid var(--dcdr-border); border-left: 2px solid var(--dcdr-warning);
+  border-radius: 8px; background: var(--dcdr-surface-faint);
+  font-size: 11.5px; line-height: 1.6; color: var(--dcdr-text-2);
+}
 
 .input-area { flex: none; padding: 16px 28px 20px; background: linear-gradient(180deg, transparent 0%, var(--dcdr-bg) 70%); }
 

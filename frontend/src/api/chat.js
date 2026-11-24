@@ -9,10 +9,23 @@ import { readSseStream, stopChat } from './stream'
  * 会被排除, 改由「自动化 → 任务对话」用 source=automation 单独拉取。
  *
  * @param {string} [source] user(默认) | schedule | workflow | automation | all
+ * @param {string} [mode]   V4.0 会话用途: chat(对话) | agent(空间)。不传=不过滤
+ *                          (「对话」与「空间」两个入口各自显式传, 列表才不会串)
  */
-export const getSessions = (source) =>
-  unwrap(api.get('/api/sessions', source ? { params: { source } } : undefined))
+export const getSessions = (source, mode) => {
+  const params = {}
+  if (source) params.source = source
+  if (mode) params.mode = mode
+  return unwrap(api.get('/api/sessions', Object.keys(params).length ? { params } : undefined))
+}
 export const createSession = (data) => unwrap(api.post('/api/sessions', data))
+
+/**
+ * 会话任务清单(V4.0 批 2)。
+ * 清单由模型用 todo_write 维护、落库在 todo_items；这里只读，用于进度条。
+ * 没有清单时返回 { items: [], done: 0, total: 0 }。
+ */
+export const getTodos = (sessionId) => unwrap(api.get(`/api/sessions/${sessionId}/todos`))
 export const deleteSession = (id) => api.delete(`/api/sessions/${id}`).then(r => r.data)
 export const renameSession = (id, title) => api.put(`/api/sessions/${id}/title`, { title }).then(r => r.data)
 
@@ -74,3 +87,25 @@ export const streamChatImage = (request, onChunk, onDone, onError) =>
 
 /** 中断当前会话(停止生成) */
 export { stopChat }
+
+// ===== Plan 模式 (V4.0 批 3) =====
+
+/**
+ * 本部署是否启用 Plan 模式。
+ * <p>前端不能自己猜：按钮显示出来却每次创建都被 400，用户只会以为坏了；
+ * 而隐藏起来由部署方开关决定，语义才和「部署方未启用命令执行」一致。
+ */
+export const getPlanCapability = () => unwrap(api.get('/api/sessions/plan-capability'))
+
+/**
+ * 确认计划并开始执行(SSE)。
+ * <p>返回与对话同一种块协议，渲染复用；这一轮同样没有新的用户消息。
+ */
+export const approvePlanStream = (sessionId, plan, onChunk, onDone, onError) =>
+  readSseStream(
+    `/api/sessions/${sessionId}/plan/approve`,
+    { sessionId, plan },
+    onChunk,
+    onDone,
+    onError
+  )

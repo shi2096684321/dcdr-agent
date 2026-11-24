@@ -18,6 +18,13 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
     /** V3.1 F-48: 按会话内序号精确定位消息(反馈提交时需要读取被评价回答的模型/工具等上下文) */
     Optional<MessageEntity> findBySessionIdAndSeq(String sessionId, int seq);
 
+    /**
+     * 按 tool_call id 定位一条工具结果(V4.0 批 2)。
+     * <p>命令审批的凭证在下一轮才生效, 旧那条"待确认"结果必须被改写 —— 否则刷新后
+     * 卡片会重新出现, 用户以为自己的批准没生效。
+     */
+    Optional<MessageEntity> findFirstBySessionIdAndToolCallId(String sessionId, String toolCallId);
+
     void deleteBySessionId(String sessionId);
 
     /**

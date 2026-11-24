@@ -65,6 +65,8 @@ class ToolRegistryWorkspaceAccessTest {
             registry.register(stub(name));
         }
         registry.register(stub("web_search"));
+        // 命令工具不在文件族清单里(独立一维), 注册在这里是为了验证它不会被误放行
+        registry.register(stub(WorkspaceAccess.EXEC_TOOL_NAME));
         return registry;
     }
 
@@ -142,10 +144,36 @@ class ToolRegistryWorkspaceAccessTest {
     }
 
     @Test
+    @DisplayName("命令工具: AGENT + 开关开 + 档位>=WRITE 才注入, 其余组合一律不给")
+    void execInjectedOnlyWhenAuthorized() {
+        ToolRegistry registry = registry();
+
+        // 对话会话: 即使开关开着也不给(命令不碰用户磁盘这条约束更硬)
+        assertEquals(Set.of("web_search"), specNames(registry.getStreamingToolSpecificationsFiltered(
+                null, WorkspaceAccess.FULL, ToolScope.CHAT, true)));
+        // 工作会话未绑空间(准备态)
+        assertEquals(Set.of("web_search"), specNames(registry.getStreamingToolSpecificationsFiltered(
+                null, null, ToolScope.AGENT, true)));
+        // 只读档 + 开关开: 命令能在目录里写任意文件, READ + 可执行等于假的只读
+        assertEquals(withWeb(READ_TOOLS), specNames(registry.getStreamingToolSpecificationsFiltered(
+                null, WorkspaceAccess.READ, ToolScope.AGENT, true)));
+        // 可写档但空间没开开关
+        assertEquals(withWeb(WRITE_TOOLS), specNames(registry.getStreamingToolSpecificationsFiltered(
+                null, WorkspaceAccess.WRITE, ToolScope.AGENT, false)));
+
+        Set<String> expected = new java.util.HashSet<>(withWeb(WRITE_TOOLS));
+        expected.add(WorkspaceAccess.EXEC_TOOL_NAME);
+        assertEquals(expected, specNames(registry.getStreamingToolSpecificationsFiltered(
+                null, WorkspaceAccess.WRITE, ToolScope.AGENT, true)));
+        assertEquals(expected, defNames(registry.getStreamingToolDefinitionsFiltered(
+                null, WorkspaceAccess.WRITE, ToolScope.AGENT, true)), "两个出口必须给出一致的工具集合");
+    }
+
+    @Test
     @DisplayName("平台级清单不按会话裁: Agent 草稿生成要能选到工作区工具")
     void platformScopeKeepsWorkspaceTools() {
         ToolRegistry registry = registry();
-        Set<String> all = withWeb(FULL_TOOLS);
+        Set<String> all = withExec(withWeb(FULL_TOOLS));
 
         assertEquals(all, specNames(registry.getStreamingToolSpecificationsFiltered(
                 null, null, ToolScope.PLATFORM)));
@@ -169,9 +197,32 @@ class ToolRegistryWorkspaceAccessTest {
                 List.of("workspace_delete", "web_search"), WorkspaceAccess.FULL, ToolScope.CHAT)));
     }
 
+    @Test
+    @DisplayName("计划模式(V4.0 批 3): 只给读类, 写/删/命令一律不注入 —— 即使档位是全权、命令开关是开的")
+    void planScopeKeepsReadOnly() {
+        ToolRegistry registry = registry();
+
+        Set<String> expected = withWeb(READ_TOOLS);
+        assertEquals(expected, specNames(registry.getStreamingToolSpecificationsFiltered(
+                null, WorkspaceAccess.FULL, ToolScope.PLAN, true)),
+                "计划没确认就不能动手: 可写档在计划阶段也只给读");
+        assertEquals(expected, defNames(registry.getStreamingToolDefinitionsFiltered(
+                null, WorkspaceAccess.FULL, ToolScope.PLAN, true)), "两个出口必须给出一致的工具集合");
+
+        // 未绑空间(准备态): 连读工具都没有, 但普通工具照常
+        assertEquals(Set.of("web_search"), specNames(registry.getStreamingToolSpecificationsFiltered(
+                null, null, ToolScope.PLAN)));
+    }
+
     private static Set<String> withWeb(Set<String> workspaceTools) {
         Set<String> all = new java.util.HashSet<>(workspaceTools);
         all.add("web_search");
+        return all;
+    }
+
+    private static Set<String> withExec(Set<String> tools) {
+        Set<String> all = new java.util.HashSet<>(tools);
+        all.add(WorkspaceAccess.EXEC_TOOL_NAME);
         return all;
     }
 }

@@ -17,8 +17,11 @@ import com.dcdr.agent.agent.prompt.SystemPromptResolver;
 import com.dcdr.agent.agent.definition.AgentDefinitionService;
 import com.dcdr.agent.agent.governance.CostSource;
 import com.dcdr.agent.agent.governance.CostTracker;
+import com.dcdr.agent.agent.loop.SessionTokenBudget;
+import com.dcdr.agent.agent.loop.ToolRoundBudget;
 import com.dcdr.agent.config.SystemPromptProperties;
 import com.dcdr.agent.agent.session.SessionManager;
+import com.dcdr.agent.agent.session.PlanState;
 import com.dcdr.agent.agent.session.SessionMode;
 import com.dcdr.agent.audit.AuditService;
 import com.dcdr.agent.dto.ChatChunk;
@@ -44,7 +47,12 @@ import com.dcdr.agent.tool.ask.AskUserTool;
 import com.dcdr.agent.tool.result.ToolResultCompressor;
 import com.dcdr.agent.tool.result.ToolResultContextHolder;
 import com.dcdr.agent.tool.sandbox.SandboxContextHolder;
+import com.dcdr.agent.agent.todo.TodoContextHolder;
+import com.dcdr.agent.workspace.ExecApprovalGate;
+import com.dcdr.agent.workspace.ExecApprovalHolder;
+import com.dcdr.agent.workspace.ExecApprovalSettlement;
 import com.dcdr.agent.workspace.WorkspaceAccess;
+import com.dcdr.agent.workspace.WorkspaceCapability;
 import com.dcdr.agent.workspace.WorkspaceContextHolder;
 import com.dcdr.agent.workspace.WorkspacePromptProvider;
 import com.dcdr.agent.tool.ToolInventory;
@@ -138,6 +146,8 @@ public class AgentOrchestrator {
     private final ContextStrategyFactory contextStrategyFactory;
     /** 检索查询改写: 多轮对话里把"它/这个"补全成可独立检索的句子(失败自动回退原句) */
     private final QueryRewriteService queryRewriteService;
+    /** V4.0 批 3: 命令审批 B 形态 —— 执行前挂起(落库)与恢复后补写结果 */
+    private final com.dcdr.agent.workspace.ExecApprovalRequestService execApprovalRequests;
     private final ObjectMapper mapper = new ObjectMapper();
 
     /**
@@ -271,8 +281,8 @@ public class AgentOrchestrator {
 
     /**
      * 单次请求内允许发起的 web_search 次数上限(见 {@code ToolsProperties.WebToolsConfig})。
-     * <p>这道闸补的是"打到 MAX_TOOL_ROUNDS 为止"的空窗: 模型一轮并行发几个不同关键词的搜索时,
-     * 循环检测(相同签名)一个都不命中, 于是能一路搜 10 轮。
+     * <p>这道闸补的是"打到工具轮次上限为止"的空窗: 模型一轮并行发几个不同关键词的搜索时,
+     * 循环检测(相同签名)一个都不命中, 于是能一路搜到上限轮数。
      */
     @org.springframework.beans.factory.annotation.Value("${agent-tools.web.max-search-per-turn:8}")
     private int maxSearchPerTurn = 8;
@@ -283,6 +293,39 @@ public class AgentOrchestrator {
 
     /** V3.1 长期记忆注入的 system 消息名(兼作去重键, 与 runtime:* 口径一致) */
     private static final String MEMORY_SYSTEM_NAME = "memory:long-term";
+
+    /**
+     * 工具循环回灌轮数上限(V4.0), 按会话用途取值。
+     * <p>
+     * <b>为什么按模式分开</b>: 对话里的工具调用是"查一下", 10 轮足够, 提高上限只会放大搜索类失控的成本;
+     * 工作模式常见"改 8 个文件 + 跑构建 + 修 3 个错", 10 轮轻松到顶 —— 到顶收尾等于交付半成品。
+     * <p>
+     * <b>为什么是配置而不是常量</b>: 这个值与模型能力和任务复杂度强相关, 留给部署方按实际调,
+     * 不必为一次调参发版。取值的兜底规则(0 / 负数视为未配置)在 {@link ToolRoundBudget} 里, 与测试同源。
+     */
+    @org.springframework.beans.factory.annotation.Value("${agent.loop.max-tool-rounds.chat:10}")
+    private int chatMaxToolRounds = ToolRoundBudget.DEFAULT_CHAT;
+
+    /** 工作(Agent)模式的工具回灌轮数上限(V4.0), 见 {@link #chatMaxToolRounds} 的说明 */
+    @org.springframework.beans.factory.annotation.Value("${agent.loop.max-tool-rounds.agent:25}")
+    private int agentMaxToolRounds = ToolRoundBudget.DEFAULT_AGENT;
+
+    /**
+     * 单会话 token 预算(V4.0 批 2), 0 = 不约束。
+     * <p>与 {@code agent.v3.quota.task-max-tokens} 的区别: 后者管"这一次请求", 这里管"这个会话一共"。
+     * 轮次上限提到 25 之后, 同一次任务可能跨多轮请求, 单请求上限挡不住"整个会话越聊越贵"。
+     */
+    @org.springframework.beans.factory.annotation.Value("${agent.loop.max-tokens-per-session:0}")
+    private long maxTokensPerSession;
+
+    /**
+     * Plan 模式总开关(V4.0 批 3), 默认 false。
+     * <p>
+     * 默认关: 它是"应该"档而不是"必须"档, 且关掉时行为必须等于批 2 —— 会话永远停在
+     * {@code planState=none}, 计划片段不注入、{@code ToolScope.PLAN} 不出现。
+     */
+    @org.springframework.beans.factory.annotation.Value("${agent.plan.enabled:false}")
+    private boolean planEnabled;
 
     /**
      * 允许把工具结果原样并入 assistant 正文的白名单。
@@ -335,7 +378,8 @@ public class AgentOrchestrator {
                              ContextUsageService contextUsageService,
                              ContextLimitPreference contextLimitPreference,
                              ContextStrategyFactory contextStrategyFactory,
-                             QueryRewriteService queryRewriteService) {
+                             QueryRewriteService queryRewriteService,
+                             com.dcdr.agent.workspace.ExecApprovalRequestService execApprovalRequests) {
         this.router = router;
         this.memory = memory;
         this.sessionManager = sessionManager;
@@ -365,6 +409,7 @@ public class AgentOrchestrator {
         this.contextLimitPreference = contextLimitPreference;
         this.contextStrategyFactory = contextStrategyFactory;
         this.queryRewriteService = queryRewriteService;
+        this.execApprovalRequests = execApprovalRequests;
     }
 
     /**
@@ -391,8 +436,12 @@ public class AgentOrchestrator {
             String forcedKbNotice,   // 强制检索的即时提示(空结果时告知用户"未找到", 命中时为 null)
             List<String> agenticKbIds,   // Agentic 语义触发的工具检索范围(未显式选择时含用户全部自有库)
             WorkspaceAccess workspaceAccess, // 工作区授权档位(null=未绑定), 决定注入哪些工作区工具
+            boolean execEnabled,             // 空间是否开了命令执行(V4.0): 命令工具另有一道独立条件
+            long sessionTokensBefore,        // 本会话历史累计 token(不含本轮), 供单会话预算判定
             List<Message> volatileFragments, // 档位三: 每轮都变的 system 片段(记忆/时间/RAG), 追加在本轮 user 之后
-            SessionMode sessionMode          // 会话用途(V4.0): 决定是否给工作区工具, 见 ToolScope
+            SessionMode sessionMode,         // 会话用途(V4.0): 决定是否给工作区工具, 见 ToolScope
+            PlanState planState,             // 计划态(V4.0 批 3): planned 时只给读类工具, 见 ToolScope.PLAN
+            String planText                  // 已确认的计划正文(approved 阶段才有值)
     ) {}
 
     /** 图片预处理结果(含路由元信息, 用于落库与前端提示) */
@@ -422,6 +471,43 @@ public class AgentOrchestrator {
      * 保证不经 Controller 的调用方(如工作流回灌)也能拿到完整链路。
      */
     public Flux<ChatChunk> chat(ChatRequest request, String currentUserId, com.dcdr.agent.common.log.LlmCallTrace trace) {
+        return chat(request, currentUserId, trace, false, null);
+    }
+
+    /**
+     * 从「上一次挂起的命令结果」续跑同一轮对话(V4.0 批 3, 审批 B 形态)。
+     *
+     * <h2>为什么用"同一个 chat 加一个开关"而不是另写一套循环</h2>
+     * 恢复要的正是原循环的其余全部能力: 工具回灌、轮次/预算闸、循环检测、收尾落库、成本记账。
+     * 另写一套等于把这些护栏复制一遍, 两边必然漂移 —— 而漂移的表现是"正常对话有上限, 恢复没有"。
+     * 差别只有一处: <b>历史里不追加新的用户消息</b> —— 上一轮的 tool 结果已经由
+     * {@code ExecApprovalRequestService#decide} 补写好了, 接下来就是纯粹的一次模型调用 + 工具循环。
+     *
+     * @param sessionId 必须是已经存在、且刚被恢复过审批的会话
+     */
+    public Flux<ChatChunk> resumeChat(String sessionId, String currentUserId) {
+        return resumeChat(sessionId, currentUserId, null);
+    }
+
+    /**
+     * 同上, 额外注入一段"本轮为什么开始"的运行时说明(V4.0 批 3 Plan 模式确认后复用)。
+     * <p>
+     * 为什么用 system 片段而不是伪造一条用户消息: 用户没说过那句话。伪造的 user 会留在历史里,
+     * 之后每一轮模型都会把它当成用户的原话; 而 system 片段只作用于本轮, 与"当前时间"同一性质。
+     *
+     * @param runtimeNote 为空表示纯恢复(审批续跑)
+     */
+    public Flux<ChatChunk> resumeChat(String sessionId, String currentUserId, String runtimeNote) {
+        ChatRequest request = new ChatRequest();
+        request.setSessionId(sessionId);
+        // 空串而不是 null: 下游若干处(路由 / 配对修复 / 检索改写)会拿它当字符串用, null 要逐处判空
+        request.setMessage("");
+        return chat(request, currentUserId, null, true, runtimeNote);
+    }
+
+    private Flux<ChatChunk> chat(ChatRequest request, String currentUserId,
+                                 com.dcdr.agent.common.log.LlmCallTrace trace, boolean resume,
+                                 String resumeNote) {
         // V3.0-beta F-39: 用户级 token 配额检查 (超额抛 429, 由 ChatController onErrorResume 转为错误块)
         costTracker.checkUserQuota(currentUserId);
 
@@ -438,7 +524,7 @@ public class AgentOrchestrator {
         // 准备阶段偶尔会夹一次历史压缩(摘要策略, 最长 compaction.timeout-seconds): 那几秒用户收不到
         // 任何字节, 界面看起来就像"点了发送没反应"。挂一个「迟到的提示」—— 只有准备超过 1.2 秒才真正
         // 下发, 常态(几百毫秒)下不额外闪任何东西, 也就不必为了极少数慢请求给每一轮都加噪音。
-        Mono<ChatContext> prepared = Mono.fromCallable(() -> prepareForChat(request, currentUserId, t))
+        Mono<ChatContext> prepared = Mono.fromCallable(() -> prepareForChat(request, currentUserId, t, resume))
                 .subscribeOn(Schedulers.boundedElastic())
                 // cache: 提示的截止信号与主链路是两个订阅方, 必须共用同一次准备, 否则准备会跑两遍
                 .cache();
@@ -497,17 +583,22 @@ public class AgentOrchestrator {
                         // 而不是注入后等执行期 403(那会白烧一轮, 模型还会换参数重试)
                         // V4.0: 还要叠加会话用途 —— 对话会话零文件工具, 工作会话未绑空间时同样零
                         final WorkspaceAccess workspaceAccess = ctx.workspaceAccess();
-                        final ToolScope toolScope = ctx.sessionMode() == SessionMode.AGENT
-                                ? ToolScope.AGENT : ToolScope.CHAT;
+                        // V4.0 批 3: 计划待确认时作用域换成 PLAN —— 读类照旧, 写/删/命令一个都不注入。
+                        // 这一层挡的是"模型看不到", 执行期还有 PlanMode 的硬拒兜底。
+                        final ToolScope toolScope = ctx.planState().planning()
+                                ? ToolScope.PLAN
+                                : (ctx.sessionMode() == SessionMode.AGENT ? ToolScope.AGENT : ToolScope.CHAT);
+                        // V4.0: 命令开关是独立一维 —— 不在档位清单里, 也不等于"档位够就能跑"
+                        final boolean execEnabled = ctx.execEnabled();
                         List<Map<String, Object>> toolDefs = toolRegistry.getStreamingToolDefinitionsFiltered(
-                                ctx.agentAllowedTools(), workspaceAccess, toolScope);
+                                ctx.agentAllowedTools(), workspaceAccess, toolScope, execEnabled);
                         // V3.2: 工具定义是每轮重发的上下文成本, 超阈值说明该做合并/裁剪了
                         toolInventory.warnIfContextTooLarge(toolDefs.size());
                         if (provider.supportsFunctionCalling() && !toolDefs.isEmpty()) {
                             request.setTools(toolDefs);
                             request.setToolSpecifications(
                                     toolRegistry.getStreamingToolSpecificationsFiltered(
-                                            ctx.agentAllowedTools(), workspaceAccess, toolScope));
+                                            ctx.agentAllowedTools(), workspaceAccess, toolScope, execEnabled));
                         }
 
                         // 流式调用模型
@@ -603,13 +694,19 @@ public class AgentOrchestrator {
                         // 工具回灌轮 includeCurrentUser=false, 若 history 缺当前提问,
                         // 回灌请求将只有 assistant(tool_calls)+tool 结果, 模型看不到用户问题(只能盲目重试工具)
                         //
-                        history.add(Message.user(request.getMessage(), request.getImages()));
+                        if (!resume) {
+                            history.add(Message.user(request.getMessage(), request.getImages()));
+                        }
                         // 档位三(记忆召回 / 当前时间 / RAG 片段)必须排在「本轮 user」之后:
                         // 它们每轮都变, 放在前面会把上一轮的用户提问与回答一起踢出可复用前缀。
                         // 这里保留成独立的 system 片段(不揉进 user 正文) —— 上下文占用面板要靠 name
                         // 把它们分门别类, prompt 形状摘要与注入去重也靠它。真正的"折叠进 user、只留一条 system"
                         // 发生在协议出口(MessageNormalizer), 内部模型保持干净。
                         history.addAll(ctx.volatileFragments());
+                        // 恢复轮的额外说明(计划确认后"开始执行"): 只作用于本轮, 不落库 —— 见 resumeChat 注释
+                        if (resumeNote != null && !resumeNote.isBlank()) {
+                            history.add(Message.system("runtime:plan", resumeNote));
+                        }
                         if (log.isDebugEnabled()) {
                             // 形状摘要: 排查"注入位置是否随轮次漂移"最直接的证据。
                             // 期望形状 = system(稳定前缀...) > 历史(问答/工具往返) > user > system(每轮变量...)
@@ -645,13 +742,33 @@ public class AgentOrchestrator {
                         // 否则收尾。每一轮回灌的是该轮自己的工具调用与结果(支持 agentic 多步),
                         // 回灌内容经截断控制 token 开销。
                         final int[] toolRound = {0};
+                        // V4.0: 轮次预算按会话用途取(chat 10 / agent 25, 均可配置), 一次请求只解析一次
+                        final int maxRounds = maxToolRounds(ctx.sessionMode());
+                        // V4.0 批 2 命令审批: 用户带回的凭证。必须是可变集合且全程共用一份 ——
+                        // 每份批准只执行一次, 消费结果要跨工具轮可见(见 ExecApprovalHolder#set)
+                        final Set<String> approvedExecHashes = request.getExecApprovals() == null
+                                ? new HashSet<>() : new HashSet<>(request.getExecApprovals());
+                        final Set<String> deniedExecHashes = request.getExecDenials() == null
+                                ? new HashSet<>() : new HashSet<>(request.getExecDenials());
                         AtomicReference<Flux<ChatChunk>> tailRef = new AtomicReference<>();
+                        // V4.0 批 3: 本轮回合要"只落库、不再补一条 assistant 正文"时置 true。
+                        // 用数组而不是 boolean: finish 是另一个 lambda, 捕获的必须是引用。
+                        final boolean[] suppressAssistantSave = {false};
+                        // V4.0 批 3: 本轮因命令待确认而收尾 —— 用来挡住 tailRef 的自递归。
+                        // 不挡的话 tailFlux 会被再订阅一次, 结果发出两个 done(界面上看不出来, 但成本与
+                        // token 统计各走一遍, 排查时数字对不上)
+                        final boolean[] haltToolLoop = {false};
                         Flux<ChatChunk> tailFlux = Flux.defer(() -> {
                             // 回灌轮需重新捕获本轮新产生的工具调用(多步: 模型在第 2 轮可能又发起工具)
                             List<ChatChunk> currentRound = new ArrayList<>(toolCallsHolder[0]);
                             boolean needTool = "tool_calls".equals(finishReasonHolder[0]) && !currentRound.isEmpty();
                             // 「模型自己想停」与「被上限拦住」必须分开: 后者要补一轮收尾生成(见下方 blockedByLimit 分支)
                             boolean blockedByLimit = false;
+                            // 「轮次到顶」与「token 到顶」的收尾文案不同: 后者说预算, 前者必须点名"没做完"。
+                            // 用数组而不是 boolean: 下面的 finish 是另一个 lambda, 捕获的必须是 effectively final 的引用
+                            final boolean[] roundsLimited = {false};
+                            // V4.0 批 2: 单会话预算到顶(跨请求累计), 与"单任务上限""轮次上限"是三道不同的闸
+                            final boolean[] sessionBudgetLimited = {false};
                             // V3.1 单任务 token 上限: 轮次边界判定(此时本轮正文已完整生成, 掐掉的是"下一轮")。
                             // 累计达上限则不再派生下一轮 —— 避免工具结果回灌使 prompt 逐轮膨胀而失控烧 token。
                             if (needTool && taskMaxTokens > 0 && taskTokens.get() >= taskMaxTokens) {
@@ -661,10 +778,22 @@ public class AgentOrchestrator {
                                 log.info("会话 {} 单任务 token 上限触发: 累计 {} >= {} (已完成 {} 轮), 停止工具循环并收尾",
                                         sessId, taskTokens.get(), taskMaxTokens, toolRound[0] + 1);
                             }
-                            if (needTool && toolRound[0] >= MAX_TOOL_ROUNDS) {
+                            if (needTool && toolRound[0] >= maxRounds) {
                                 needTool = false;
                                 blockedByLimit = true;
-                                log.info("会话 {} 工具轮次达上限 {}: 停止工具循环并收尾", sessId, MAX_TOOL_ROUNDS);
+                                roundsLimited[0] = true;
+                                log.info("会话 {} 工具轮次达上限 {}({} 模式): 停止工具循环并收尾",
+                                        sessId, maxRounds, ctx.sessionMode().code());
+                            }
+                            // 单会话预算放在轮次之后判: 两者都到顶时, "整个会话没钱了"是更根本的原因,
+                            // 收尾文案要说后者(否则用户会以为"下一轮就好了")
+                            if (needTool && SessionTokenBudget.exceeded(
+                                    maxTokensPerSession, ctx.sessionTokensBefore(), taskTokens.get())) {
+                                needTool = false;
+                                blockedByLimit = true;
+                                sessionBudgetLimited[0] = true;
+                                log.info("会话 {} 单会话 token 预算触发: 历史 {} + 本次 {} >= {}, 停止工具循环并收尾",
+                                        sessId, ctx.sessionTokensBefore(), taskTokens.get(), maxTokensPerSession);
                             }
 
                             // 向用户提问: 必须在「执行工具」之前判定, 否则工具先跑完、问题才发出去,
@@ -689,8 +818,10 @@ public class AgentOrchestrator {
                                     accumulated, reasoningAccumulated, roundToolCalls[0], generatedUrls, toolError, toolResults, collectedSources,
                                     usageHolder, finishReasonHolder, startNanos, contextForEstimate, assistantSaved, costRecorded, currentUserId, request, t,
                                     taskTokenExceeded.get(), taskTokens.get(),
+                                    sessionBudgetLimited[0], maxTokensPerSession, ctx.sessionTokensBefore(),
+                                    roundsLimited[0], maxRounds,
                                     history, sentToolDefs, ctx.contextLimit(), askPending,
-                                    turnTrace, traceMarked));
+                                    suppressAssistantSave[0], turnTrace, traceMarked));
 
                             if (askPending) {
                                 // 本批调用登记为「已发起、未执行」: 收尾会把 assistant 消息连 tool_calls 一起落库,
@@ -744,7 +875,8 @@ public class AgentOrchestrator {
                                             int allowance = toolResultCompressor.allowanceForRound(history);
                                             return executeTools(currentRound, accumulated.toString(),
                                                     reasoningAccumulated.toString(), generatedUrls, toolError, toolResults, collectedSources, request.getMessage(), effectiveKbIds, resultsById, currentUserId, sessId,
-                                                    allowance, history, t, webState);
+                                                    allowance, history, t, webState, approvedExecHashes, deniedExecHashes,
+                                                    ctx.planState().planning());
                                         })
                                         .subscribeOn(Schedulers.boundedElastic()),
                                         t, currentRound, resultsById);
@@ -777,6 +909,18 @@ public class AgentOrchestrator {
                                         }
                                         return null;
                                     }).subscribeOn(Schedulers.boundedElastic()).subscribe();
+                                    // V4.0 批 3 审批 B 形态: 本轮有命令在等确认 → 不派生下一轮, 直接收尾。
+                                    // 这是与 A 形态的唯一区别: A 形态把"待确认"回灌给模型、让它在下一轮
+                                    // 原样重发; B 形态到此为止, 用户的允许由恢复接口直接执行。
+                                    // suppressAssistantSave: 本轮 assistant(tool_calls) 已随 roundMsgs 落库,
+                                    // 再补一条只有正文的 assistant, 会让同一次工具尝试在历史里出现两遍。
+                                    if (execApprovalRequests.mode().isResume()
+                                            && !ExecApprovalGate.pendingOf(resultsById).isEmpty()) {
+                                        suppressAssistantSave[0] = true;
+                                        haltToolLoop[0] = true;
+                                        log.info("会话 {} 命令待确认, 本轮结束等待用户恢复", sessId);
+                                        return finish;
+                                    }
                                     // 下一轮: 不再追加当前 user 消息(user 消息已注入 history)
                                     // 清空上一轮实测值, 保证收尾校准时 usage 一定属于最后一轮(见首轮注释)
                                     usageHolder[0] = null;
@@ -784,7 +928,9 @@ public class AgentOrchestrator {
                                             provider.stream(request, history, false).doOnNext(collector),
                                             t, "round-" + (toolRound[0] + 1), provider, usageHolder, request, history);
                                 }));
-                                return next.concatWith(tailRef.get());
+                                // 待确认而收尾时不再接下一轮: 否则 tailFlux 被再订阅一次, 多出一个 done
+                                return next.concatWith(Flux.defer(() ->
+                                        haltToolLoop[0] ? Flux.empty() : tailRef.get()));
                             }
                             // 无需工具: 收尾并保存(提问分支已在上面短路)
                             // 模型本来就不需要工具(或没给它工具): 直接收尾
@@ -796,7 +942,13 @@ public class AgentOrchestrator {
                             // 只做这一轮, 且不把手上那批 tool_calls 回灌 —— 它们没有执行, 也不该被执行。
                             ChatRequest wrapUpReq = request.copyWithoutTools();
                             List<Message> wrapUpHistory = new ArrayList<>(history);
-                            wrapUpHistory.add(Message.system("runtime:tool-loop-stop", TOOL_LOOP_STOP_NOTICE));
+                            // 轮次到顶用专用文案: 到顶收尾交付的是半成品, 而半成品最危险的地方是它看起来像成品
+                            // 收尾文案按「最根本的那道闸」选: 会话没钱 > 轮次到顶 > 通用 token/兜底
+                            String stopNotice = sessionBudgetLimited[0]
+                                    ? SessionTokenBudget.wrapUpNotice(maxTokensPerSession,
+                                            ctx.sessionTokensBefore() + taskTokens.get())
+                                    : (roundsLimited[0] ? roundsLimitNotice(maxRounds) : TOOL_LOOP_STOP_NOTICE);
+                            wrapUpHistory.add(Message.system("runtime:tool-loop-stop", stopNotice));
                             // 同上: wrapup 也是一次独立的模型调用, 前一轮的 usage 不能留到这里
                             usageHolder[0] = null;
                             return tracedRound(
@@ -1346,7 +1498,9 @@ public class AgentOrchestrator {
                                         String userId, String sessId, int resultMaxChars,
                                         List<com.dcdr.agent.agent.memory.Message> history,
                                         com.dcdr.agent.common.log.LlmCallTrace t,
-                                        WebRoundState webState) {
+                                        WebRoundState webState,
+                                        Set<String> approvedExecHashes, Set<String> deniedExecHashes,
+                                        boolean planning) {
         if (toolCalls.isEmpty()) {
             return Flux.empty();
         }
@@ -1354,7 +1508,7 @@ public class AgentOrchestrator {
         // 工具调用拦截, 两道闸:
         //   ① 跨轮循环: 连续 >4 次"同签名"(工具名 + 归一化参数)判定为卡住, 直接拦下并劝停。
         //      此前只有下面那道同轮去重, 模型在第 2/3/N 轮反复发同一个检索时打不断,
-        //      只能等 MAX_TOOL_ROUNDS=10 兜底, 用户看到的是一条条重复的工具卡片;
+        //      只能等工具轮次上限(chat 10 / agent 25)兜底, 用户看到的是一条条重复的工具卡片;
         //   ② 同轮重复: 一批调用里参数完全相同的只执行第一个(模型并行发同样请求时兜底)。
         List<ChatChunk> originalCalls = toolCalls;
         final List<ChatChunk> effectiveCalls = new ArrayList<>(originalCalls.size());
@@ -1453,7 +1607,12 @@ public class AgentOrchestrator {
             SandboxContextHolder.set(userId, sessId);
             // F-49: 工作区工具需要知道"谁、哪个会话", 工作区由会话绑定关系懒解析。
             // 注意这里只注入身份, 绝不注入 workspaceId —— 授权只能来自用户, 不能来自模型或上游参数
-            WorkspaceContextHolder.set(userId, sessId);
+            // V4.0 批 3: 计划待确认时把标记一并注入, 文件/命令服务在执行期据此硬拒(见 PlanMode)
+            WorkspaceContextHolder.set(userId, sessId, planning);
+            // V4.0 批 2: 用户本轮批准/拒绝的命令哈希。持有引用而不复制 —— 消费要跨轮可见(见 set 注释)
+            ExecApprovalHolder.set(approvedExecHashes, deniedExecHashes);
+            // V4.0 批 2: 任务清单属于"哪个会话"由编排层注入, 模型不能指定(否则能改别人的清单)
+            TodoContextHolder.set(sessId);
             // F-47: 工具结果落盘按会话分目录, 分页读取工具据此做会话隔离
             ToolResultContextHolder.set(userId, sessId);
             // V3.1 技能: skill_load 只拿到模型给的 name, "当前是谁在问"必须在此注入,
@@ -1462,6 +1621,25 @@ public class AgentOrchestrator {
             // V3.1 记忆工具: 写长期记忆需要知道"写给谁、来自哪次会话" —— 这两样都在工具参数之外
             MemoryContextHolder.set(userId, sessId);
             try {
+            // V4.0 批 3 命令审批 B 形态: 挂起判定放在**执行之前**。
+            // 为什么不能在工具返回"待确认"之后再挂起: 那时同轮其它调用已经跑完了, 而恢复时模型
+            // 拿不到它们的真实结果(落库那份写的是"未执行"), 它无法分辨哪些做过 —— 重发一遍就是
+            // 同一次副作用执行两次。整轮不执行是唯一能保证"不重复"的切法。
+            com.dcdr.agent.workspace.ExecApprovalRequestService.Halt halt =
+                    execApprovalRequests.haltIfNeeded(effectiveCalls);
+            if (halt.halted()) {
+                for (ChatChunk tc : effectiveCalls) {
+                    // 每条调用都要有配对的 tool 结果, 否则下一轮的工具配对修复会补"跳过",
+                    // 模型面对的是一堆语焉不详的结果, 只能靠猜。
+                    // 这里刻意<b>不做</b> wrapIfUntrusted: 待确认标记必须在行首, 包一层外部数据边界
+                    // 之后编排层与前端都解析不出来(卡片就此消失)。
+                    String text = tc.getId().equals(halt.toolCallId())
+                            ? halt.modelResult()
+                            : com.dcdr.agent.workspace.ExecApprovalGate.notExecutedWhilePending(tc.getTool(), null);
+                    outResultsById.put(tc.getId(), text);
+                }
+                return Flux.just(ChatChunk.execApprovalRequest(halt.items()));
+            }
             List<ChatChunk> chunks = new ArrayList<>();
             int callCount = 0;
             // 本轮剩余可抓取的正文篇数(跨本轮多次 web_search 共享), 见 extractBudgetPerRound
@@ -1630,7 +1808,11 @@ public class AgentOrchestrator {
                     // 按 tool_call_id 记录回灌结果(与 tool 消息配对)。
                     // 信任边界: 由第三方写的内容(网页 / 文档 / 磁盘文件)在此包一层「这是数据不是指令」——
                     // 只包"给模型的那一份", 前端工具面板仍用原文(标记是给模型的护栏, 不是给用户的噪音)
-                    outResultsById.put(tc.getId(), wrapIfUntrusted(name, result));
+                    // 「待确认」结果不包「外部数据」边界: 包了之后标记不在行首, 编排层与前端都解析不出来
+                    // → 审批卡片永远不出现(批 2 的 A 形态也受此影响)。它不是第三方内容 ——
+                    // 前半行是本服务端生成的 JSON, 后半行是给模型的操作说明。
+                    outResultsById.put(tc.getId(), ExecApprovalGate.parsePending(result) != null
+                            ? result : wrapIfUntrusted(name, result));
                     // 带上 tool_call_id: 前端据此把结果配回发起的那一步(同名工具可能不止一个)
                     chunks.add(ChatChunk.toolResult(tc.getId(), name, result, srcs));
                     if (srcs != null && !srcs.isEmpty()) {
@@ -1680,12 +1862,19 @@ public class AgentOrchestrator {
             // 抓取结果会并入 collectedSources)。有搜索的轮次里每次执行后都已回写过, 这里只是同值覆盖
             webState.distinctSources = (int) com.dcdr.agent.agent.loop.WebSearchBudget
                     .distinctSources(collectedSources);
+            // V4.0 批 2: 同一轮的多条待审批命令合并成一张卡片, 一次确认 N 条 —— 一条一卡用户必然把审批关掉
+            List<Map<String, Object>> pendingApprovals = ExecApprovalGate.pendingOf(outResultsById);
+            if (!pendingApprovals.isEmpty()) {
+                chunks.add(ChatChunk.execApprovalRequest(pendingApprovals));
+            }
             return Flux.fromIterable(chunks);
             } finally {
                 // 清除 ThreadLocal, 防止线程池线程复用导致知识库 ID 泄漏到下一轮无关对话
                 KnowledgeSearchContextHolder.clear();
                 SandboxContextHolder.clear();
                 WorkspaceContextHolder.clear();
+                ExecApprovalHolder.clear();
+                TodoContextHolder.clear();
                 ToolResultContextHolder.clear();
                 SkillContextHolder.clear();
                 MemoryContextHolder.clear();
@@ -1762,25 +1951,48 @@ public class AgentOrchestrator {
     private static final int MAX_CONTENT_LENGTH = 4000;
 
     /**
-     * 工具循环(agentic loop)最大回灌轮数: 模型发起工具调用后, 最多再回灌生成 N 轮。
-     * <p>
-     * 注意实际模型调用会多一次: 达上限时若模型仍在发起工具调用, 会再补一轮「不带工具定义」的
-     * 收尾生成(见 tailFlux 的 blockedByLimit 分支), 让它在没有工具可调的情况下用文字给出结论 ——
-     * 否则用户拿到的是一条只有工具卡片、没有回答的消息。
-     * 故回灌轮最多 N+1, 模型调用最多 N+2 次(含首轮); 调用链日志里会看到一次 {@code round-N-wrapup}。
-     */
-    private static final int MAX_TOOL_ROUNDS = 10;
-
-    /**
      * 工具循环被上限拦下时的收尾指令(仅本轮临时注入, 不落库)。
      * <p>
      * 为什么要显式说明"工具已停止": 收尾轮的工具定义已被摘掉, 模型事实上调不动工具, 但仍可能
      * 输出"我再去查一下"这类半句话就停; 把原因说清楚, 它才会落到「基于已有结果总结」上。
+     * <p>
+     * 它是 token 预算与其它兜底的通用文案; 轮次上限有专门的 {@link #roundsLimitNotice(int)} ——
+     * 那条必须点名"没做完", 通用文案说不出口。
      */
     private static final String TOOL_LOOP_STOP_NOTICE =
             "【系统】本轮工具调用已停止（工具轮次或 token 预算已达上限）。"
                     + "请立刻基于上面已经拿到的工具结果直接给出最终回答：不要再尝试调用工具，"
                     + "也不要让用户重试；信息不足以回答时，明确说明还缺什么。";
+
+    /**
+     * 本轮允许的工具回灌轮数, 按会话用途取值(V4.0)。
+     * <p>
+     * 为什么要包一层而不是在调用处直接读字段: 取值还要处理"配置写成 0 / 负数"的兜底,
+     * 写两遍必然有一遍漏掉 —— 而漏掉的那种表现是"模型完全不动手", 与提示词问题很难区分。
+     * <p>
+     * 轮次上限提高后实际模型调用最多 N+2 次(含首轮与末尾的 {@code round-N-wrapup} 收尾轮),
+     * 成本随之上移; 观测靠既有的 {@code context_usage} 圆环与 done 块的 token 记账。
+     */
+    private int maxToolRounds(SessionMode mode) {
+        return ToolRoundBudget.resolve(mode, chatMaxToolRounds, agentMaxToolRounds);
+    }
+
+    /**
+     * 轮次上限专用的收尾指令(V4.0): 把"没做完"变成模型非说不可的一句话。
+     * <p>
+     * <b>为什么不能沿用通用文案</b>: 通用文案只说"工具已停止", 模型很容易顺着上一轮的
+     * "我再去改一下 X"把话说圆, 用户读到的是一个看起来完成的回答 —— 而它其实是半成品。
+     * 到顶收尾的代价无法消除(轮次就是预算), 但"看起来做完了"这件事必须消除:
+     * 明确列出未完成的部份与还缺什么, 用户才能决定是接着让它做还是自己接手。
+     */
+    private static String roundsLimitNotice(int maxRounds) {
+        return "【系统】本轮工具调用已达上限（" + maxRounds + " 轮），系统已停止继续调用工具。"
+                + "请立刻基于已经拿到的结果给出最终回答，并且必须做到：\n"
+                + "1. 明确说明本轮因工具轮次上限而停止，不要把没做完的事说成做完了；\n"
+                + "2. 逐条列出未完成的部份（哪些文件没改、哪些命令没跑、哪些校验没做）；\n"
+                + "3. 说明还缺什么才能继续（权限 / 命令开关 / 用户确认 / 需要再来一轮），让用户能接着往下做；\n"
+                + "4. 不要再尝试调用工具，也不要让用户从头重试整件事。";
+    }
 
     // 注: 工具结果的回灌长度上限已收敛到配置 agent.tools.result.max-length,
     // 压缩统一由 ToolResultCompressor 在"结果产出处"完成(V3.1 F-47), 编排层不再自行截断。
@@ -2628,9 +2840,19 @@ public class AgentOrchestrator {
                                              AtomicBoolean assistantSaved, AtomicBoolean costRecorded, String userId,
                                              ChatRequest request, com.dcdr.agent.common.log.LlmCallTrace trace,
                                              boolean taskTokenExceeded, long taskTokens,
+                                             boolean sessionBudgetLimited, long sessionTokenLimit,
+                                             long sessionTokensBefore,
+                                             boolean roundsLimited, int maxRounds,
                                              List<Message> history, List<Map<String, Object>> toolDefs, int contextLimit,
                                              boolean askUserPending,
+                                             boolean suppressAssistantSave,
                                              List<Map<String, Object>> turnTrace, int[] traceMarked) {
+        // V4.0 批 3: 审批挂起轮只发 done / 记成本, 不再补一条 assistant 消息 ——
+        // 本轮的 assistant(tool_calls) 已随工具往返落库, 再存一条正文会让同一次尝试出现两遍。
+        // assistantSaved 仍要占位: 中断回调据此判断"已经收过尾", 否则用户点停止会补存一份残稿。
+        if (suppressAssistantSave) {
+            assistantSaved.set(true);
+        }
         // 真实 usage 优先; 模型未返回时估算兜底。
         // 兜底口径必须补上工具定义: 工具定义是每轮重发的固定成本, 而 contextForEstimate 只含消息
         // —— 漏算会让"本轮消耗·输入"比占用面板少一整块, 两个数字互相打架正是"不准"的来源。
@@ -2790,7 +3012,19 @@ public class AgentOrchestrator {
             doneChunk.getTokenUsage().setCacheReadTokens(u.getCacheReadTokens());
             doneChunk.getTokenUsage().setCacheCreationTokens(u.getCacheCreationTokens());
         }
-        if (taskTokenExceeded) {
+        if (sessionBudgetLimited) {
+            // V4.0 批 2 单会话预算: 与 token 上限、轮次上限共用 contextWarning 通道, 但必须点名"整个会话",
+            // 否则用户会以为"再发一条消息就能继续"，而预算仍然没变
+            tail.add(ChatChunk.contextWarning(SessionTokenBudget.warning(
+                    sessionTokenLimit, sessionTokensBefore + taskTokens)));
+        } else if (roundsLimited) {
+            // V4.0 工具轮次上限: 内容已随 done 正常下发/落库, 此处补充"为何停在这里"。
+            // 与 token 上限同理, 但必须点名"工具轮次 + 具体轮数": 否则用户看到的是一份看起来完成的回答,
+            // 而它其实是半成品 —— 这类"看起来做完了"比明说未完成更糟。
+            tail.add(ChatChunk.contextWarning(String.format(
+                    "本次任务已达工具轮次上限（%d 轮），已生成部分如上。未完成的部份见回答中的说明；如需继续，请让它接着做。",
+                    maxRounds)));
+        } else if (taskTokenExceeded) {
             // V3.1 单任务 token 上限: 内容已随 done 正常下发/落库, 此处仅补充"为何停在这里"
             tail.add(ChatChunk.contextWarning(String.format(
                     "本次任务已达 token 上限（累计约 %d token），已生成部分如上。如需继续，请针对结果追问或开启新对话。",
@@ -2860,8 +3094,12 @@ public class AgentOrchestrator {
      * 确保会话、加载记忆、路由决策、保存用户消息、图片自动路由(不支持视觉时直接切换视觉模型回答)、上下文上限估算。
      * 结果封装为 ChatContext 交给流式主链路(此时 request 中的图片已被解析为 base64, 最终回答模型已确定)。
      */
+    /**
+     * @param resume V4.0 批 3: 审批恢复的续跑。历史已经以一条 tool 结果结尾, 本轮不产生新的用户消息
+     *               —— 因此不落用户消息、不改标题、也不按"用户说了什么"估算上下文。
+     */
     private ChatContext prepareForChat(ChatRequest request, String userId,
-                                       com.dcdr.agent.common.log.LlmCallTrace trace) {
+                                       com.dcdr.agent.common.log.LlmCallTrace trace, boolean resume) {
         // 捕获本轮请求里的「原始选择」(必须在 Agent 定义合并 kbIds 之前):
         // null = 调用方没表态(沿用会话里挂的); 空列表 = 明确清空; 非空 = 用户本轮的选择。
         // 只取原始值, 真正的三态解析与会话落库放在会话确定之后(见 1.2)。
@@ -2881,6 +3119,12 @@ public class AgentOrchestrator {
         }
         final String sessId = sessionId;
 
+        // 1.0 会话用途(V4.0): 工具注入与提示词分区都要它, 只解析一次。
+        //     为什么在这里读: 本方法跑在 boundedElastic 上, 允许查库; 流式主链路里不该再打 DB。
+        //     为什么不在使用处各查一次: 两处必须是同一个值 —— 提示词说"能跑命令"而工具集里没有,
+        //     正是"提示与工具集合漂移"这个坑。
+        final SessionMode sessionMode = sessionManager.getSessionMode(sessId);
+
         // 1.1 V3.1 记录本会话使用的 Agent: Agent 级长期记忆的归属依据
         //     (Conversation 与 Agent 持久绑定后, 后续轮次才能确定这些记忆属于哪个 Agent)
         sessionManager.bindAgent(sessId, request.getAgentId());
@@ -2898,6 +3142,18 @@ public class AgentOrchestrator {
         //    上限要在策略之前解析: 是否压缩、压缩到多少, 都取决于"这个用户给模型多大的窗口"
         int contextLimit = contextLimitPreference.effectiveLimit(userId);
         List<Message> fullHistory = memory.load(sessId);
+        // V4.0 批 2: 先把上一轮「待确认」的命令结果落定(已批准 / 已拒绝), 再组装上下文视图。
+        // 不落定的话模型这一轮仍会看到"等你确认"的旧结果, 而用户以为自己已经答过了;
+        // 同时旧结果里的标记会让前端刷新后重新弹出审批卡片。
+        try {
+            int settledCount = ExecApprovalSettlement.settle(memory, sessId, fullHistory,
+                    request.getExecApprovals(), request.getExecDenials());
+            if (settledCount > 0) {
+                log.info("会话 {} 落定 {} 条待确认命令结果", sessId, settledCount);
+            }
+        } catch (Exception e) {
+            log.warn("落定待确认命令结果失败(不影响本轮): {}", e.getMessage());
+        }
         ContextStrategy.View historyView =
                 contextStrategyFactory.current().apply(sessId, userId, fullHistory, contextLimit);
         List<Message> history = new ArrayList<>(historyView.messages());
@@ -2972,7 +3228,7 @@ public class AgentOrchestrator {
         //     变化频率是"改了配置才变", 与对话轮次无关, 因此也算稳定前缀。
         //     必须放在对话历史之前 —— 放尾部的话每轮历史增长都会把它们往后推,
         //     位置一变前缀就断在历史上一轮的某处(这是重排前的实际问题)。
-        prefix.addAll(buildSessionConstraints(request, userId, sessId, agentOverride));
+        prefix.addAll(buildSessionConstraints(request, userId, sessId, agentOverride, sessionMode));
 
         // 3.4 档位三 · 每轮都变: 记忆召回 / 当前时间 / RAG 片段
         //     一律进 volatileTail, 由 chat 主链路追加在「本轮 user 消息之后」。
@@ -3034,6 +3290,23 @@ public class AgentOrchestrator {
             }
         }
 
+        // 3.6 计划态(V4.0 批 3): 放 volatileTail 而不是稳定前缀 ——
+        // 它只在"待确认 / 刚确认"这一段存在, 状态一变就该失效; 塞进稳定前缀会让它一直留在
+        // 后续每一轮的上下文里, 模型执行到一半还被告知"本轮只出计划"。
+        PlanState planState = PlanState.NONE;
+        String planText = null;
+        if (planEnabled && sessionMode == SessionMode.AGENT) {
+            SessionManager.PlanInfo plan = sessionManager.planOf(sessId);
+            planState = plan.state();
+            planText = plan.text();
+            if (planState.planning()) {
+                volatileTail.add(Message.system("runtime:plan", com.dcdr.agent.workspace.PlanMode.planningNotice()));
+            } else if (planState == PlanState.APPROVED && planText != null && !planText.isBlank()) {
+                volatileTail.add(Message.system("runtime:plan-approved",
+                        com.dcdr.agent.workspace.PlanMode.approvedNotice(planText)));
+            }
+        }
+
         // 稳定前缀在前, 对话历史在后: 每轮新增的历史都接在前缀之后, 前缀永远不变。
         List<Message> assembled = new ArrayList<>(prefix.size() + history.size());
         assembled.addAll(prefix);
@@ -3079,13 +3352,17 @@ public class AgentOrchestrator {
         String imageUnrecognizedError = prep.unrecognizedError();
 
         // 4. 保存用户消息到记忆(含图片路由元信息; content 存用户原话, imageCaption 直接回答模式下为空)
+        //    审批恢复轮没有用户消息: 凭空存一条 "允许执行" 会让历史里多出一句用户没说过的话,
+        //    而且模型会把"允许"当成本轮指令。所以这一整段在 resume 时跳过(标题也不改)。
         boolean firstMessage = history.stream().noneMatch(m -> "user".equals(m.getRole()));
         Message userMsg = Message.user(userOriginal, originalImages);
         userMsg.setVisionModel(prep.visionModel());
         userMsg.setImageStatus(prep.imageStatus());
         userMsg.setImageCaption(prep.imageCaption());
         userMsg.setImageTokenUsage(prep.imageTokenUsage());
-        memory.save(sessId, userMsg);
+        if (!resume) {
+            memory.save(sessId, userMsg);
+        }
         // 方案B: 检索的「调用 + 结果」紧跟用户消息落库 —— 顺序与发给模型的上下文一致,
         // 下一轮从历史里加载它们, 模型就能直接复用上一轮的资料, 不必重新检索/重新注入
         if (ragToolPair != null) {
@@ -3093,7 +3370,7 @@ public class AgentOrchestrator {
                 memory.save(sessId, m);
             }
         }
-        if (firstMessage) {
+        if (firstMessage && !resume) {
             sessionManager.autoTitleFromFirstMessage(sessId, userOriginal);
         }
 
@@ -3105,22 +3382,37 @@ public class AgentOrchestrator {
         //    共同错误都是"拿另一个东西当上下文", 而不是"估算方法不准"。
         //    档位三也必须算进来: 它同样会被发出去, 漏算会让"接近上限"的告警偏晚。
         List<Message> contextForEstimate = new ArrayList<>(history);
-        contextForEstimate.add(Message.user(request.getMessage()));
+        if (!resume) {
+            // 恢复轮没有本轮提问; 补一条空 user 会让占用估算虚高一个消息的成本
+            contextForEstimate.add(Message.user(request.getMessage()));
+        }
         contextForEstimate.addAll(volatileTail);
         boolean nearLimit = tokenEstimator.isNearLimit(contextForEstimate, contextLimit);
         int est = nearLimit ? tokenEstimator.estimate(contextForEstimate) : 0;
+
+        // 空间能力(档位 + 命令开关)一次解析: 提示词分区与工具注入共用这份值
+        WorkspaceCapability workspaceCapability = workspacePromptProvider.capabilityForSession(sessId);
+
+        // 单会话 token 预算(V4.0 批 2): 只在开启时才查一次聚合; 查询失败由 CostTracker 退化为 0(不拦),
+        // 这是成本保护而不是安全边界 —— 它坏了不该让对话报错
+        long sessionTokensBefore = maxTokensPerSession > 0 ? costTracker.sessionTokens(sessId) : 0;
 
         return new ChatContext(sessId, history, provider, imageFallbackWarning, imageUnrecognizedError,
                 prep.visionModel(), prep.imageStatus(), prep.imageCaption(), prep.imageTokenUsage(),
                 contextForEstimate, nearLimit, est, contextLimit,
                 agentOverride != null ? agentOverride.allowedTools() : null,
                 historyNotice, forcedKbSources, forcedKbNotice, agenticKbIds,
-                // 档位在准备阶段解析: 这里在 boundedElastic 上, 允许查库; 流式主链路里不应该再打 DB
-                workspacePromptProvider.accessForSession(sessId),
+                // 档位与命令开关在准备阶段一次解析: 这里在 boundedElastic 上, 允许查库;
+                // 流式主链路里不应该再打 DB, 两个值也必须同源(见 WorkspaceCapability)
+                workspaceCapability.access(),
+                workspaceCapability.execEnabled(),
+                sessionTokensBefore,
                 // 档位三: 每轮都变的内容, 由 chat 主链路追加在「本轮 user 消息之后」
                 volatileTail,
                 // 会话用途同样在准备阶段解析(V4.0): 工具注入期据此决定给不给工作区工具
-                sessionManager.getSessionMode(sessId));
+                sessionMode,
+                // 计划态(V4.0 批 3): planned → ToolScope.PLAN; approved → 计划正文注入 volatileTail
+                planState, planText);
     }
 
     /**
@@ -3737,7 +4029,7 @@ public class AgentOrchestrator {
      * 注入失败不该影响对话主链路, 故技能与工作区两段整体兜住异常。
      */
     private List<Message> buildSessionConstraints(ChatRequest request, String userId, String sessionId,
-                                                  AgentOverride agentOverride) {
+                                                  AgentOverride agentOverride, SessionMode sessionMode) {
         List<Message> sink = new ArrayList<>(3);
 
         // 1) V2.3 自定义 Agent 角色提示词(V3.1 改为平台包装):
@@ -3771,14 +4063,27 @@ public class AgentOrchestrator {
             log.warn("技能注入失败(不影响本轮对话): {}", e.getMessage());
         }
 
-        // 4) 工作区摘要: 会话绑定了目录时注入 根路径 + 档位 + 可用工具清单。
-        //    不注入的话模型要先调一次 workspace_list 才能知道有没有目录、能写到什么程度,
+        // 4) 空间三态(V4.0): 对话会话完全不提空间; 工作会话已绑空间给摘要; 未绑给"请先选空间"的引导。
+        //    摘要不注入的话模型要先调一次 workspace_list 才能知道有没有目录、能写到什么程度,
         //    白白多一个来回; 而这段信息是确定的三行, 常驻成本远低于一次工具调用。
-        //    未绑定工作区时不产生 system 消息(绝大多数会话属于这种情况)。
+        //    引导片段解决的是另一种静默失败: 未绑空间的工作会话工具集为空, 不提示的话模型会反复
+        //    说"我没有文件工具", 用户看到的是"工作模式变傻了", 而不是"我还没选目录"。
         try {
-            injectIfAbsent(sink, workspacePromptProvider.forSession(sessionId));
+            SystemPromptProperties.PromptFragment workspaceFragment =
+                    workspacePromptProvider.forSession(sessionId, sessionMode);
+            injectIfAbsent(sink, workspaceFragment);
+
+            // 5) 工作模式行为契约(agent:mode): 只在「工作会话 + 已绑定空间」注入。
+            //    为什么不给未绑空间的工作会话: 契约要求"直接动手、迭代到完成", 而那时手里一个工作区
+            //    工具都没有 —— 它只会把"请用户选空间"变成一段"我马上开始"的空话;
+            //    为什么不给对话会话: 同理, 那会表现为"聊天突然声称自己去改了文件"。
+            //    绑没绑用摘要的去重键判断, 不再查一次库: 契约与摘要必须同源, 各判一次必然漂移。
+            if (sessionMode == SessionMode.AGENT && workspaceFragment != null
+                    && WorkspacePromptProvider.FRAGMENT_NAME.equals(workspaceFragment.getName())) {
+                injectIfAbsent(sink, runtimePromptProvider.agentMode());
+            }
         } catch (Exception e) {
-            log.warn("工作区摘要注入失败(不影响本轮对话): {}", e.getMessage());
+            log.warn("工作区摘要与工作模式契约注入失败(不影响本轮对话): {}", e.getMessage());
         }
 
         return sink;

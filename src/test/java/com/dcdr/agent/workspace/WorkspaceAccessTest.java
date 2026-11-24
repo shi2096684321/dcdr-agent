@@ -71,6 +71,36 @@ class WorkspaceAccessTest {
     }
 
     @Test
+    @DisplayName("命令工具不属文件族: 名字与工具类一致, 且不出现在任何档位清单里")
+    void execToolIsNotPartOfFileFamily() {
+        assertEquals(WorkspaceAccess.EXEC_TOOL_NAME, com.dcdr.agent.tool.workspace.WorkspaceExecTool.NAME,
+                "ToolRegistry 用常量做过滤、工具类用 NAME 注册, 两者漂移的后果是命令工具永远注入不了或被误放行");
+        assertFalse(WorkspaceAccess.isWorkspaceTool(WorkspaceAccess.EXEC_TOOL_NAME),
+                "命令在过滤上走独立条件(AGENT + 开关 + 档位>=WRITE), 不能混进文件族清单");
+        for (WorkspaceAccess access : WorkspaceAccess.values()) {
+            assertFalse(access.toolNames().contains(WorkspaceAccess.EXEC_TOOL_NAME),
+                    "把命令塞进档位清单会破坏 FULL = 文件族并集这个不变量");
+            assertFalse(access.tools().contains(WorkspaceAccess.EXEC_TOOL_NAME),
+                    "提示词点名的工具必须与实际注入同源; 命令开关状态由摘要的独立段落说明");
+        }
+    }
+
+    @Test
+    @DisplayName("命令能力判定: 开关开 且 档位>=WRITE 才算成立")
+    void capabilityRequiresWriteLevel() {
+        assertTrue(capability(WorkspaceAccess.WRITE, true).execAllowed());
+        assertTrue(capability(WorkspaceAccess.FULL, true).execAllowed());
+        assertFalse(capability(WorkspaceAccess.READ, true).execAllowed(), "READ + 命令 = 假的只读");
+        assertFalse(capability(WorkspaceAccess.FULL, false).execAllowed(), "档位够也不等于空间开了命令开关");
+        assertFalse(WorkspaceCapability.NONE.execAllowed());
+        assertFalse(WorkspaceCapability.NONE.bound());
+    }
+
+    private static WorkspaceCapability capability(WorkspaceAccess access, boolean execEnabled) {
+        return new WorkspaceCapability(access, execEnabled);
+    }
+
+    @Test
     @DisplayName("提示词点名的工具必须与清单同源(不能提示说能用、实际不注入)")
     void promptTextMatchesToolNames() {
         for (WorkspaceAccess access : WorkspaceAccess.values()) {

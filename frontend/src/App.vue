@@ -28,10 +28,25 @@
         <IconRail v-model="mode" :items="NAV_ITEMS" />
 
         <main class="app-main">
-          <!-- 对话页切走时只停用、不卸载：保留 SSE 读取与流式状态，返回后继续展示。 -->
+          <!-- 对话页切走时只停用、不卸载：保留 SSE 读取与流式状态，返回后继续展示。
+               V4.0: 「对话」与「空间」是同一个 ChatView 的两种用途, 由 session-mode 区分:
+               对话零文件工具, 空间按授权档位给文件与命令能力(见 docs/24 第 10 节)。
+               key 不能省: KeepAlive 按 vnode key 缓存, 同类型组件不给 key 会共用一个实例 ——
+               表现为切到「空间」后会话列表、流式状态、当前会话全是「对话」那边的。 -->
           <KeepAlive>
             <ChatView
               v-if="mode === 'chat'"
+              key="chat"
+              session-mode="chat"
+              :current-model="currentModel"
+              v-model:web-search="webSearch"
+              v-model:thinking-enabled="thinkingEnabled"
+              :models="models"
+            />
+            <ChatView
+              v-else-if="mode === 'space'"
+              key="space"
+              session-mode="agent"
               :current-model="currentModel"
               v-model:web-search="webSearch"
               v-model:thinking-enabled="thinkingEnabled"
@@ -141,7 +156,7 @@ function onCommandSelect(cmd) {
 /**
  * 全局快捷键：
  *   修饰键+K 命令面板（Mac 为 ⌘K，Windows 为 Ctrl+K）
- *   修饰键+1…7 切换一级入口（与图标轨道顺序一致）
+ *   修饰键+1…8 切换一级入口（与图标轨道顺序一致；V4.0 起含「空间」）
  */
 function onKeydown(e) {
   const meta = e.metaKey || e.ctrlKey

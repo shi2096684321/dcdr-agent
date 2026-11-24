@@ -122,4 +122,80 @@ public class WorkspaceProperties {
 
     /** 在 {@link #denyRead} 基础上追加禁止删除的路径 */
     private List<String> denyDelete = List.of(".git");
+
+    /** 空间内命令执行(V4.0), 见 {@link ExecConfig} */
+    private ExecConfig exec = new ExecConfig();
+
+    /**
+     * 空间内命令执行配置(V4.0)。
+     * <p>
+     * <b>为什么单独一层开关</b>: 文件读写的后果有回收区兜底(可撤回), 命令没有 ——
+     * 删库、发请求、改 git 历史都救不回来。所以它必须是**部署级总闸 + 空间级开关 + 档位**三层叠加,
+     * 而不是"打开工作区就顺带能用"。
+     * <p>
+     * <b>默认全关</b>: 升级不会让任何存量空间获得命令能力, 要部署方与用户各开一次。
+     * <p>
+     * <b>这不是沙箱</b>: 工作目录锁定 + 黑名单 + 超时 + 审计只能降低误伤概率,
+     * 命令里写绝对路径、起子进程、访问网络都不在覆盖范围内。真要强隔离应走容器方案,
+     * 不要把这里的规则越堆越厚当成隔离。
+     */
+    @Data
+    public static class ExecConfig {
+
+        /** 部署级总闸: false 时命令工具不注册, 任何空间都开不了 */
+        private boolean enabled = false;
+
+        /**
+         * 执行前是否必须先经用户确认(V4.0 批 2 审批门, A 形态)。
+         * <p>
+         * <b>默认 true, 且建议一直保持</b>: 黑名单只能拦已知的坏命令({@code rm -rf} 可以写成
+         * {@code find -delete}), 只有"问人"能覆盖未知。关掉它等于把命令执行退回批 1 的体验版 ——
+         * 那时只能对信任的目录用。
+         * <p>
+         * 关闭后: 命令直接执行(仍受黑名单/超时/审计约束), 不再出确认卡片。
+         */
+        private boolean requireApproval = true;
+
+        /** 单条命令默认超时(秒) */
+        private int timeoutSeconds = 60;
+
+        /** 单条命令超时上限(秒): 模型传更大的值也只按此值执行 */
+        private int maxTimeoutSeconds = 300;
+
+        /** 单条命令长度上限(字符) */
+        private int maxCommandChars = 2000;
+
+        /** 回灌给模型的输出字符上限(超出后保留头尾) */
+        private int maxOutputChars = 8000;
+
+        /**
+         * 输出截断时保留尾部的比例(0~0.5)。
+         * <p>与 {@code agent.tools.result.keep-tail-ratio} 同口径: 报错结论常在末尾,
+         * 只留头部会让模型看到一堆进度条却看不到失败原因。
+         */
+        private double keepTailRatio = 0.3;
+
+        /** 子进程输出编码; 留空 = 按平台自动检测(Windows 中文系统通常是 GBK), 检测错时在此显式指定 */
+        private String charset = "";
+
+        /**
+         * 是否把命令输出留存到 {@code exec_outputs}(V4.0 批 2)。
+         * <p>默认开: "三天后还想查那次构建的报错原文"是真实需求, 而回灌给模型的那份只有 8000 字符。
+         * 关掉后行为等于批 1(只有消息里的截断输出)。
+         */
+        private boolean persistOutput = true;
+
+        /** 留存正文的字符上限(比回灌给模型的 8000 更大; 头 20% + 尾 80%) */
+        private int maxSavedChars = 65536;
+
+        /** 留存保留天数; 0 / 负数表示不清理 */
+        private int outputRetentionDays = 30;
+
+        /**
+         * 额外禁止的命令片段(小写、子串匹配), 叠加在代码内的结构化黑名单之上。
+         * <p>结构化规则覆盖 {@code rm -rf} / {@code del /s} / {@code git push --force} 这类已知形态;
+         * 这一列留给部署方追加自己环境里"绝对不许跑"的命令。
+         */
+        private List<String> denyPatterns = List.of();
+    }
 }

@@ -97,5 +97,12 @@ public class SystemPromptProperties {
          * 记忆条目本身才是每轮变量。
          */
         private PromptFragment memoryUsage = new PromptFragment();
+        /**
+         * 工作模式(Agent)行为契约(V4.0)：怎么推进任务、怎么验证、最终回复要交代什么。
+         * <p>
+         * 只在「工作会话 + 已绑定空间」时注入 —— 工具已按模式与档位裁好，缺的是"该怎么干活"的约束；
+         * 对话会话注入它会让模型以为自己在工作模式，准备态(未绑空间)注入它会让模型试着动手却没有工具。
+         */
+        private PromptFragment agentMode = new PromptFragment();
     }
 }

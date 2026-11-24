@@ -29,6 +29,7 @@
             </span>
             <span class="tt-tool-label">{{ seg.label }}</span>
             <span v-if="seg.target" class="tt-tool-target" :title="seg.target">{{ seg.target }}</span>
+            <span v-if="seg.exec" class="tt-exec" :class="{ bad: !seg.exec.ok }">{{ seg.exec.text }}</span>
             <span class="tt-tool-right">
               <span v-if="seg.cost" class="tt-tool-cost">{{ seg.cost }}</span>
               <span v-if="seg.status === 'running'" class="tt-spin small"></span>
@@ -77,7 +78,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useMarkdown } from '@/composables/useMarkdown'
 import { useCodeBlock } from '@/composables/useCodeBlock'
-import { clipText, describeTool, formatCost, prettyArgs } from '@/utils/toolTrace'
+import { clipText, describeTool, execBadge, formatCost, prettyArgs } from '@/utils/toolTrace'
 
 const props = defineProps({
   /** 时间线段落：{kind:'reason', text} | {kind:'tool', name, args, result, status, ms, opId} | {kind:'note', text} */
@@ -124,16 +125,20 @@ const toolCount = computed(() => props.segments.filter(s => s.kind === 'tool').l
 const view = computed(() => props.segments.map((seg) => {
   if (seg.kind !== 'tool') return seg
   const info = describeTool(seg.name, seg.args)
+  const status = seg.status || 'done'
   return {
     kind: 'tool',
     name: seg.name,
     id: seg.id,
-    status: seg.status || 'done',
+    status,
     opId: seg.opId || '',
     label: info.label,
     target: info.target,
     icon: info.icon,
     cost: formatCost(seg.ms),
+    // 命令步骤多一个小标(退出码/超时/拒绝): 命令是"撤不回"的操作, 结果状态必须不用展开就能看见。
+    // 执行中不解析: 那时 result 还没到, 解析出来是空标, 只会闪一下
+    exec: status === 'running' ? null : execBadge(seg.name, seg.result),
     argsText: prettyArgs(seg.args),
     // 结果只在用户主动展开时渲染，但取值先截断：工具结果上万的场景很常见
     resultText: seg.result ? clipText(seg.result) : ''
@@ -278,6 +283,13 @@ watch(tail, () => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 命令步骤的退出码小标: 等宽小字, 成功用次级色、失败用警示色 —— 它是"能不能信这轮结果"的第一眼信息 */
+.tt-exec {
+  flex: none; padding: 0 5px; border-radius: 4px;
+  font-family: var(--dcdr-font-mono); font-size: 10.5px;
+  color: var(--dcdr-text-2); background: var(--dcdr-bg-subtle);
+}
+.tt-exec.bad { color: var(--dcdr-danger); }
 .tt-tool-right { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .tt-tool-cost { font-size: 11px; color: var(--dcdr-text-3); }
 .tt-state { width: 12px; height: 12px; }

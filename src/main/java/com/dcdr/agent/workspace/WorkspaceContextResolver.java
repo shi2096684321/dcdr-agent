@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
 public class WorkspaceContextResolver {
 
     private static final String NOT_BOUND =
-            "当前会话未绑定工作区。请先在输入框上方选择要操作的目录, 再让我读写文件。";
+            "当前会话未绑定空间。请先在输入框上方选择要操作的空间, 再让我读写文件。";
 
     private final SessionRepository sessionRepository;
     private final WorkspaceService workspaceService;

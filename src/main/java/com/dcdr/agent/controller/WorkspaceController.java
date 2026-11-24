@@ -2,6 +2,7 @@ package com.dcdr.agent.controller;
 
 import com.dcdr.agent.auth.ownership.OwnershipGuard;
 import com.dcdr.agent.common.Result;
+import com.dcdr.agent.common.exception.BusinessException;
 import com.dcdr.agent.dto.WorkspaceDTO;
 import com.dcdr.agent.workspace.WorkspaceService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -41,6 +42,10 @@ public class WorkspaceController {
 
     private final WorkspaceService workspaceService;
     private final OwnershipGuard ownershipGuard;
+    /** V4.0 批 3: 空间主页(只读文件树 / 文件预览) */
+    private final com.dcdr.agent.workspace.WorkspaceBrowserService browserService;
+    /** V4.0 批 3: 跨会话产物聚合 */
+    private final com.dcdr.agent.workspace.WorkspaceArtifactService artifactService;
 
     /**
      * 把阻塞的业务调用切到 {@code boundedElastic} 后执行。
@@ -84,16 +89,87 @@ public class WorkspaceController {
         }));
     }
 
-    @Operation(summary = "修改工作区", description = "改名或升降档位; 降档立即生效")
+    // ===== 空间主页(V4.0 批 3): 只读 =====
+
+    @Operation(summary = "空间文件树(只读, 按需展开)",
+            description = "只列当前这一层的目录与文件名, 不返回内容。path 为空表示空间根目录。"
+                    + "前端展开一级查一级 —— 递归全量遍历在真实仓库里是几万次 syscall, 首屏会被拖死")
+    @ApiResponse(responseCode = "200", description = "一层目录项")
+    @ApiResponse(responseCode = "404", description = "空间不存在或无权访问")
+    @GetMapping("/{id}/tree")
+    public Mono<Result<com.dcdr.agent.workspace.WorkspaceBrowserService.Tree>> tree(
+            @Parameter(description = "空间 ID", required = true) @PathVariable String id,
+            @Parameter(description = "相对空间根的目录路径; 空 = 根") @RequestParam(required = false) String path) {
+        return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
+            com.dcdr.agent.entity.WorkspaceEntity ws = workspaceService.requireOwned(id, ctx.userId(), ctx.admin());
+            return Result.success(browserService.list(ws, path));
+        }));
+    }
+
+    @Operation(summary = "空间产物聚合(只读)",
+            description = "跨会话按空间聚合 `changeType=added` 且未撤回的文件(口径同改动面板的产物分组)。"
+                    + "条目带会话 ID 与时间, 前端据此跳回对应会话。**不提供撤回** —— "
+                    + "跨会话撤回会遇到'谁撤谁'的归属问题(docs/21 第 6.4 节)")
+    @ApiResponse(responseCode = "200", description = "产物列表(时间倒序)")
+    @ApiResponse(responseCode = "404", description = "空间不存在或无权访问")
+    @GetMapping("/{id}/artifacts")
+    public Mono<Result<java.util.List<com.dcdr.agent.workspace.WorkspaceArtifactService.Artifact>>> artifacts(
+            @Parameter(description = "空间 ID", required = true) @PathVariable String id,
+            @Parameter(description = "回看天数(默认 30, 上限 365)") @RequestParam(required = false) Integer days) {
+        return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
+            com.dcdr.agent.entity.WorkspaceEntity ws = workspaceService.requireOwned(id, ctx.userId(), ctx.admin());
+            return Result.success(artifactService.list(ws, days));
+        }));
+    }
+
+    @Operation(summary = "空间文件预览(只读)",
+            description = "返回整文件正文(不超过 max-file-size, 二进制拒绝并标注)。"
+                    + "批 1 的改动面板只有 diff, 没有整文件读取端点 —— 产物点开预览需要它")
+    @ApiResponse(responseCode = "200", description = "文件内容或 binary=true")
+    @ApiResponse(responseCode = "404", description = "空间/文件不存在或无权访问")
+    @ApiResponse(responseCode = "413", description = "文件过大, 不支持预览")
+    @GetMapping("/{id}/file")
+    public Mono<Result<com.dcdr.agent.workspace.WorkspaceBrowserService.FileView>> file(
+            @Parameter(description = "空间 ID", required = true) @PathVariable String id,
+            @Parameter(description = "相对空间根的文件路径", required = true) @RequestParam String path) {
+        return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
+            com.dcdr.agent.entity.WorkspaceEntity ws = workspaceService.requireOwned(id, ctx.userId(), ctx.admin());
+            return Result.success(browserService.read(ws, path));
+        }));
+    }
+
+    @Operation(summary = "修改工作区",
+            description = "改名 / 升降档位 / 开关命令执行(V4.0); 降档与关命令都立即生效。"
+                    + "execEnabled 只接受 true / false; 只读档上开命令会被拒绝(命令等效于写权限)")
     @ApiResponse(responseCode = "404", description = "工作区不存在或无权访问")
+    @ApiResponse(responseCode = "400", description = "档位非法 / execEnabled 非 true|false / 只读档开命令")
     @PatchMapping("/{id}")
     public Mono<Result<WorkspaceDTO>> update(
             @Parameter(description = "工作区 ID", required = true) @PathVariable String id,
             @RequestBody Map<String, String> body) {
+        // 在进响应式链之前解析: 非法值尽早 400, 不必等查完库才发现参数不对
+        Boolean execEnabled = parseExecEnabled(body.get("execEnabled"));
+        Boolean execRequireApproval = parseExecEnabled(body.get("execRequireApproval"));
         return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
             workspaceService.requireOwned(id, ctx.userId(), ctx.admin());
-            return Result.success(workspaceService.update(id, body.get("name"), body.get("accessLevel")));
+            return Result.success(workspaceService.update(
+                    id, body.get("name"), body.get("accessLevel"), execEnabled, execRequireApproval));
         }));
+    }
+
+    /**
+     * 严格解析 {@code execEnabled}。
+     * <p>
+     * <b>为什么不用 {@code Boolean.parseBoolean}</b>: 它把任何非法值都静默当成 {@code false} ——
+     * 表现为"用户打开了开关、实际没开", 而这种失效在界面上没有任何提示。
+     * 这里只认 {@code true} / {@code false}, 其余一律 400; 不传(null/空) 表示"本轮不改这一项"。
+     */
+    static Boolean parseExecEnabled(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String value = raw.trim();
+        if ("true".equalsIgnoreCase(value)) return true;
+        if ("false".equalsIgnoreCase(value)) return false;
+        throw new BusinessException(400, "execEnabled 只能是 true 或 false");
     }
 
     @Operation(summary = "删除工作区",

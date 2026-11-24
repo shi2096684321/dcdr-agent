@@ -1,11 +1,13 @@
 <template>
   <div class="ws-bar">
-    <button class="ws-btn" :class="{ active: current }" @click="open" :title="current ? current.rootPath : '未选择工作区'">
+    <button class="ws-btn" :class="{ active: current }" @click="open" :title="current ? current.rootPath : '选择空间'">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
         <path d="M3.5 7.2c0-.9.7-1.6 1.6-1.6h4l2 2.2h7.8c.9 0 1.6.7 1.6 1.6v9c0 .9-.7 1.6-1.6 1.6H5.1c-.9 0-1.6-.7-1.6-1.6V7.2z"/>
       </svg>
-      <span class="ws-name">{{ current ? current.name : '未选择工作区' }}</span>
+      <span class="ws-name">{{ badgeText }}</span>
       <span v-if="current" class="ws-level" :class="'lv-' + current.accessLevel">{{ levelLabel(current.accessLevel) }}</span>
+      <!-- 命令状态必须常驻可见: "改动 N" 能撤回、"命令"撤不回, 用户需要随时确认模型能不能跑命令 -->
+      <span v-if="execActive" class="ws-exec" title="本空间允许模型执行命令（不可撤回）">可执行</span>
     </button>
     <button v-if="current" class="ws-unbind" @click="unbind" title="解除本会话与工作区的关联（不删除任何文件）">×</button>
 
@@ -13,11 +15,13 @@
     <div v-if="dialog" class="ws-mask" @click.self="dialog = false">
       <div class="ws-dialog">
         <div class="ws-dialog-head">
-          <h3>选择工作区</h3>
+          <h3>选择空间</h3>
           <button class="ws-close" @click="dialog = false">×</button>
         </div>
         <p class="ws-tip">
-          选中的目录会授权给本会话的模型读写：<b>只读</b>档仅能查看；<b>可写</b>档能改文件；<b>可写可删</b>档还能删除（删除会先进回收区，可撤销）。
+          一个空间 = 一个被授权的目录。文件权限：<b>只读</b>仅能查看；<b>可写</b>能改文件；
+          <b>可写可删</b>还能删除（删除会先进回收区，<b>可撤销</b>）。
+          <b>命令执行</b>是另一项开关：命令造成的改动<b>不可撤回</b>，所以默认关闭、要求至少可写档。
         </p>
 
         <div class="ws-list">
@@ -31,10 +35,45 @@
               <option value="WRITE">可写</option>
               <option value="FULL">可写可删</option>
             </select>
+            <!-- 部署方未提供命令能力时整行不渲染(见 docs/24 第 10.5 节):
+                 一个永远开不了的开关只会让用户反复尝试 -->
+            <label
+              v-if="w.execAvailable"
+              class="ws-exec-toggle"
+              :class="{ off: w.accessLevel === 'READ' }"
+              :title="w.accessLevel === 'READ' ? '命令执行要求至少可写档；请先把档位提到可写' : '允许模型在该目录执行命令（不可撤回）'"
+            >
+              <input
+                type="checkbox"
+                :checked="!!w.execEnabled && w.accessLevel !== 'READ'"
+                :disabled="w.accessLevel === 'READ' || savingExecId === w.id"
+                @change="toggleExec(w, $event)"
+              />
+              <span>命令</span>
+            </label>
+            <!-- 审批开关只在"命令已开"时出现: 命令没开时它没有意义, 摆出来只会让人以为哪里没配对 -->
+            <label
+              v-if="w.execAvailable && w.execEnabled && w.accessLevel !== 'READ'"
+              class="ws-exec-toggle"
+              title="执行命令前是否先请你确认；关闭后命令直接执行（仍受黑名单、超时与审计约束）"
+            >
+              <input
+                type="checkbox"
+                :checked="w.execRequireApproval !== false"
+                :disabled="savingExecId === w.id"
+                @change="toggleApproval(w, $event)"
+              />
+              <span>需确认</span>
+            </label>
             <button class="ws-item-del" title="仅解除关联，不删除磁盘文件" @click="remove(w)">删除</button>
           </div>
-          <div v-if="!workspaces.length" class="ws-empty">还没有工作区，先在下面添加一个目录</div>
+          <div v-if="!workspaces.length" class="ws-empty">还没有空间，先在下面添加一个目录</div>
         </div>
+
+        <p v-if="workspaces.length && !execAvailable" class="ws-hint">
+          部署方未启用命令执行（<span class="mono">agent.workspace.exec.enabled=false</span>），
+          本部署的任何空间都不能运行命令。
+        </p>
 
         <div class="ws-form">
           <input v-model="form.rootPath" class="ws-input mono" placeholder="/Users/me/work/my-project 或 D:\\Projects\\my-project" />
@@ -49,10 +88,10 @@
           <button class="ws-primary" :disabled="saving" @click="create">{{ saving ? '添加中…' : '添加目录' }}</button>
         </div>
         <p class="ws-hint">
-          路径是运行本服务的这台机器上的真实目录。删除工作区只解除关联，<b>不会删除磁盘上的任何文件</b>。
+          路径是运行本服务的这台机器上的真实目录。删除空间只解除关联，<b>不会删除磁盘上的任何文件</b>。
         </p>
         <p v-if="!sessionId" class="ws-hint ws-hint-warn">
-          当前是新会话（尚未保存到会话列表）。选择或添加目录时会自动创建一个会话并绑定，之后也能在这里随时查看。
+          当前是新会话（尚未保存到会话列表）。选择或添加目录时会自动创建一个<b>工作会话</b>并绑定，之后也能在这里随时查看。
         </p>
       </div>
     </div>
@@ -139,6 +178,27 @@ const pendingWorkspace = ref(null)
 const current = computed(() => workspaces.value.find((w) => w.id === boundId.value) || null)
 
 const levelLabel = (lv) => ({ READ: '只读', WRITE: '可写', FULL: '可写可删' }[lv] || lv)
+
+/**
+ * 徽标文案。
+ * <p>区分"从没选过"与"选过但空间没了": 后者(绑着 workspaceId 却在列表里找不到)说明空间被删了,
+ * 这时说"选择空间"会让用户以为是自己没选, 只能反复点开弹窗找那个已经不存在的目录。
+ */
+const badgeText = computed(() => {
+  if (current.value) return current.value.name
+  return boundId.value ? '空间已删除，重新选择' : '选择空间'
+})
+
+/** 命令能力是否真的生效: 空间开了开关 **且** 档位至少可写(READ + 命令是假的只读) */
+const execActive = computed(() =>
+  !!current.value && !!current.value.execEnabled && current.value.accessLevel !== 'READ'
+)
+
+/** 部署方是否提供命令能力: 任一空间带 execAvailable 即是(它来自部署配置, 不是空间属性) */
+const execAvailable = computed(() => workspaces.value.some((w) => w.execAvailable))
+
+/** 正在提交命令开关的空间 ID: 防连点, 也让控件有个"处理中"的禁用态 */
+const savingExecId = ref('')
 
 /**
  * 目录浏览面板状态。
@@ -252,7 +312,7 @@ async function create() {
     await load()
     // 无论当前有没有会话都走 bind(): 没有会话时它会去要一个, 而不是静默跳过
     await bind(w)
-    ElMessage.success('工作区已添加')
+    ElMessage.success('空间已添加')
   } catch (e) {
     ElMessage.error(e?.message || '添加失败')
   } finally {
@@ -284,7 +344,8 @@ async function unbind() {
   try {
     await unbindWorkspace(props.sessionId)
     boundId.value = ''
-    ElMessage.success('已解除关联（磁盘文件未受影响）')
+    // 改动记录在 journal 里, 解绑只是让当前会话"看不到"它 —— 不说清的话用户会以为数据丢了
+    ElMessage.success('已解除关联（磁盘文件与改动记录都在，重新绑定同一空间即可看到）')
   } catch (e) {
     ElMessage.error(e?.message || '解绑失败')
   }
@@ -302,8 +363,21 @@ async function changeLevel(w, level) {
       return
     }
   }
+  const payload = { accessLevel: level }
+  if (level === 'READ' && w.execEnabled) {
+    // 后端对"开着命令降只读"会 400(命令等效于写权限); 先问清楚再一起改, 别让用户点了没反应
+    try {
+      await ElMessageBox.confirm(
+        '降为只读会同时关闭「允许执行命令」—— 命令能在目录里写任意文件，与只读档冲突。继续吗？',
+        '降为只读', { type: 'warning' }
+      )
+    } catch (e) {
+      return
+    }
+    payload.execEnabled = false
+  }
   try {
-    const updated = await updateWorkspace(w.id, { accessLevel: level })
+    const updated = await updateWorkspace(w.id, payload)
     Object.assign(w, updated)
     ElMessage.success('档位已更新，下一轮对话生效')
   } catch (e) {
@@ -311,11 +385,75 @@ async function changeLevel(w, level) {
   }
 }
 
+/**
+ * 开关命令执行(V4.0)。
+ * <p>打开时必须让用户当面确认「不可撤回」—— 这句话写在文档里没人看, 放在点开关的这一刻才有用。
+ * 失败时把复选框状态还原: 控件是受控于 {@code w.execEnabled} 的, 但 DOM 已经先跳过去了。
+ */
+async function toggleExec(w, event) {
+  const next = !!event.target.checked
+  if (next) {
+    try {
+      await ElMessageBox.confirm(
+        '模型将可以在该目录里运行命令（构建、测试、git 等）。'
+        + '命令能写任意文件、访问网络，且造成的改动不进回收区、无法撤回 —— 这与文件修改不同。确定允许吗？',
+        '允许执行命令', { type: 'warning', confirmButtonText: '允许执行' }
+      )
+    } catch (e) {
+      event.target.checked = !!w.execEnabled
+      return
+    }
+  }
+  savingExecId.value = w.id
+  try {
+    const updated = await updateWorkspace(w.id, { execEnabled: next })
+    Object.assign(w, updated)
+    ElMessage.success(next ? '已允许执行命令，下一轮对话生效' : '已关闭命令执行')
+  } catch (e) {
+    event.target.checked = !!w.execEnabled
+    ElMessage.error(e?.message || '更新失败')
+  } finally {
+    savingExecId.value = ''
+  }
+}
+
+/**
+ * 开关"执行前确认"(V4.0 批 2)。
+ * <p>关闭是降低安全等级的方向, 必须确认一次 —— 与打开命令开关同理:
+ * 用户点的应该是"我知道会直接跑", 而不是顺手取消一个勾。
+ */
+async function toggleApproval(w, event) {
+  const next = !!event.target.checked
+  if (!next) {
+    try {
+      await ElMessageBox.confirm(
+        '关闭后命令将直接执行，不再逐条询问（仍受黑名单、超时与审计约束）。'
+        + '只建议在完全信任、且命令可重跑的目录里关闭。确定关闭吗？',
+        '关闭执行前确认', { type: 'warning', confirmButtonText: '关闭确认' }
+      )
+    } catch (e) {
+      event.target.checked = w.execRequireApproval !== false
+      return
+    }
+  }
+  savingExecId.value = w.id
+  try {
+    const updated = await updateWorkspace(w.id, { execRequireApproval: next })
+    Object.assign(w, updated)
+    ElMessage.success(next ? '已开启执行前确认' : '已关闭执行前确认，命令将直接执行')
+  } catch (e) {
+    event.target.checked = w.execRequireApproval !== false
+    ElMessage.error(e?.message || '更新失败')
+  } finally {
+    savingExecId.value = ''
+  }
+}
+
 async function remove(w) {
   try {
     await ElMessageBox.confirm(
-      `删除工作区「${w.name}」只会解除关联，不会删除磁盘上的任何文件。继续吗？`,
-      '删除工作区', { type: 'warning' }
+      `删除空间「${w.name}」只会解除关联，不会删除磁盘上的任何文件。继续吗？`,
+      '删除空间', { type: 'warning' }
     )
   } catch (e) {
     return
@@ -371,6 +509,19 @@ watch(() => props.sessionId, async (id) => {
 }
 .ws-level.lv-WRITE { color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 .ws-level.lv-FULL { color: var(--dcdr-warning); background: var(--dcdr-hover); }
+/* 「可执行」标记: 与档位徽标同层级, 但用警示色 —— 它代表一种撤不回来的能力 */
+.ws-exec {
+  padding: 1px 7px; border-radius: var(--dcdr-radius-pill); font-size: 11px;
+  color: var(--dcdr-warning); background: var(--dcdr-hover);
+}
+/* 命令开关: 收在列表行内, 文案只留「命令」, 否则会把目录路径挤没 */
+.ws-exec-toggle {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 12px;
+  color: var(--dcdr-text-2); cursor: pointer; white-space: nowrap; user-select: none;
+}
+.ws-exec-toggle input { cursor: pointer; accent-color: var(--dcdr-accent); }
+.ws-exec-toggle.off { color: var(--dcdr-text-3); cursor: not-allowed; }
+.ws-exec-toggle.off input { cursor: not-allowed; }
 .ws-unbind {
   border: none; background: transparent; cursor: pointer;
   color: var(--dcdr-text-3); font-size: 15px; line-height: 1;

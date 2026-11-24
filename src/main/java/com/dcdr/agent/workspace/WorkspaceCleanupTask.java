@@ -49,6 +49,8 @@ public class WorkspaceCleanupTask {
     private final WorkspaceProperties properties;
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceJournal journal;
+    /** V4.0 批 2: 命令输出留存按保留期清理 */
+    private final ExecOutputService execOutputService;
 
     /** 每天凌晨 3:30 清理; cron 可由 agent.workspace.cleanup-cron 覆盖 */
     @Scheduled(cron = "${agent.workspace.cleanup-cron:0 30 3 * * *}")
@@ -74,6 +76,21 @@ public class WorkspaceCleanupTask {
         }
 
         purgeOrphanWorkspaces(workspaces, deadline);
+        purgeExecOutputs();
+    }
+
+    /**
+     * 清理过期的命令输出留存(V4.0 批 2)。
+     * <p>与回收区共用同一个 cron: 它们都是"按保留期收敛数据量"的事, 分成两个任务只会让部署方
+     * 在日志里多找一个失败点。
+     */
+    private void purgeExecOutputs() {
+        int days = properties.getExec().getOutputRetentionDays();
+        if (days <= 0) return;
+        int removed = execOutputService.purgeOlderThan(days);
+        if (removed > 0) {
+            log.info("清理过期命令输出: 删除 {} 条(保留 {} 天)", removed, days);
+        }
     }
 
     /**

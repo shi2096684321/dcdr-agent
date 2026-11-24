@@ -9,7 +9,7 @@ import java.util.Map;
  * 联网搜索预算的四个度量(纯静态, 无状态)。
  *
  * <h2>它补的是什么坑</h2>
- * 在此之前, 联网搜索只有 {@code MAX_TOOL_ROUNDS=10} 兜底 —— 而模型会在一轮里并行发
+ * 在此之前, 联网搜索只有工具轮次上限(chat 10 / agent 25)兜底 —— 而模型会在一轮里并行发
  * 3~4 个<b>不同关键词</b>的搜索。关键词不同 → {@link ToolCallLoopDetector} 的"相同签名"判定
  * 一个都不命中 → 于是能一路搜到第 10 轮。实测一次对话 40 次搜索、约 0.2 元,
  * 而回答只用到其中几条, 其余是纯粹的重复劳动。
@@ -91,7 +91,7 @@ public final class WebSearchBudget {
      * 连续"执行了却没带回新来源"的搜索次数达到该值, 判定关键词已收敛。
      * <p>取 2 而不是 1: 单次没带新来源太正常了 —— 同一篇通稿常被多个站点转载, 换一个关键词
      * 撞上同一批站点说明不了什么, 还值得再试一次; 连着两次都撞同一批, 才是"再搜也没用"。
-     * <p>它只是<b>提前</b>收口, 兜底仍是 {@code max-search-per-turn} 与 {@code MAX_TOOL_ROUNDS}。
+     * <p>它只是<b>提前</b>收口, 兜底仍是 {@code max-search-per-turn} 与工具轮次上限。
      */
     public static final int NO_GAIN_THRESHOLD = 2;
 

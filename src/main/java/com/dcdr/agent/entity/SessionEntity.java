@@ -71,6 +71,28 @@ public class SessionEntity implements OwnedEntity {
     @Column(length = 64)
     private String userId;
 
+    /**
+     * 计划态(V4.0 批 3): none / planned / approved。
+     * <p>
+     * <b>为什么单独一列而不是 {@code mode=plan}</b>: 批 1 的不变量是「用途创建后不可改」,
+     * 而"确认计划后转执行"必须让同一个会话换一种能力边界。计划态是 agent 会话的一个<b>阶段</b>,
+     * 不是第二种用途 —— 见 {@code com.dcdr.agent.agent.session.PlanState} 与 docs/24 表 2 的偏差说明。
+     */
+    @Schema(description = "计划态 (V4.0): none=未开计划; planned=只出计划待确认; approved=已确认, 按计划执行",
+            allowableValues = {"none", "planned", "approved"})
+    @Column(nullable = false, length = 16, columnDefinition = "varchar(16) default 'none'")
+    private String planState = "none";
+
+    /**
+     * 已确认的计划正文(V4.0 批 3)。
+     * <p>
+     * 存快照而不是每轮从 todo_items 现读: 清单会被模型在执行中改写(打勾、插入新步骤),
+     * 而"用户当初确认的是什么"必须固定下来 —— 否则模型可以边执行边改计划, 确认门形同虚设。
+     */
+    @Schema(description = "已确认的计划正文(V4.0); 作为约束注入后续轮次")
+    @Column(columnDefinition = "TEXT")
+    private String planText;
+
     @Schema(description = "会话来源 (V3.3): user=用户自己开的对话; schedule=定时任务自动执行; workflow=工作流步骤自动执行。"
             + "对话列表默认只查 user, 自动执行产生的会话归到自动化下的「任务对话」")
     @Column(length = 32, nullable = false, columnDefinition = "varchar(32) default 'user'")

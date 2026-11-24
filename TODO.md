@@ -1,5 +1,12 @@
 # TODO / 待优化项
 
+> **这里不是进度表。** 本文是按时间累积的施工流水（每条记"做了什么 + 为什么这么做"），
+> 约 2800 行，读起来一定不轻松。
+>
+> **要看 V4.0 哪些做了、哪些没做**：[`docs/24` 施工状态总览](docs/24-对话与工作模式设计.md#施工状态总览先看这里)
+> —— 26 个施工项逐条标了 ✅ / ⬜（批 1 = 13/13，批 2 = 4/4，批 3–5 未开始）。
+> 批 1 的能力、配置、迁移与边界：[`docs/25-V4.0批1施工记录.md`](docs/25-V4.0批1施工记录.md)。
+
 ## V3.1 长期记忆（P0 已实现，待渐进升级）
 
 ### 已实现（2026-09-15）
@@ -2599,7 +2606,529 @@ capability `single_system` **显式声明**。但自定义模型的 capabilities
 - **`workspace_exec` 不塞进 `WorkspaceAccess.toolNames()`**（第 7 步会用到）：那三档是文件族并集，
   `isWorkspaceTool` 依赖这个性质；命令工具按"独立条件"过滤。
 
-### 遗留（第 5 步收口）
+### 遗留（已由第 5 步收口）
 本轮起对话会话已没有 `workspace_*` 工具，但**提示词仍在给绑过目录的 chat 会话注入工作区摘要**
 （`WorkspacePromptProvider` 还是"有空间 / 没空间"两态）—— 于是模型会看到"你有目录"却调不到工具。
 这正是第 5 步要补的三态，不是新问题。第 10 步之前前端聊天入口不传 `mode` 仍返回两种会话，属预期。
+
+## V4.0 施工批 1 第 5 步：提示词三态与工作模式契约（2026-11-20）
+
+**背景**：`docs/24` 第 14 节第 5 步。第 4 步把工具按模式裁干净了，提示词还停在"有空间 / 没空间"两态，
+于是出现两种静默失败：绑过目录的对话会话被注入空间摘要（模型以为能干活）、未绑空间的工作会话一无所知
+（模型反复说"我没有文件工具"）。工具给足也不等于有 Agent 感 —— 缺少"该怎么推进"的契约。
+
+### 已实现
+- `WorkspacePromptProvider#forSession(sessionId, SessionMode)` 改三态：
+  `chat` → 完全不注入；`agent` 未绑定 → 新增 `workspace:pending` 引导片段；
+  `agent` 已绑定 → 原摘要 + 命令开关状态。
+- 摘要追加命令开关段：开关开 → 点名 `workspace_exec` 并写明「不可撤回」；
+  开关关 → 明写「不能执行命令」；`READ` 档即使开关开也不算授权，提示要用户提档。
+- 新增工作模式行为契约 `agent:mode`：`RuntimePrompts.agentMode` + `application.yml` 条目 +
+  `prompts/runtime-agent-mode.md`（内置默认与模板同一份内容，六条：直接动手 / 迭代到完成 /
+  验证与诚实 / 最终回复自包含 / 只用 `workspace_*` 读写文件 / 命令不可撤回）。
+- `AgentOrchestrator` 准备阶段只解析一次 `sessionMode`，提示词分区与工具注入共用同一个值；
+  `agent:mode` 的注入条件是「`agent` 且已绑定空间」。
+- `ContextUsageService` 分段名补 `workspace:pending`（空间待选引导）与 `agent:mode`（工作模式契约）。
+- 测试：`WorkspacePromptProviderTest` 重写为三态 + 命令开关四态断言；
+  `RuntimePromptProviderTest` 新增契约与 classpath 模板一致性断言。
+
+### 关键设计决策
+- **`agent:mode` 只给「工作会话 + 已绑定空间」**：契约要求"直接动手、迭代到完成"，
+  未绑空间时手里一个工作区工具都没有，注入它只会把"请用户选空间"变成一段"我马上开始"的空话；
+  对话会话同理，会表现为"聊天突然声称自己改了文件"。
+- **绑没绑用摘要片段的去重键判断，不另查一次库**：`forSession` 已经解析过空间，
+  再调一次 `accessForSession` 就是第二次查询；而且两个判断必须同源，各判一次必然漂移。
+- **命令开关"开"也要写一句条件句**（"若工具清单里没有 `workspace_exec`，说明部署方未启用"）：
+  提示词知道不了部署级开关，但它知道手里有没有这个工具；写条件句比断言一个结论更不容易与工具集合漂移。
+- **契约放档位二（会话级）而不是档位一（进程常量）**：它随会话模式变化，
+  塞进进程常量块会让 chat / agent 共用的前缀缓存失效。
+- **`exec_enabled` 与 `access >= WRITE` 一起判**：命令能在目录里写任意文件，
+  `READ + 可执行` 是自欺欺人的只读；脏数据写成 `READ + exec_enabled=true` 时按"不能执行"处理。
+
+### 遗留
+第 7 步真正注入 `workspace_exec` 时，授权判据必须与本轮提示词用的那条一致
+（`exec_enabled && access >= WRITE` + 部署级 `agent.workspace.exec.enabled`），否则又是"提示说能跑、工具没注入"。
+
+## V4.0 施工批 1 第 6 步：工具轮次预算按模式配置化（2026-11-24）
+
+**背景**：`docs/24` 第 14 节第 6 步。`MAX_TOOL_ROUNDS = 10` 是全局硬编码：对话里够用，
+但工作模式的典型任务是"改 8 个文件 + 跑构建 + 修 3 个错"，10 轮轻松到顶 ——
+到顶收尾交付的是半成品，而半成品最危险的地方是它看起来像成品。
+
+### 已实现
+- 新增 `agent/loop/ToolRoundBudget`（纯静态）：`resolve(mode, chatConfigured, agentConfigured)`，
+  默认 chat 10 / agent 25；配置写成 0 / 负数视为未配置并回退，`null` 模式按对话处理。
+- `AgentOrchestrator` 去掉 `MAX_TOOL_ROUNDS` 常量，改两项 `@Value`
+  （`agent.loop.max-tool-rounds.chat` / `.agent`），每请求解析一次 `maxRounds`；
+  日志带上模式与生效轮数。
+- 到顶收尾走两条通道：
+  1. 提示词换成 `roundsLimitNotice(N)`：要求模型明说"因轮次上限而停止"、逐条列未完成部份、
+     说明还缺什么、禁止把没做完说成做完了（token 上限仍用通用 `TOOL_LOOP_STOP_NOTICE`）；
+  2. `done` 之后补一条 `contextWarning`（与 token 上限同一通道）：点名"工具轮次上限 + 具体轮数"。
+- 配置写进 `application.yml` 的 `agent.loop` 段（含"为什么按模式分开 / 为什么不是统一调大"的说明）。
+- 顺带把散落在 `ToolsProperties` / `WebSearchBudget` / `ToolCallLoopDetector` / yml 里
+  `MAX_TOOL_ROUNDS=10` 的注释改成"工具轮次上限(chat 10 / agent 25)"，不留失效引用。
+- 测试：`ToolRoundBudgetTest`（默认值、配置覆盖、非法值回退、null 模式）。
+
+### 关键设计决策
+- **取值判定单独成 `ToolRoundBudget`**：它不只是"按模式选数"，还要处理非法配置。
+  这段规则留在编排层里只能靠看代码，抽出来才锁得住；与 `WebSearchBudget` / `ToolCallLoopDetector`
+  同包同风格（纯静态、无状态、有单测）。
+- **未配置用 `0` 而不是"必须填"**：直接比大小会让"上限=0"变成"一个工具都不准调"，
+  而这种失效在界面上只表现为"模型不动手"，与提示词问题几乎无法区分。
+- **轮次到顶必须换专用收尾文案**：通用文案只说"工具已停止"，模型很容易顺着上一轮的
+  "我再去改一下 X"把话说圆。到顶的代价（半成品）无法消除，但"看起来做完了"必须消除。
+- **前端提示与模型文案两条通道都做**：只靠模型自觉仍然可能得到一个看起来完成的回答；
+  `contextWarning` 是既有的、前端已能渲染的通道（token 上限同款），不需要新块类型。
+- **不改 `chat` 的默认 10**：对话里的工具调用是"查一下"，调大只会放大搜索类失控的成本，
+  且与 `agent-tools.web.max-search-per-turn` 这类提前收口的闸语义重复。
+
+### 遗留
+`docs/24` 第 15.1 节把「单会话成本预算（`agent.loop.max-cost-per-session`）」排在批 2：
+轮次上限提到 25 后，25 轮 × 每轮重发全量上下文的成本缺少硬上限，目前只能靠
+V3.1 的单任务 token 上限（`agent.v3.quota.task-max-tokens`，默认 50000）兜底。
+
+## V4.0 施工批 1 第 7 步：空间内命令执行 workspace_exec（2026-11-24）
+
+**背景**：`docs/24` 第 14 节第 7 步。没有命令能力，工作模式只能改文件、不能验证，
+"改 → 跑 → 看报错 → 再改"这条 Agent 闭环不成立；`code_interpreter` 也接不了这个活
+（不挂目录、禁网）。命令是新增风险面：文件改动有回收区可撤回，命令没有。
+
+### 已实现
+- `WorkspaceExecGuard`（纯静态）：结构化黑名单 —— 递归强删（`rm -rf` / `del /s|/f|/q` / `rd /s`）、
+  `find -delete`、`format` / `mkfs*` / `diskpart` / 关机类、`reg delete`、`cipher /w`、
+  `git push --force` / `reset --hard` / `clean -f*`；命令按 `&& || ; | 换行` 切段、每段取首词判定
+  （避免 `npm run format` 被误杀）；个人目录（家目录/桌面/下载/文档）绝对路径 + 删除类动词一律拒绝。
+- `WorkspaceExecService`：三层授权 → cwd 锁定 → 黑名单 → 超时（`ProcessHandle.descendants()` 整树强杀）
+  → 编码解码 → 头尾截断 → 审计（`workspace_exec`，只留 SHA-256 前 16 位 + 前 200 字符 + cwd / 退出码 / 耗时）。
+- `WorkspaceExecTool`：`@ConditionalOnProperty` 双条件（`agent.workspace.enabled` + `agent.workspace.exec.enabled`），
+  部署级关闭时**根本不注册**；描述不写死"一定会执行"（批 2 会加审批门）。
+- `ToolRegistry`：过滤新增 `execEnabled` 维度（两个出口各加一组重载，旧的 3 参重载默认 `false`），
+  命令工具的注入条件是「AGENT + 开关开 + 档位 >= WRITE」，`PLATFORM` 清单仍展示它供盘点/草稿。
+- `WorkspaceCapability` + `WorkspacePromptProvider#capabilityForSession`：档位与命令开关一次解析，
+  工具注入与提示词分区共用同一份值。
+- 配置：`agent.workspace.exec.{enabled,timeout-seconds,max-timeout-seconds,max-command-chars,
+  max-output-chars,keep-tail-ratio,charset,deny-patterns}`，默认全关（部署级 false）。
+- 测试：`WorkspaceExecGuardTest`(7) 黑名单与误杀；`WorkspaceExecServiceTest`(11) 三层授权 / 黑名单 /
+  正常执行 / 截断 / 超时 / 超时封顶 / GBK 与 UTF-8 解码 / 空命令；`ToolRegistryWorkspaceAccessTest` 增加命令维度；
+  `WorkspaceAccessTest` 增加"命令不属文件族"与 `execAllowed` 判定。
+
+### 关键设计决策
+- **用壳层执行（`cmd /c` / `sh -c`），不是裸 argv**：Windows 上 `npm` / `git` 是 `.cmd`，不走壳层连启动都做不到；
+  `&&` 与管道也只有壳层能表达。壳层不构成额外权力 —— 命令本来就是用户在授权目录里允许模型发的；
+  对应约束放在提示词侧（模型不要自己再套一层 `cmd /c`）。
+- **超时必须杀整棵进程树**：只杀壳层会留下孙进程（测试里表现为临时目录删不掉）：它继续占着工作目录、
+  继续写文件，"已终止"就成了假话。
+- **解码先试 UTF-8，不合法再按平台编码**：反方向判据不成立 —— GBK 几乎能"解出"任意字节且不产生替换字符，
+  而 GBK 文本极少是合法 UTF-8。中文乱码会让模型反复重试同一条命令。
+- **命令工具名真值源放 `WorkspaceAccess.EXEC_TOOL_NAME`**：`ToolRegistry` 不能反向 import 工具类（包级环），
+  工具类引用同一常量，`WorkspaceAccessTest` 断言一致。
+- **命令不塞进 `WorkspaceAccess.toolNames()`**：那三档是"文件族"并集关系，`isWorkspaceTool` 依赖它；
+  命令走独立条件（开关 + 档位）。
+- **拒绝也要审计**："有人试图执行 `rm -rf`"是审计最该回答的问题之一；且审计只留摘要（命令里可能带 token）。
+
+### 遗留
+- **审批门（批 2）**：届时 `buildCommandSection` 里"当前版本执行前不会再次向用户确认"要改，
+  工具描述也要从"由授权与安全规则决定"改成"可能先确认"。
+- **开关还没有入口**：`PATCH /api/workspaces/{id}` 收 `execEnabled` 是第 8 步，
+  空间选择器里的开关与"不可撤回"确认文案是第 10 步。在此之前只能通过库里改 `exec_enabled` 验证。
+- **命令产物不进 journal**：命令生成的文件不会出现在产物分组（`docs/24` 第 8 节已声明），
+  提示词与工具描述都要求"要交付的文件用 `workspace_write` 写"。
+- **仍不是沙箱**：绝对路径、子进程、出网都不在覆盖范围内；强隔离走批 5 的容器方案，
+  且 Windows 桌面部署下不成立（第 15.2 节 ②）。审批门是长期设施，不是过渡件。
+
+## V4.0 施工批 1 第 8 步：接口层校验与部署级能力下发（2026-11-24）
+
+**背景**：`docs/24` 第 14 节第 8 步。create/list 收 `mode` 已在第 3 步落地；本轮补的是
+"绑空间"与"开命令"两个状态校验，以及前端要用的部署级能力标记。
+
+### 已实现
+- `PATCH /api/workspaces/{id}` 收 `execEnabled`：**只接受 true / false**（忽略大小写），
+  其余一律 400；不传 = 本轮不改。
+- `WorkspaceService#update(id, name, accessLevel, execEnabled)`：对**合并后**的状态校验 ——
+  `exec + READ` → 400。既挡"只读档直接开命令"，也挡"开着命令再把档位降到只读"。
+  旧三参重载保留（委托 `null`），不惊动既有调用方。
+- `PUT /api/sessions/{id}/workspace`：对话会话绑定空间 → **409** 并引导"新建工作会话"；
+  解绑不受限（脏数据需要清理通道）。
+- `WorkspaceDTO.execAvailable`（部署级 `agent.workspace.exec.enabled`）由 `WorkspaceService#view` 回填，
+  静态 `toDTO` 保持纯映射。前端据此在部署方未启用时**整体隐藏**命令开关（第 10.5 节）。
+- 测试：`WorkspaceExecGrantTest`(6) 授予/降档/`execAvailable`/不传保持不变；
+  `WorkspaceModeSwitchTest`(5) 严格解析 + 409 规则。
+
+### 关键设计决策
+- **不用 `Boolean.parseBoolean`**：它把任何非法值静默当成 false —— 表现为"用户打开了开关、实际没开"，
+  且界面上毫无提示。只认两个字符串，其余 400。
+- **校验"合并后的状态"而不是只看入参**：开着命令再降档同样会留下 `exec=true + READ` 的矛盾状态，
+  运行时按不可执行处理、界面却显示已开启，用户无从解释。
+- **矛盾状态用 400 而不是自动关命令**：自动改另一个开关等于替用户做决定，且没有提示；
+  400 的文案直接说明两条出路（提档 / 先关命令）。
+- **绑空间用 409 而不是 400/静默忽略**：会话用途创建后不可改，这不是参数错而是"当前状态不允许"；
+  静默忽略会留下一个"有空间徽标、没有文件工具"的会话 —— 正是本次要消除的状态。
+- **`execAvailable` 与 `execEnabled` 分开**：前者回答"本次部署有没有这个能力"，后者回答
+  "这个空间开没开"。合成一个布尔值时，部署方关掉能力后前端无法区分，只能把开关画成"未开启"。
+
+### 遗留
+- 前端第 9–11 步消费 `mode` / `execEnabled` / `execAvailable`：导航两个入口、ChatView 的模式差异、
+  空间选择器开关（`execAvailable=false` 时整体不渲染）与产物分组。
+- 命令执行前仍无二次确认（批 2 审批门）。
+
+## V4.0 施工批 1 第 9 步 + 第 10 步核心：导航双入口与 ChatView 模式差异（2026-11-24）
+
+**背景**：`docs/24` 第 14 节第 9/10 步。"两种模式"必须先在界面上可见 —— 只做后端标记的话，
+用户看到的仍然是"同一个页面、偶尔有工具、偶尔没有"。
+
+### 已实现
+- `constants/nav.js`：新增「空间」紧跟「对话」；`⌘2…⌘7` 整体后移一位（代码注释已写明，
+  发布说明需提一句，否则用户会当成 bug）。
+- `App.vue`：`KeepAlive` 内两个 `ChatView`，`key="chat"` / `key="space"` + `session-mode`。
+- `views/ChatView.vue`：
+  - 新增 `sessionMode` prop 与 `isAgent` 派生；
+  - 侧栏标题（对话/空间）、新建按钮（新建对话/新建工作）、空态文案分两套；
+  - 欢迎页两套快捷入口（对话=图片/视频/绘图；空间=讲目录/改好并跑通构建/补 README）；
+  - 工作区徽标与变更面板**仅空间可见**（对话模式下不再占输入框第一行）；
+  - 列表按 `getSessions('user', mode)` 过滤；工作会话**按空间分组**，未绑定归「未选空间」；
+  - 新建会话显式传 `mode` —— 后端缺省是 chat，走默认会在空间里建出对话会话。
+- `api/chat.js`：`getSessions(source, mode)`。
+- 验证：`npm run build` 通过（2433 modules，仅有既有的 chunk 体积警告）。
+
+### 关键设计决策
+- **`key` 不能省**：`KeepAlive` 按 vnode key 缓存，同类型组件不给 key 会共用一个实例 ——
+  切到「空间」后会话列表、流式状态、当前会话全是「对话」那边的。
+- **前端也按 mode 过滤，不靠后端默认**：两个入口看到同一锅会话，"这是两个模式"这件事就不成立。
+- **新建必须显式传 mode**：与后端 `SessionMode.of` 的缺省相反（后端缺省 chat 是安全的一侧），
+  前端这里恰是"必须说清我要哪一种"，两边语义不冲突。
+- **空间分组用前端 `listWorkspaces()` 映射**：空间数量是个位到十位级，不值得让后端 join；
+  拉取失败退化成"未知空间"，不阻断会话列表。
+
+### 遗留（下一步）
+- 空间选择器的命令开关（`execAvailable=false` 时不渲染；`READ` 档置灰并说明；打开时确认"不可撤回"）。
+- 第 10.5 节边界态（空间被删/解绑文案、模型不支持工具调用提示、部署级开关关闭）。
+- 第 10.6 节文案统一（选择空间 / 未选择空间）与第 11 步（产物分组、`workspace_exec` 步骤展示）。
+
+## V4.0 施工批 1 第 10 步收尾 + 第 11 步：命令开关、边界态、产物与命令展示（2026-11-24）
+
+**背景**：`docs/24` 第 14 节第 10/11 步。前一步只做了"两种页面长得不一样"，
+这一步补齐"能力开关有入口、边界状态有说法、产物与命令步骤看得见"。
+
+### 已实现
+- `WorkspaceSelector`：
+  - 命令开关：`execAvailable=false`（部署方未启用）时**整行不渲染**，只留一句说明；
+    `READ` 档置灰并提示"命令执行要求至少可写档"；打开时弹确认，写死"造成的改动不可撤回"。
+  - 降为只读时一并关命令（后端会拒绝 `exec + READ` 的合并状态，分两步会让用户"点了没反应"）。
+  - 徽标加「可执行」标记；空间被删时显示"空间已删除，重新选择"；解绑提示补充"改动记录仍在"。
+  - 全部用户可见文案由「工作区」改为「空间」。
+- `ChatView`：模型不支持工具调用时，空间模式的输入框上方常驻提示（能力取自 `ModelInfo.capabilities`，
+  列表未加载/未配置能力时不做拦截，避免误伤）。
+- `WorkspaceChangePanel`：列表分组 —— **产物**（`changeType=added && active`）在前、改动在后；
+  产物是 journal 推导的事实，不依赖模型声明。
+- `ThinkingTrace` + `utils/toolTrace.js`：`workspace_exec` 行内展示命令原文 + 小标（`exit 0` / 超时 / 已拒绝），
+  展开区保留完整输出。
+- `WorkspaceContextResolver.NOT_BOUND` 文案改为"空间"。
+- 测试：`toolTrace` 增加 `execBadge` 用例（6 个前端用例全过）；**后端全量回归 914 通过（0 失败 / 0 错误 / 2 跳过）**。
+
+### 关键设计决策
+- **"不可撤回"必须放在点开关的那一刻**：写在文档和设置页说明里没人看；确认框是唯一会被读到的位置。
+- **降档与关命令同一次提交**：后端校验的是合并后的状态，分成两步第二步必然 400。
+- **产物不做预览**：现有接口给的是 diff，没有整文件读取端点；预览随批 3 的空间主页一起做，不临时加接口。
+- **`execBadge` 解析失败返回 null**：少一个小标，不猜结论 —— 猜错比不显示更糟。
+- **产物由 journal 推导而不是新增 `present_files` 工具**：声明式交付依赖模型自觉，`added && active` 是事实。
+
+### 遗留
+- `RELEASE-v4.0.0.md` 随发版写（V4.0 还有批 2–5：审批门 / 任务清单 / Plan / 空间主页 / 子智能体等）。
+- 产物只有清单、没有预览与下载（批 3 空间主页 + 批 5 产物导出）。
+
+## V4.0 批 2 第 1 项：命令审批门 A 形态（2026-11-24）
+
+**背景**：`docs/24` 第 7.5 节。批 1 的 `workspace_exec` 是"默认关 + 开了就全放开"：
+黑名单只覆盖已知坏命令（`rm -rf` 可以写成 `find -delete`），没有"问人"这一层，只能当体验版用。
+
+### 已实现
+- 凭证：`ExecApprovalGate.hash(命令, cwd)` = sha256 前 16 位。命令改一个字符、或换目录，哈希就变。
+- `ExecApprovalHolder`：本轮批准/拒绝的哈希集合，ThreadLocal（与 WorkspaceContextHolder 同模式）。
+  **持有调用方那份可变集合的引用**，不复制 —— 否则第 1 轮消费掉的批准会在第 2 轮复活。
+- 工具侧拦截（`WorkspaceExecTool`）：未批准 → 返回「待确认」结果（`[[EXEC-APPROVAL-NEEDED]]` + JSON），
+  **不执行**；被拒绝 → 返回「用户拒绝执行」，并禁止换写法重试。
+- 执行期复核（`WorkspaceExecService`）：`require-approval=true` 时必须 `consume(hash)` 成功才执行 ——
+  挡住不经过工具的路径（定时任务 / 工作流），**自动链路不例外**。
+- 卡片：`ChatChunk.exec_approval_request`，同轮多条命令合并成一个块；前端 `ExecApprovalCard.vue`
+  展示命令原文（可复制）、cwd、超时与「不可撤回」；允许/拒绝把哈希随下一条消息回传。
+- 刷新复原：前端 `pendingApprovalsOf(msg)` 从 `toolInvocations` 的「待确认」结果里推导，卡片不会因刷新消失。
+- 配置：`agent.workspace.exec.require-approval`（默认 true）。
+- 测试：`ExecApprovalGateTest`(5)、`WorkspaceExecServiceTest` 新增 2 个（无凭证拒绝 / 凭证一次性）。
+
+### 关键设计决策
+- **判定放工具侧，复核放服务侧**：哈希需要命令原文与 cwd，只有工具拿得到；服务侧再校一次是为了封住
+  "绕过工具直接调用"的路径。两处判定同源（同一个 hash 函数）。
+- **凭证一次性 + 跨轮共用一份集合**：这是 A 形态最容易写错的地方 —— 每轮 `set()` 时若复制集合，
+  第 2 轮会看到"已批准"并再执行一次，而用户只点过一次。
+- **拒绝也记哈希**：同一命令再发一次直接拒绝，避免用户被迫重复点"拒绝"；换写法会产生新哈希、
+  重新进入审批 —— 这正是想要的（换写法本身就该被问一次）。
+- **卡片在当前轮流里就下发**，不等收尾：审批要用户当场决策，等 done 之后才出现等于让流白跑。
+- **不复用 ask_user**：`ask_user` 的答案是"信息"，审批的答案是"授权"；复用会在第一次被模型
+  "在回复里写已获批准"绕过时失效。
+
+### 收口（同日补齐，批 2 第 1 项不再有遗留）
+上一版留了三个缺口，本轮全部补掉：
+
+- **空间级开关**：`workspaces.exec_require_approval`（DDL + 实体 + DTO + `WorkspaceService#update`）+
+  选择器上的第二个复选框「需确认」。判定统一走 `ExecApprovalGate.requiresApproval(部署级, 空间级)`：
+  两级**同时开才问** —— 前者管"本部署有没有审批门"，后者管"这个目录要不要逐条问"。
+- **审批状态落库**：`ExecApprovalSettlement` 在本轮准备阶段（拿到凭证后、调模型前）把上轮那条
+  「待确认」工具结果**改写成「已批准 / 已拒绝」**并落库。改写而不是新增旁路字段：工具结果本来就是
+  事实记录，三种状态互斥；新增字段等于同一事实存两处。
+  配套 `ChatMemory#updateToolResult`（默认空实现）+ `MessageRepository#findFirstBySessionIdAndToolCallId`。
+  落库失败只降级为"刷新后可能再问一次"，不中断对话。
+- **自动链路**：定时任务 / 工作流没有"谁来批"的通道，`require-approval` 开着时它们**不会执行命令**
+  （fail-closed，有意的）；工具描述已写明这一点，避免模型在自动任务里反复尝试。
+
+### 遗留
+- 批 2 已完成；批 3（审批 B 形态 / Plan / 空间主页）未开始。
+- 审批门只覆盖 `workspace_exec`；将来若新增其它不可撤回的能力（如产物外发），需复用同一套凭证机制。
+
+## V4.0 批 2 第 4 项：单会话 token 预算（2026-11-24）
+
+**背景**：`docs/24` 表 2 批 2 第 4 项。轮次上限提到 25、审批门放行命令之后，
+"整个会话越聊越贵"缺少硬上限 —— 已有的 `task-max-tokens` 只管**一次请求**，
+而一次任务可能跨多条消息。
+
+### 已实现
+- `SessionTokenBudget`（纯静态）：`exceeded(limit, spentBefore, thisRequest)`（0 = 不约束，等于上限即触发，
+  负数按 0 处理）+ 收尾文案 + 用户提示文案。
+- `LlmUsageLogRepository#sumTokensBySession` + `CostTracker#sessionTokens`（查询失败退化为 0 并记日志，
+  **预算判定失败不拦**：它是成本保护，不是安全边界）。
+- `AgentOrchestrator`：新增 `agent.loop.max-tokens-per-session`（默认 0 = 关）；
+  准备阶段查一次历史累计，进入 `ChatContext`；工具轮边界判定（在单任务上限与轮次上限之后）；
+  到顶时停止派生下一轮 + 用预算专用收尾文案 + `done` 后补 `contextWarning`。
+- 收尾文案优先级：**会话预算 > 轮次上限 > 通用 token 兜底** —— 两者都到顶时，
+  "整个会话没钱了"才是根本原因，否则用户会以为"再发一条就能继续"。
+- 测试：`SessionTokenBudgetTest`(5)。
+
+### 关键设计决策
+- **金额口径改为 token 口径**（文档原名 `max-cost-per-session`）：未配置模型单价的部署
+  `cost_amount` 为空，按金额求和恒为 0 —— 预算会"看起来开着、永远不触发"。token 每次调用都有。
+  偏差已写进 `docs/24` 表 2 下方。
+- **不硬断**：到顶只停"发起新工具调用"，让模型用已有结果收尾。钱已经花了，把已完成部分丢掉才是真浪费。
+- **收尾必须点名"整个会话"**：否则用户会以为再发一条消息就能继续，而预算并没有变。
+- **查询失败不拦**：聚合查询挂了就退化成"不约束"，不能因为成本统计把正常对话弄失败。
+
+### 遗留
+- 预算只统计 `llm_usage_logs` 里的会话消耗，不含路由探测等平台侧调用（口径与报表一致）。
+- 没有"按用户/按天"的预算（V3.1 已有用户配额 `agent.v3.quota.*`，两者层级不同，未合并）。
+
+## V4.0 批 2 第 3 项：命令输出留存（2026-11-24）
+
+**背景**：`docs/24` 表 2 批 2 第 3 项。回灌给模型的输出按 `max-output-chars` 截断到 8000 字符，
+而"三天后还想查那次构建的报错原文"要的是更完整的一份 —— 两个口径本来就不是同一件事。
+
+### 已实现
+- 表 `exec_outputs`（幂等 DDL + `(session_id, created_at DESC)` 索引）+ 实体/仓储。
+- `ExecOutputService`：
+  - 留存上限 `max-saved-chars`（默认 64K），**头 20% + 尾 80%**（报错结论在最后几行）；
+  - 列表按会话 + 时间倒序，`q` 同时匹配命令与正文（单会话条数是个位级，内存过滤比 LIKE 全表扫更可控）；
+  - 详情按 `id + sessionId` 双条件查，跨会话读不到；
+  - `purgeOlderThan(days)` 供清理任务调用。
+- `WorkspaceExecService` 执行完把**截断前**的完整文本交给留存，`ExecResult` 增加 `outputId`；
+  工具结果追加一行「完整输出已留存 #id，可在输入框上方「命令」里查看」。
+- 接口：`GET /api/sessions/{id}/exec-outputs?q=`（列表）与 `/{outputId}`（详情），归属校验 + 阻塞 IO 切 boundedElastic。
+- 前端 `ExecOutputPanel.vue`：输入区「命令 N」按钮 → 抽屉列表（exit / 时长 / 预览）+ 详情（完整正文）；
+  流式结束后计数自动刷新。
+- 清理：`WorkspaceCleanupTask` 按 `output-retention-days`（默认 30）一并删除，与回收区共用 cron。
+- 配置：`persist-output`（默认 true）/ `max-saved-chars` / `output-retention-days`。
+- 测试：`ExecOutputServiceTest`(5)。
+
+### 关键设计决策
+- **留存与回灌分开两个上限**：模型读不完 64K，用户却需要看到报错那几十行；用同一个上限必然有一边不对。
+- **尾部 80%**：只看头 8000 字符时最常丢的就是最后那段 `FAILED` —— 存档必须优先保尾。
+- **留存是旁路**：开关关闭、无会话、DB 异常都只返回 null，**绝不影响命令执行结果**；
+  它失败最多是"这次查不到"，而让命令因为存档失败而报错是本末倒置。
+- **搜索在内存做**：单会话输出条数是个位到十位级；`like '%q%'` 在 PostgreSQL 上是全表扫，
+  而为这点数据建全文索引不划算（真要全库检索是另一件事）。
+- **清理与回收区共用一个 cron**：两者都是"按保留期收敛数据量"，拆两个任务只会多一个失败点。
+
+### 遗留
+- 检索范围只到"单个会话内"。要看"这个空间下所有会话跑过哪些命令"需要空间主页（批 3）。
+- 留存正文是截断后的（64K），比消息里的 8000 字长，但不是"完整无损"；真要原文可把 `max-saved-chars` 调大。
+
+## V4.0 批 2 第 2 项：任务清单 todo_write（2026-11-24）
+
+**背景**：`docs/24` 表 2 批 2 第 2 项。`ThinkingTrace` 只能展示"已经发生了什么"，
+回答不了"还剩几步"—— 长任务跑到第 20 轮时，用户自己都说不清还剩多少。
+
+### 已实现
+- 表 `todo_items`（`docs/sql/v4.0_schema.sql`，幂等 DDL + 会话索引）+ 实体/仓储。
+- `TodoService`：**整体覆盖**写入；条数上限 20、单项 120 字；状态同义词归一
+  （`todo/doing/completed` 等）；空数组 = 清空。
+- `TodoWriteTool`（`todo_write`）：单工具，参数 `items:[{text,status}]`；
+  开关 `agent.todo.enabled`（默认开）。
+- 会话上下文 `TodoContextHolder`：清单属于哪个会话由编排层注入，**不接受模型传参**
+  （否则能改别的会话的清单）。
+- `GET /api/sessions/{id}/todos`（归属校验，阻塞 IO 切 `boundedElastic`）。
+- 前端 `TodoProgress.vue`：进度条 + 当前进行项 + 可展开清单；`ChatView` 在空间模式常驻显示，
+  `tool_result` 为 `todo_write` 时立刻刷新，切会话/新建/收尾同步。
+- 提示词：`agent:mode` 第 7 条（3 步以上先列 3–8 项、每完成一步更新、收尾对照清单核对）。
+- 级联清理：`SessionCleanupService` 删会话时一并清 `todo_items`。
+- 测试：`TodoWriteTest`(7) 覆盖顺序/计数/同义词/上限/清空/工具渲染/缺上下文。
+
+### 关键设计决策
+- **覆盖式而不是增删改三个工具**：模型每次给出的本来就该是"当前完整清单"；让它算增删只会多出错，
+  覆盖的代价只是一次 delete + insert（最多 20 条）。
+- **必须落库**：清单要活过上下文压缩。塞在回复文本里的话，几轮之后它就被挤出上下文，
+  用户看到的是"模型忘了自己打算做什么"。
+- **状态同义词归一而不是 400**：模型常写 `todo`/`completed`。直接拒绝会让它把轮次浪费在措辞上，
+  归一之后零成本，返回值里再告诉它规范写法。
+- **前端只在空间模式显示**：对话页输入区已有知识库/技能 chips，再加一条进度只会更挤；
+  而"还剩几步"是工作模式的诉求。
+- **进度条是辅助信息，接口失败静默**：它坏了不该弹错误打断对话，最多是不显示。
+
+### 遗留
+- 清单不参与撤回语义：撤回一轮对话不会回退清单状态（清单描述的是"现在打算做什么"，
+  不是文件改动）。若将来要"撤回后清单回滚"，需按消息 seq 记录清单快照。
+- 清单只在会话内可见，空间主页（批 3）里还看不到"这个空间下各会话的任务进度"。
+
+## V4.0 批 3 第 1 项：命令审批 B 形态（挂起落库 → 从落库点续跑）
+
+**背景**：`docs/24` 第 7.5 节 / 第 15.3 节 ①。A 形态只能在同一个 SSE 里等答复，而网关与浏览器
+60s 级断流，"10 分钟后再点允许"是常态；B 形态把"等待"从连接搬到表里。
+
+### 已实现
+- 表 `exec_approval_requests`（幂等 DDL + `(session_id,status)` / `(session_id,tool_call_id)` 索引）：
+  命令原文、cwd、哈希、超时、状态机 `pending → approved|denied → consumed|failed`。
+- `ExecApprovalRequestService`：`haltIfNeeded`（执行**之前**判定）、`pending`（列表 + 形态）、
+  `decide`（CAS + 哈希复核 + 执行 + 补写历史）。
+- `AgentOrchestrator`：`chat(.., resume)` 开关 + `resumeChat`；`executeTools` 里预挂起（整轮一条都不执行），
+  tail 循环检测到 pending 就不再派生下一轮（`suppressAssistantSave`：本轮 assistant 已随工具往返落库）。
+- 接口：`GET /api/sessions/{id}/exec-approvals`、`POST /api/sessions/{id}/exec-approvals/{approvalId}/resume`（SSE）。
+- 配置：`agent.exec.approval-mode = inline|resume`（默认 inline）。
+- 前端：`api/execApprovals.js`、`ChatView` 的 `approvalMode/pendingApprovals`、卡片回传整条 item；
+  resume 形态点"允许"调恢复接口接流，不再发一条用户消息。
+
+### 关键设计决策
+- **挂起必须在执行之前**：先执行一半再挂起，恢复时模型分不清哪些做过（落库写的是"未执行"），
+  必然重发 → 同一次副作用执行两遍。"整轮一条都不跑"是唯一能保证不重复的切法。
+- **恢复不接受前端传命令**：只用落库的 command + cwd，并重算 `sha256(命令+cwd)` 与库里比对；
+  库被改过就 409。前端只决定 allow/deny，决定不了执行什么。
+- **先 CAS 再执行**：反过来的话双击的两条请求都会执行一次。CAS 失败一律 409
+  （"这条命令已经处理过了"）。
+- **复用同一套 chat 循环**（加一个 resume 开关）而不是另写一套：工具回灌、轮次/预算闸、循环检测、
+  收尾落库全在那边，复制一遍必然漂移（表现为"恢复没有上限"）。
+- **顺手修了批 2 的一个真 bug**：`workspace_exec` 是 untrusted 工具，它的"待确认"结果被
+  `ToolOutputBoundary.wrap` 包了一层 → 标记不在行首 → `pendingOf` 与前端 `pendingApprovalsOf`
+  都解析不出来 → **卡片原本根本不会出现**。现在待确认结果不包边界（它不是第三方内容）。
+- **`resume_round` 只留痕**：恢复锚点是 `(session_id, tool_call_id)`，消息历史本身有序，不需要轮次号。
+
+### 遗留
+- MVP 只支持**单条挂起**：同一轮有多条待确认命令时只登记第一条，其余按"本轮未执行"如实回灌。
+- 挂起记录不设过期：长期不处理会一直留在表里（会话删除时一并清）。清理策略等批 5 的收尾一起定。
+- 恢复后模型仍可能重新发起同一条命令（会再挂起一次）—— 这是刻意保留的：它有权重新决策。
+- inline 形态下"刷新后卡片重现"仍依赖消息回放，而 `toolInvocations` 不带 result，
+  实际刷新后卡片会消失（批 2 遗留）。resume 形态用表里的待确认列表解决，**建议后续把 inline
+  也切到 resume**，或给 invocations 补一个"待确认"标记位。
+
+### 验证
+- 新增 `ExecApprovalRequestServiceTest`(9)：inline 不落库、执行前挂起、同轮只登记第一条、
+  允许只执行一次、双击 409、哈希不符拒绝、拒绝不执行、列表随形态、形态解析回落。
+- 全量回归：**968 通过 / 0 失败 / 2 跳过**；前端 `npm run build` 通过、`npm test` 6/6。
+
+## V4.0 批 3 第 2 项：Plan 模式（只出计划 → 确认后执行）
+
+**背景**：`docs/24` 表 2 批 3 第 2 项。计划会话不能只是"提示词要求它别动手" ——
+模型重放历史或走别的入口照样能写文件，必须两道：注入期裁工具 + 执行期硬拒。
+
+### 方案选择（A / B）
+取**方案 A**（不改 `mode`，另加 `sessions.plan_state` + `plan_text`）。理由：批 1 的不变量是
+「用途创建后不可改」，而"确认计划后转执行"必须让同一会话换一种能力边界；`plan_state` 让
+`SessionMode` 的过滤/解析/测试一行都不用动。代价：计划会话在侧栏与工作会话同组。
+偏差已写进 `docs/24` 表 2 下方。
+
+### 已实现
+- DDL：`sessions.plan_state`（默认 none）+ `sessions.plan_text`。
+- `PlanState`（none/planned/approved，未知值按 none）+ `SessionManager.startPlanning / approvePlan / planOf`
+  （确认走条件更新 `planned → approved`，双击只有一条能成功）。
+- 工具注入：`ToolScope.PLAN` —— 读类照旧，写/删/命令一个都不给（即使档位是全权、命令开关是开的）。
+- 执行期硬拒：`PlanMode.requireNotPlanning()`，挂在 `WorkspaceFileService.write/edit/delete` 与
+  `WorkspaceExecService.execute` 的入口；标记由编排层通过 `WorkspaceContextHolder` 注入（不查库）。
+- 提示词：`PlanMode.planningNotice()` / `approvedNotice(plan)` 进 volatileTail（不落库、不进稳定前缀）。
+- 接口：`POST /api/sessions` 支持 `plan=true`；`GET /api/sessions/plan-capability`；
+  `POST /api/sessions/{id}/plan/approve`（SSE，确认后从同一轮续跑）。
+- 配置：`agent.plan.enabled`（默认 false）。
+- 前端：空间侧栏「新建计划」、输入框上方「计划待确认」确认条、`api/chat.js` 的
+  `getPlanCapability/approvePlanStream`；续跑渲染与审批恢复共用 `runContinuation`。
+
+### 关键设计决策
+- **计划正文存快照**（`plan_text`）而不是每轮读 `todo_items`：清单会被执行过程改写，
+  而"用户确认的是哪一版"必须固定，否则确认门形同虚设。
+- **计划片段放 volatileTail**：状态一变就该失效；放稳定前缀会让模型执行到一半还被告知"只出计划"。
+- **确认后不伪造用户消息**：用 `resumeChat(sid, uid, runtimeNote)` 注入一条本轮 system 片段，
+  而不是存一条用户没说过的话（那条会永久留在历史里）。
+- **入口随部署开关出现**：`/plan-capability` 关着就不显示「新建计划」——
+  显示一个点了必报错的按钮比没有入口更糟。
+
+### 遗留
+- 计划确认后**没有"改计划再确认"**的通道（确认即单向）。要改只能新开一个计划会话。
+- 计划正文取自确认时刻的清单文本，不含依赖关系/预估；模型执行时仍需自己排序。
+- 前端只在空间侧栏给入口，没有"把已有工作会话切到计划态"的入口（`startPlanning` 只允许 none→planned）。
+
+### 验证
+- 新增 `PlanModeTest`(3) + `ToolRegistryWorkspaceAccessTest` 增 1 项（PLAN 作用域只给读类）。
+- 全量回归同上：**968 通过 / 0 失败 / 2 跳过**。
+
+## V4.0 批 3 第 3 项：空间主页（只读）
+
+**背景**：`docs/24` 第 15.1 节 #7。产物只在会话内可见，关掉会话后"这个目录产出过什么"无从回答，
+而「空间」这个入口的全部意义就是"这是我的一个目录"。
+
+### 已实现
+- `WorkspaceBrowserService`：`list`（一层目录，目录在前、忽略目录跳过、条目上限 500）、
+  `read`（整文件预览：max-file-size / 二进制标注 / 20 万字符上限）。
+- `WorkspaceArtifactService`：枚举 `journal/*.jsonl` 跨会话聚合 `added && active`，
+  条目带会话 ID / 标题 / 时间；已删除的会话跳过（点了没地方跳）。
+- 接口：`GET /api/workspaces/{id}/tree?path=`、`/artifacts?days=`、`/file?path=`（全部只读，
+  归属走 `OwnershipGuard`，阻塞 IO 切 `boundedElastic`）。
+- 前端 `SpaceHomePanel.vue`：侧栏「空间主页」入口（不是第四个一级导航）→ 选空间 → 懒加载文件树 +
+  产物列表 + 预览 + 「打开会话」。
+
+### 关键设计决策
+- **不复用 `workspace_list`**：它的输出是给模型的文本，解析文本当协议，改一次提示文案界面就崩。
+- **按需展开**：递归全量遍历在真实仓库里是几万次 syscall（还可能是网络盘），首屏会被拖死。
+- **产物不建表**：journal 已是 append-only 事实源；派生表要处理"写入失败/撤回后如何同步"，
+  而单空间条数只有几百级。
+- **不提供跨会话撤回**：会立刻遇到"谁撤谁"（`docs/21` 第 6.4 节），批 5 只做只读汇总。
+- **二进制不返回内容**：返回替换字符比"这是二进制文件"更误导。
+
+### 遗留
+- 文件树没有搜索/过滤，也没有"在编辑器中打开"；预览只读，不可编辑。
+- 产物只认 `added`：命令生成的文件不在 journal 里，因此不会出现在产物列表（与批 1 同一限制）。
+- 没有分页：超过 200 条产物只显示最近 200 条。
+
+### 验证
+- 新增 `WorkspaceBrowserServiceTest`(6) + `WorkspaceArtifactServiceTest`(4)。
+- 全量回归：**968 通过 / 0 失败 / 2 跳过**；前端 `npm run build` 通过。
+
+
+
+
+
+
+## V4.0 批 3 验收与修正（2026-11-24）
+
+### 验收结论更正的误判
+R1「挂起后没有短路本轮」**是我看漏了**：`AgentOrchestrator` 已在 `nextTool.concatWith(Flux.defer(...))`
+里用 `haltToolLoop[0]` 短路（约 912-933 行），并配 `suppressAssistantSave[0]` 避免同一轮工具往返落两遍。
+验收时只 grep 了 `halted()` 与 `exec_approval_request`，没找这个局部变量就下了结论 —— 已核对代码，
+该项**通过**，不需要改。
+
+### 实际修复的两处
+- **R2 resume 首字节被网关超时掐断**：`POST .../exec-approvals/{id}/resume` 原先在**发出任何块之前**
+  同步执行命令（最长 `max-timeout-seconds` 300s）。网关/反代 60s 空闲超时会先断连：命令其实执行完了，
+  用户看到的是"连接异常"。改为 `Flux.concat(status 块, 执行+续跑)` —— 首字节立刻出去，前端也有过渡态。
+- **P2 失败路径不结算历史**：`decide` 里授权失败/系统异常会 `finish(FAILED)` 后抛出，但 `applyToHistory`
+  没执行 → 状态已是 failed（前端待确认列表查不到、卡片消失），而模型历史仍停在「待确认」，两边事实不一致。
+  新增 `safeApplyFailure`：补写「【命令未执行】…」再抛出；补写失败只记日志，不掩盖原始错误。
+- 测试：`ExecApprovalRequestServiceTest` 增 `failureAlsoSettlesHistory`（10 个用例全过）。
+
+### 验证
+后端全量 **969 通过**（0 失败 / 0 错误 / 2 跳过），`BUILD SUCCESS`。
+
+### 仍待处理
+- **改动未分批提交**：批 1/2/3 的改动混在同一工作区（60+ 文件），提交时需分三次挑，否则无法 review。
+- inline 形态"刷新后卡片重现"依赖 `toolInvocations` 带 result，实际会丢（批 2 遗留）；建议与批 4 一起切到 resume。

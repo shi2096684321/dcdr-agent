@@ -220,7 +220,7 @@ public class ToolRegistry {
      * 的差别只剩"是否要求 supportsStreaming"。
      */
     public List<ToolSpecification> getToolSpecifications() {
-        return getStreamingToolSpecificationsFiltered(null, false, null, ToolScope.PLATFORM);
+        return getStreamingToolSpecificationsFiltered(null, false, null, ToolScope.PLATFORM, false);
     }
 
     /**
@@ -253,7 +253,7 @@ public class ToolRegistry {
      */
     public List<ToolSpecification> getStreamingToolSpecificationsFiltered(
             List<String> allowedToolNames, ToolScope scope) {
-        return getStreamingToolSpecificationsFiltered(allowedToolNames, true, null, scope);
+        return getStreamingToolSpecificationsFiltered(allowedToolNames, true, null, scope, false);
     }
 
     /**
@@ -269,11 +269,24 @@ public class ToolRegistry {
      */
     public List<ToolSpecification> getStreamingToolSpecificationsFiltered(
             List<String> allowedToolNames, WorkspaceAccess access, ToolScope scope) {
-        return getStreamingToolSpecificationsFiltered(allowedToolNames, true, access, scope);
+        return getStreamingToolSpecificationsFiltered(allowedToolNames, access, scope, false);
+    }
+
+    /**
+     * 追加命令开关的版本(V4.0): 与上一个重载的唯一差别是是否注入 {@code workspace_exec}。
+     * <p>
+     * 为什么不把命令开关塞进 {@link WorkspaceAccess}: 那三档是"文件族"的并集关系,
+     * 命令是独立能力(见 {@link WorkspaceAccess#EXEC_TOOL_NAME} 的注释)。默认 {@code false}
+     * 是"收紧要安全的那一侧" —— 忘传参数的后果是少给一个高危工具。
+     */
+    public List<ToolSpecification> getStreamingToolSpecificationsFiltered(
+            List<String> allowedToolNames, WorkspaceAccess access, ToolScope scope, boolean execEnabled) {
+        return getStreamingToolSpecificationsFiltered(allowedToolNames, true, access, scope, execEnabled);
     }
 
     private List<ToolSpecification> getStreamingToolSpecificationsFiltered(
-            List<String> allowedToolNames, boolean streamingOnly, WorkspaceAccess access, ToolScope scope) {
+            List<String> allowedToolNames, boolean streamingOnly, WorkspaceAccess access, ToolScope scope,
+            boolean execEnabled) {
         boolean filter = allowedToolNames != null && !allowedToolNames.isEmpty();
         List<ToolSpecification> result = new ArrayList<>();
         for (Map.Entry<String, ToolSpecification> e : specifications.entrySet()) {
@@ -282,7 +295,7 @@ public class ToolRegistry {
             if (filter && !allowedToolNames.contains(e.getKey()) && !PLATFORM_TOOLS.contains(e.getKey())) {
                 continue;
             }
-            if (!accessAllows(e.getKey(), access, scope)) continue;
+            if (!accessAllows(e.getKey(), access, scope, execEnabled)) continue;
             result.add(e.getValue());
         }
         return result;
@@ -300,18 +313,41 @@ public class ToolRegistry {
      *   <li><b>档位必须覆盖该工具</b> —— READ 不给写/删(FULL ⊃ WRITE ⊃ READ)。</li>
      * </ul>
      * {@link ToolScope#PLATFORM} 不是会话, 不做这层裁剪(理由见该枚举的注释)。
+     * <p>
+     * <b>命令工具单独一条</b>: 它不在文件族清单里(见 {@link WorkspaceAccess#EXEC_TOOL_NAME}),
+     * 所以上面的 {@code isWorkspaceTool} 判不到它 —— 若不在下面显式拦住, 它会在对话会话里被放出去。
+     * 成立条件是「AGENT + 空间开了开关 + 档位 >= WRITE」, 与执行期 {@code WorkspaceExecService} 同源。
      */
-    private static boolean accessAllows(String toolName, WorkspaceAccess access, ToolScope scope) {
+    private static boolean accessAllows(String toolName, WorkspaceAccess access, ToolScope scope,
+                                        boolean execEnabled) {
+        // V4.0 批 3 计划模式: 读类照旧, 写/删/命令一个都不给。
+        // 先判它再判档位: 计划态的边界比档位更强, 可写档在这里也要收成只读能力。
+        if (scope == ToolScope.PLAN) {
+            if (WorkspaceAccess.EXEC_TOOL_NAME.equals(toolName)) return false;
+            if (!WorkspaceAccess.isWorkspaceTool(toolName)) return true;
+            return access != null && WorkspaceAccess.READ.allowsTool(toolName);
+        }
+        if (WorkspaceAccess.EXEC_TOOL_NAME.equals(toolName)) {
+            return execAllows(access, scope, execEnabled);
+        }
         if (!WorkspaceAccess.isWorkspaceTool(toolName)) return true;
         if (scope == ToolScope.PLATFORM) return true;
         return scope == ToolScope.AGENT && access != null && access.allowsTool(toolName);
+    }
+
+    /** 命令工具的注入条件: 平台级清单永远展示, 会话级必须三层全满足 */
+    private static boolean execAllows(WorkspaceAccess access, ToolScope scope, boolean execEnabled) {
+        if (scope == ToolScope.PLATFORM) return true;
+        if (scope != ToolScope.AGENT || access == null) return false;
+        // 命令能在目录里写任意文件: READ + 可执行等于假的只读, 所以档位这一条不能只看 execEnabled
+        return execEnabled && access != WorkspaceAccess.READ;
     }
 
     /**
      * 返回全部已注册工具的 OpenAI tools 定义(legacy 手写 Provider 兼容路径)。
      */
     public List<Map<String, Object>> getToolDefinitions() {
-        return getStreamingToolSpecificationsFiltered(null, false, null, ToolScope.PLATFORM).stream()
+        return getStreamingToolSpecificationsFiltered(null, false, null, ToolScope.PLATFORM, false).stream()
                 .map(spec -> openAiDefinitions.get(spec.name()))
                 .filter(Objects::nonNull)
                 .collect(ArrayList::new, ArrayList::add, ArrayList::addAll);
@@ -344,6 +380,12 @@ public class ToolRegistry {
      */
     public List<Map<String, Object>> getStreamingToolDefinitionsFiltered(
             List<String> allowedToolNames, WorkspaceAccess access, ToolScope scope) {
+        return getStreamingToolDefinitionsFiltered(allowedToolNames, access, scope, false);
+    }
+
+    /** 追加命令开关的版本(V4.0), 判定与 {@link #getStreamingToolSpecificationsFiltered(List, WorkspaceAccess, ToolScope, boolean)} 同源 */
+    public List<Map<String, Object>> getStreamingToolDefinitionsFiltered(
+            List<String> allowedToolNames, WorkspaceAccess access, ToolScope scope, boolean execEnabled) {
         boolean filter = allowedToolNames != null && !allowedToolNames.isEmpty();
         List<Map<String, Object>> defs = new ArrayList<>();
         for (Map.Entry<String, Tool> e : tools.entrySet()) {
@@ -352,7 +394,7 @@ public class ToolRegistry {
             if (filter && !allowedToolNames.contains(e.getKey()) && !PLATFORM_TOOLS.contains(e.getKey())) {
                 continue;
             }
-            if (!accessAllows(e.getKey(), access, scope)) continue;
+            if (!accessAllows(e.getKey(), access, scope, execEnabled)) continue;
             Map<String, Object> def = openAiDefinitions.get(e.getKey());
             if (def != null) {
                 defs.add(def);

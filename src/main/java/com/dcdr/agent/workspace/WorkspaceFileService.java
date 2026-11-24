@@ -266,6 +266,9 @@ public class WorkspaceFileService {
     /** 新建或整体覆盖 */
     public String write(WorkspaceEntity workspace, String sessionId, String relPath,
                         String content, boolean overwrite) {
+        // V4.0 批 3 计划模式: 注入期已经把写工具裁掉了, 这里再拒一次 —— 重放历史 / 自定义 Agent
+        // 白名单 / 将来的批量接口都可能绕过注入期, "没注入"不等于"不可能被调用"。
+        PlanMode.requireNotPlanning();
         if (content == null) {
             throw new BusinessException(400, "请提供 content");
         }
@@ -306,6 +309,7 @@ public class WorkspaceFileService {
      */
     public String edit(WorkspaceEntity workspace, String sessionId, String relPath,
                        String oldString, String newString, boolean replaceAll) {
+        PlanMode.requireNotPlanning();
         if (oldString == null || oldString.isEmpty()) {
             throw new BusinessException(400, "old_string 不能为空; 新建文件请用 workspace_write");
         }
@@ -385,6 +389,7 @@ public class WorkspaceFileService {
      * 五条硬限制: 禁删根目录 / 目录必须 recursive / 单次文件数上限 / deny 路径 / 回收区自身。
      */
     public String delete(WorkspaceEntity workspace, String sessionId, String relPath, boolean recursive) {
+        PlanMode.requireNotPlanning();
         // 用删除专用解析: 目标是符号链接时要删链接本身, 而不是它指向的真实文件
         Path target = resolver.resolveForDelete(workspace, relPath);
         // NOFOLLOW: 断链的符号链接 Files.exists 返回 false, 会被误判成"路径不存在"

@@ -88,6 +88,58 @@ agent:
     # 但回收区不会真正收缩）；置 true 后保留天数才生效
     release-reverted-snapshots: ${AGENT_WORKSPACE_RELEASE_REVERTED:false}
 
+    # ── 空间内命令执行（V4.0）：workspace_exec ────────────────────────────
+    # 三层授权，全部满足才会把工具注入模型：本项（部署级）+ 空间上的 exec_enabled（用户级）
+    #   + 空间档位 >= WRITE。任一不满足 → 模型看不到这个工具。
+    # 为什么默认 false：文件改动有回收区可撤回，命令**没有** —— 删库、发请求、改 git 历史都救不回来。
+    #   命令是新风险面，不能因为一次版本升级就悄悄获得。
+    # 注意：这不是沙箱。cwd 锁定 + 黑名单 + 超时 + 审计只能降低误伤概率；
+    #   命令里写绝对路径、起子进程、访问网络都不在覆盖范围内。强隔离要走容器方案（见 docs/24 第 7.4 节）。
+    exec:
+      enabled: ${AGENT_WORKSPACE_EXEC_ENABLED:false}
+      # 执行前是否必须先经用户确认（V4.0 批 2 审批门）。默认 true，建议一直保持：
+      #   黑名单只能拦已知的坏命令（rm -rf 可以写成 find -delete），只有"问人"能覆盖未知。
+      #   关掉等于退回批 1 的体验版：命令直接执行，只能对完全信任的目录使用。
+      # 自动链路（定时任务 / 工作流）不例外：没有凭证就拒绝，不会因为是系统跑的就放行。
+      require-approval: ${AGENT_WORKSPACE_EXEC_REQUIRE_APPROVAL:true}
+      # 超时：默认 60s，模型请求更大的值也只按 max 执行；超时强制杀进程
+      timeout-seconds: 60
+      max-timeout-seconds: 300
+      # 单条命令长度上限 / 输出回灌字符上限（超出保留头 70% + 尾 30%）
+      max-command-chars: 2000
+      max-output-chars: 8000
+      keep-tail-ratio: 0.3
+      # 子进程输出编码：留空 = 平台自动检测（Windows 中文系统通常 GBK，现代 CLI 多为 UTF-8）。
+      # 检测错时在这里显式指定，例如 GBK / UTF-8
+      charset: ""
+      # 追加的禁用片段（小写、子串匹配），叠加在代码内的结构化黑名单之上。
+      # 结构化规则已覆盖 rm -rf / del /s / git push --force / format / shutdown 等，
+      # 这一列留给部署方追加自己环境里"绝对不许跑"的命令。
+      deny-patterns: []
+      # 命令输出留存(V4.0 批 2)：回灌给模型的输出按 max-output-chars(8000) 截断，
+      # 留存的是给用户事后查的那份（默认 64K，头 20% + 尾 80%），过期由回收区清理任务一并删除。
+      # 关掉后行为等于批 1：消息里只有截断输出，用户无从回看完整报错。
+      persist-output: ${AGENT_WORKSPACE_EXEC_PERSIST_OUTPUT:true}
+      max-saved-chars: 65536
+      # 0 / 负数 = 不清理（不建议：一直涨）
+      output-retention-days: 30
+
+  # ── 命令审批通道（V4.0 批 3）──────────────────────────────────────
+  # inline（默认）= 批 2 的 A 形态：拦截 → 本轮结束 → 用户答复 → 模型下一轮凭凭证重发同一条命令。
+  # resume = B 形态：挂起落库 + SSE 主动结束；用户点允许时服务端直接执行并续跑，不再问模型"要不要执行"。
+  # 为什么默认 inline：V4.0 一次发版，回退粒度不能合并 —— 新通道出问题时只改这一个值就能退回已验证的
+  #   批 2 行为，而不用回滚代码。非法值同样按 inline 处理（见 ExecApprovalMode#parse）。
+  exec:
+    approval-mode: ${AGENT_EXEC_APPROVAL_MODE:inline}
+
+  # ── Plan 模式（V4.0 批 3）：先出计划，确认后再执行 ─────────────────
+  # 默认 false：它属于"应该"档，且关掉时行为必须等于批 2 —— 会话永远停在 plan_state=none，
+  #   不注入计划片段、不出现 ToolScope.PLAN、文件/命令的硬拒也不会触发。
+  # 打开后：createSession 传 plan=true 的会话进入 planned（只给读类工具 + 服务端写/命令 403），
+  #   用户点「确认计划」后 planned→approved，计划正文作为约束注入后续每一轮。
+  plan:
+    enabled: ${AGENT_PLAN_ENABLED:false}
+
   # ── System Prompt 架构（两个正交维度）──────────────────────────────
   # 维度一 · Base System Prompt（静态基线）：L1 全局 < L2 场景级
   #   - L1 全局人设：外置在 prompts/identity.md，改人设不必动本配置
@@ -129,6 +181,10 @@ agent:
       rag-context:
         name: "runtime:rag-context"
         text-location: "classpath:prompts/runtime-rag-context.md"
+      # 工作模式(Agent)行为契约(V4.0, 仅在「工作会话 + 已绑定空间」时注入)
+      agent-mode:
+        name: "agent:mode"
+        text-location: "classpath:prompts/runtime-agent-mode.md"
 
   # 记忆配置
   memory:
@@ -236,6 +292,29 @@ agent:
   #   Gemini CLI   truncateToolOutputThreshold 40000 字符 / distillation 10000 token
   # 即单条结果窗口普遍落在 10k~25k token。原先单条 6000 字符 + 窗口 6000 token 约为该区间的
   # 三分之一, 多轮检索第 2 轮就被压到 800 字符 —— 这正是"感觉偏小"的来源。
+  # ── 工具循环(V4.0)：agentic loop 的回灌轮数上限 ─────────────────────────
+  # 为什么按模式分开: 对话里的工具调用是"查一下", 10 轮足够, 且要守住成本;
+  #   工作模式常见"改 8 个文件 + 跑构建 + 修 3 个错", 10 轮轻松到顶 —— 到顶收尾等于交付半成品。
+  # 为什么不统一调大: 提高对话模式的上限只会放大搜索类失控的成本,
+  #   且与 agent-tools.web.max-search-per-turn 这类提前收口的闸语义重复。
+  # 到顶时系统会补一轮「不带工具」的收尾生成, 要求模型明说未完成的部份(不再只写"已完成")。
+  # 0 / 负数视为未配置, 回退内置默认值。
+  loop:
+    max-tool-rounds:
+      chat: 10
+      agent: 25
+    # 单会话 token 预算(V4.0 批 2)：跨请求累计，超预算时停止"发起新工具调用"并按已完成部分收尾。
+    # 0 = 不约束（默认）。文档原名 max-cost-per-session，落地为 token 口径：
+    # 未配置模型单价的部署 cost_amount 为空，按金额求和恒为 0，预算会看起来开着却永不触发。
+    max-tokens-per-session: 0
+
+  # ── 任务清单(V4.0 批 2)────────────────────────────────────────────────
+  # todo_write：多步任务把"还剩几步"落到界面上。开关用于按 §15.6 的"每个能力自带开关"回退，
+  # 关掉后工具不注册，模型也就不会去维护清单（行为等于上一批）。
+  # 无副作用（不碰文件、不执行命令），所以默认开。
+  todo:
+    enabled: true
+
   tools:
     result:
       # 单条工具结果字符上限(超出后保留头 70% + 尾 30%; 尾部常含结论/总计行/表格末尾)。
@@ -869,7 +948,9 @@ agent-tools:
   #   - time
   # 单轮注入工具定义条数的告警阈值: 超过即 WARN(60 秒内最多一次)。
   # 工具定义是每轮重发的上下文成本, 且工具越多模型越容易选错 —— 超阈值说明该合并或裁剪了。
-  context-warn-count: 15
+  # V4.0 基线 18 个（新增 workspace_exec / todo_write 等）；阈值定 20 是让它继续有信号意义：
+  # 停在 15 会导致每次会话都告警（60 秒节流也挡不住），久了就变成告警疲劳。
+  context-warn-count: 20
   weather:
     enabled: true
     api-key: ${WEATHER_API_KEY:demo-key}
@@ -959,7 +1040,7 @@ agent-tools:
     extract-budget-per-round: ${AGENT_TOOLS_WEB_EXTRACT_BUDGET:6}
     # 单次请求内最多发起几次 web_search。
     # 模型会在一轮里并行发 3~4 个**不同关键词**的搜索, 循环检测按"相同签名"判重, 关键词不同就拦不住,
-    # 于是能一路搜到 MAX_TOOL_ROUNDS(10) —— 实测一次对话 40 次搜索、约 0.2 元, 回答只用到其中几条。
+    # 于是能一路搜到工具轮次上限(chat 10 / agent 25) —— 实测一次对话 40 次搜索、约 0.2 元, 回答只用到其中几条。
     # 正常"搜一次 → 不够 → 换词再搜"最多 2~3 次收敛; 8 是留了余量的上限, 按场景取 4~10。
     max-search-per-turn: ${AGENT_TOOLS_WEB_MAX_SEARCH:8}
     # 去重来源数达到该值后不再允许新的搜索(本轮第一次除外)。

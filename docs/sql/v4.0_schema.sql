@@ -17,3 +17,109 @@ ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS exec_enabled BOOLEAN NOT NULL DE
 
 COMMENT ON COLUMN workspaces.exec_enabled IS
     '是否允许模型在该目录内执行命令; 默认关闭。开启要求 access_level 至少为 WRITE —— 命令等效于写权限';
+
+-- 批 2 审批门: 与 exec_enabled 正交的第二个开关(允不允许跑 / 跑之前问不问)。
+-- 存量空间本来就没有命令能力, 这一列对它们没有实际影响; 默认 TRUE 让新开的命令一律先问人。
+ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS exec_require_approval BOOLEAN NOT NULL DEFAULT TRUE;
+
+COMMENT ON COLUMN workspaces.exec_require_approval IS
+    '执行命令前是否需用户确认; 默认 TRUE。关闭后命令直接执行(仍受黑名单/超时/审计约束), 只适合完全信任的目录';
+
+-- =============================================================================
+-- 批 2 任务清单: 会话级清单必须活过上下文压缩, 所以落库而不是塞在回复文本里。
+-- 覆盖式写入: 每次 delete + insert 全量, 清单最多 20 条。
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS todo_items (
+    id          BIGSERIAL PRIMARY KEY,
+    session_id  VARCHAR(64)  NOT NULL,
+    item_order  INT          NOT NULL,
+    text        VARCHAR(200) NOT NULL,
+    status      VARCHAR(16)  NOT NULL,
+    updated_at  TIMESTAMP    NOT NULL
+);
+
+-- 按会话取清单是唯一查询模式, 单列索引足够
+CREATE INDEX IF NOT EXISTS idx_todo_session ON todo_items (session_id);
+
+COMMENT ON TABLE todo_items IS 'V4.0 任务清单: 模型用 todo_write 整体覆盖, 前端渲染进度条';
+COMMENT ON COLUMN todo_items.status IS 'pending / in_progress / done';
+
+-- =============================================================================
+-- 批 2 命令输出留存: 回灌给模型的只有 8000 字符, 用户三天后查报错原文要更完整的一份。
+-- 正文按 max-saved-chars 截断(头 20% + 尾 80%), 保留期默认 30 天。
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS exec_outputs (
+    id           BIGSERIAL PRIMARY KEY,
+    session_id   VARCHAR(64)   NOT NULL,
+    workspace_id VARCHAR(64),
+    command      VARCHAR(2000) NOT NULL,
+    exit_code    INT           NOT NULL,
+    timed_out    BOOLEAN       NOT NULL DEFAULT FALSE,
+    truncated    BOOLEAN       NOT NULL DEFAULT FALSE,
+    duration_ms  BIGINT        NOT NULL DEFAULT 0,
+    output_text  TEXT,
+    created_at   TIMESTAMP     NOT NULL
+);
+
+-- 列表按会话 + 时间倒序取, 一条复合索引够用
+CREATE INDEX IF NOT EXISTS idx_exec_output_session ON exec_outputs (session_id, created_at DESC);
+
+COMMENT ON TABLE exec_outputs IS 'V4.0 命令输出留存: 会话内可回看、可检索; 过期由清理任务删除';
+COMMENT ON COLUMN exec_outputs.output_text IS '截断后的完整输出(头 20% + 尾 80%), 比回灌给模型的更长';
+
+-- =============================================================================
+-- 批 3 命令审批 B 形态: 挂起落库 → SSE 主动结束 → 用户允许后从落库点续跑。
+-- 为什么必须落库: A 形态只能在同一个 SSE 里等答复, 而网关/浏览器 60s 级断流, "10 分钟后再点允许"
+-- 是常态。落表之后"挂起"是状态而不是连接, 重启、刷新、换设备都能继续。
+--
+-- 状态机: pending → approved / denied → consumed; 执行被拒或失败落 failed。
+-- 同一行只能被消费一次: 恢复前先做条件更新(status = 'pending'), 并发双击只有一个赢家。
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS exec_approval_requests (
+    id               BIGSERIAL PRIMARY KEY,
+    session_id       VARCHAR(64)   NOT NULL,
+    workspace_id     VARCHAR(64)   NOT NULL,
+    tool_call_id     VARCHAR(64)   NOT NULL,
+    command          VARCHAR(2000) NOT NULL,
+    cwd              VARCHAR(1024) NOT NULL,
+    command_hash     VARCHAR(32)   NOT NULL,
+    timeout_seconds  INT           NOT NULL DEFAULT 60,
+    status           VARCHAR(16)   NOT NULL,
+    created_at       TIMESTAMP     NOT NULL,
+    decided_at       TIMESTAMP,
+    decided_by       VARCHAR(64),
+    resume_round     INT,
+    error            VARCHAR(1024)
+);
+
+-- 两个查询模式: "会话内待确认列表" 与 "按会话 + 工具调用找那一行"
+CREATE INDEX IF NOT EXISTS idx_exec_approval_session_status ON exec_approval_requests (session_id, status);
+CREATE INDEX IF NOT EXISTS idx_exec_approval_tool_call ON exec_approval_requests (session_id, tool_call_id);
+
+COMMENT ON TABLE exec_approval_requests IS
+    'V4.0 批 3 挂起中的命令审批: 存命令原文与 cwd, 恢复时按它们执行(不接受前端传入命令文本)';
+COMMENT ON COLUMN exec_approval_requests.command_hash IS
+    'sha256(命令原文 + cwd) 前 16 位; 恢复前重算比对, 库被改过就拒绝恢复';
+COMMENT ON COLUMN exec_approval_requests.status IS
+    'pending / approved / denied / consumed / failed; consumed = 决定已落地, 不可能再被执行一次';
+COMMENT ON COLUMN exec_approval_requests.resume_round IS
+    '留痕: 挂起发生在第几轮工具调用。恢复锚点是 (session_id, tool_call_id), 不依赖本列';
+
+-- =============================================================================
+-- 批 3 Plan 模式: planned(只出计划) → approved(按计划执行)。
+-- 为什么不是 mode='plan': 批 1 的不变量是「会话用途创建后不可改」, 而确认计划后必须立刻能干活动手。
+-- 计划态是 agent 会话的一个阶段, 不是第二种用途 —— 落地偏差已写进 docs/24 表 2 下方。
+-- =============================================================================
+
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS plan_state VARCHAR(16) NOT NULL DEFAULT 'none';
+
+COMMENT ON COLUMN sessions.plan_state IS
+    '计划态: none=未开计划 / planned=只出计划待确认(写/删/命令一律拒绝) / approved=已确认, 按计划执行';
+
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS plan_text TEXT;
+
+COMMENT ON COLUMN sessions.plan_text IS
+    '用户确认过的计划正文(快照)。存快照而不是每轮读 todo_items: 清单会被执行过程改写, 必须固定"确认的是哪一版"';

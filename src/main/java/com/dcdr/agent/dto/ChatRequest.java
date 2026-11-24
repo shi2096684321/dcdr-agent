@@ -56,6 +56,20 @@ public class ChatRequest {
     @Schema(description = "对提问卡片的结构化回答（questionId → 选中值列表），可空")
     private Map<String, Object> questionAnswer;
 
+    /**
+     * 用户本轮批准执行的命令(V4.0 批 2, 命令审批门)。
+     * <p>
+     * 值是 {@code sha256(命令原文 + cwd)} 的前 16 位, 由上一轮的审批卡片下发、用户点"允许"时原样带回。
+     * <b>服务端只认这份凭证</b> —— 模型在回复里写"用户已批准"不算数, 那只是一句话。
+     * 一次性: 一份批准只对应一次执行, 不能支撑同一命令再跑一遍。
+     */
+    @Schema(description = "用户批准的待执行命令哈希列表（V4.0 命令审批；由审批卡片回传）")
+    private List<String> execApprovals;
+
+    /** 用户本轮拒绝执行的命令哈希(V4.0); 同一命令再发一次直接拒绝, 避免反复打扰用户 */
+    @Schema(description = "用户拒绝执行的命令哈希列表（V4.0 命令审批）")
+    private List<String> execDenials;
+
     /** 温度参数(可选) */
     @Schema(description = "温度参数（可选）", example = "0.7")
     private Double temperature;

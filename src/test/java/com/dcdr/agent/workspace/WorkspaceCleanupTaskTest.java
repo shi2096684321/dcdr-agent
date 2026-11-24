@@ -56,7 +56,9 @@ class WorkspaceCleanupTaskTest {
 
         WorkspaceRepository repository = mock(WorkspaceRepository.class);
         when(repository.findAll()).thenReturn(List.of(workspace));
-        task = new WorkspaceCleanupTask(props, repository, journal);
+        // 输出留存清理是旁路: 本类只验证回收区语义, 留存清理由 ExecOutputServiceTest 覆盖
+        task = new WorkspaceCleanupTask(props, repository, journal,
+                mock(com.dcdr.agent.workspace.ExecOutputService.class));
     }
 
     @Test

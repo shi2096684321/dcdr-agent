@@ -21,6 +21,8 @@ public final class WorkspaceContextHolder {
     public static final class Context {
         private final String userId;
         private final String sessionId;
+        /** V4.0 批 3: 计划待确认 —— 写/删/命令在执行期直接 403(不只靠"没注入") */
+        private final boolean planning;
         private volatile String workspaceId;
         /**
          * 工作区归属人(= 会话的主人), 与 {@link #userId} 可能<b>不同</b>:
@@ -29,9 +31,18 @@ public final class WorkspaceContextHolder {
         private volatile String ownerId;
 
         Context(String userId, String sessionId, String workspaceId) {
+            this(userId, sessionId, workspaceId, false);
+        }
+
+        Context(String userId, String sessionId, String workspaceId, boolean planning) {
             this.userId = userId;
             this.sessionId = sessionId;
             this.workspaceId = workspaceId;
+            this.planning = planning;
+        }
+
+        public boolean planning() {
+            return planning;
         }
 
         public String userId() {
@@ -64,6 +75,22 @@ public final class WorkspaceContextHolder {
     /** 编排层注入: 只知道"谁、哪个会话", 工作区由会话绑定关系懒解析 */
     public static void set(String userId, String sessionId) {
         CTX.set(new Context(userId, sessionId, null));
+    }
+
+    /**
+     * 同上, 附带"计划待确认"标记(V4.0 批 3)。
+     * <p>
+     * 标记走线程上下文而不是让文件/命令服务去查库: 那些服务在工具的同步执行路径上,
+     * 每写一个文件查一次会话表既慢, 又会在并发确认计划的瞬间读到互相矛盾的状态。
+     */
+    public static void set(String userId, String sessionId, boolean planning) {
+        CTX.set(new Context(userId, sessionId, null, planning));
+    }
+
+    /** 当前是否处于"计划待确认": 由编排层按会话计划态注入 */
+    public static boolean planning() {
+        Context c = CTX.get();
+        return c != null && c.planning;
     }
 
     public static Context current() {

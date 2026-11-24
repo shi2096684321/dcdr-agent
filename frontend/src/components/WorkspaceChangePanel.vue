@@ -48,7 +48,14 @@
         </div>
 
         <div class="wc-list">
-          <div v-for="f in visibleFiles" :key="f.path" class="wc-file" :class="{ done: !f.active }">
+          <!-- V4.0 产物分组排在「改动」之前: 用户从这里拿走的是"新建出来的东西",
+               而"改了哪些文件"是过程记录。命令生成的文件不在产物里(journal 只记文件工具) -->
+          <template v-for="g in groups" :key="g.key">
+          <div class="wc-group">
+            <span class="wc-group-title">{{ g.label }}</span>
+            <span v-if="g.hint" class="wc-group-hint">{{ g.hint }}</span>
+          </div>
+          <div v-for="f in g.items" :key="f.path" class="wc-file" :class="{ done: !f.active }">
             <div class="wc-file-head" @click="toggleExpand(f.path)">
               <span class="wc-chev">{{ expanded.has(f.path) ? '▾' : '▸' }}</span>
               <span class="wc-type" :class="'t-' + f.changeType">{{ typeLabel(f.changeType) }}</span>
@@ -134,9 +141,10 @@
               </p>
             </template>
           </div>
+          </template>
 
           <div v-if="!visibleFiles.length" class="wc-empty">
-            {{ files.length ? '改动都已撤销 · 勾选上方的「显示已撤销」可以回看' : '让模型改几个文件，这里会显示逐行差异' }}
+            {{ files.length ? '改动都已撤销 · 勾选上方的「显示已撤销」可以回看' : '让模型改几个文件，这里会显示逐行差异；新建的文件会作为「产物」列在最前' }}
           </div>
         </div>
 
@@ -197,6 +205,31 @@ const legacyFormat = ref(false)
 const visibleFiles = computed(() =>
   showReverted.value ? files.value : files.value.filter((f) => f.active)
 )
+
+/**
+ * 列表分组：产物（本会话新建且未撤回）在前，其余改动在后。
+ * <p>
+ * 「产物」不靠模型声明，而是从 journal 推导出来的事实：`changeType === 'added'` 表示这个文件
+ * 在本会话第一次被创建时原先不存在，`active` 表示没被撤销 —— 两点都成立就是"这轮干活产出的东西"。
+ * 靠模型显式声明（WorkBuddy 的 `present_files`）会漏、会误报，还要反复在提示词里提醒。
+ * <p>边界：命令生成的文件不经过文件工具，不进 journal，因此不会出现在产物里。
+ */
+const groups = computed(() => {
+  const list = visibleFiles.value
+  const products = list.filter((f) => f.changeType === 'added' && f.active)
+  const others = list.filter((f) => !(f.changeType === 'added' && f.active))
+  return [
+    products.length
+      ? {
+          key: 'products',
+          label: `产物 ${products.length}`,
+          hint: '本会话新建、未撤回的文件；命令生成的文件不在其中',
+          items: products
+        }
+      : null,
+    others.length ? { key: 'changes', label: `改动 ${others.length}`, hint: '', items: others } : null
+  ].filter(Boolean)
+})
 
 /** 并排视图的行数据：删增按行配对，右侧不足时留空 */
 const sideRows = computed(() => {
@@ -525,6 +558,17 @@ defineExpose({ refresh: load })
 }
 
 .wc-list { flex: 1; overflow: auto; padding: 6px 0; }
+/* 分组标题: 等宽小字 + 细分隔线, 与「今天/昨天」的会话分组同一套语言 */
+.wc-group {
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 8px 14px 4px;
+  border-bottom: 1px dashed var(--dcdr-border);
+}
+.wc-group-title {
+  font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: .6px;
+  color: var(--dcdr-text-2); flex: none;
+}
+.wc-group-hint { font-size: 10.5px; color: var(--dcdr-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wc-file { border-bottom: 1px solid var(--dcdr-border); }
 /* 已撤销的行压到 .72 而不是更低：再淡就看不清"已撤销"这个标记和文件名了，
    而这两样正是用户确认"刚才撤对了没"的依据 */

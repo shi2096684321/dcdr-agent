@@ -139,6 +139,62 @@ public class SessionManager {
                 .orElse(SessionMode.CHAT);
     }
 
+    /**
+     * 计划态与计划正文(V4.0 批 3)。
+     * <p>
+     * 一次查库拿两个值: 准备阶段既要用状态决定工具作用域, 又要用正文拼注入片段 ——
+     * 分两次查会在同一个准备阶段里读到不同版本(确认动作可能正好插在中间)。
+     */
+    public record PlanInfo(PlanState state, String text) {
+        public static PlanInfo none() {
+            return new PlanInfo(PlanState.NONE, null);
+        }
+    }
+
+    public PlanInfo planOf(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) return PlanInfo.none();
+        return sessionRepository.findById(sessionId)
+                .map(e -> new PlanInfo(PlanState.ofStored(e.getPlanState()), e.getPlanText()))
+                .orElse(PlanInfo.none());
+    }
+
+    /**
+     * 让一个工作会话进入计划态。
+     * <p>
+     * 只允许 agent 会话: 对话会话没有空间, "确认后转执行"无对象可执行。
+     * 只允许从 none 进入: 已经确认过的会话再开计划, 会让"已验证的改动"和"计划"混在一起,
+     * 用户无法解释当前这一轮到底能不能动手。
+     */
+    @Transactional
+    public SessionDTO startPlanning(String sessionId) {
+        SessionEntity e = sessionRepository.findById(sessionId)
+                .orElseThrow(() -> new com.dcdr.agent.common.exception.BusinessException(404, "会话不存在"));
+        if (SessionMode.ofStored(e.getMode()) != SessionMode.AGENT) {
+            throw new com.dcdr.agent.common.exception.BusinessException(409,
+                    "只有工作会话(空间)可以先出计划; 对话会话没有可执行的空间");
+        }
+        if (PlanState.ofStored(e.getPlanState()) != PlanState.NONE) {
+            throw new com.dcdr.agent.common.exception.BusinessException(409, "该会话已经走过计划流程");
+        }
+        e.setPlanState(PlanState.PLANNED.code());
+        e.setUpdatedAt(LocalDateTime.now());
+        return toDTO(sessionRepository.save(e));
+    }
+
+    /**
+     * 确认计划: {@code planned → approved}, 并把计划正文固定下来。
+     * <p>
+     * 用条件更新而不是先读后写: 双击"确认计划"按钮时, 第二条必须失败 ——
+     * 否则会再触发一轮生成, 用户看到两次"开始执行"。
+     *
+     * @return false 表示不在计划态(已确认过 / 从未开启)
+     */
+    @Transactional
+    public boolean approvePlan(String sessionId, String planText) {
+        return sessionRepository.approvePlan(sessionId, PlanState.PLANNED.code(),
+                PlanState.APPROVED.code(), planText) > 0;
+    }
+
     /** 获取指定来源的会话列表 (不分用户, 供认证关闭的多用户兼容模式使用); 不按用途过滤 */
     public List<SessionDTO> listSessions(List<String> sources) {
         return listSessions(sources, SessionMode.allCodes());
@@ -487,6 +543,10 @@ public class SessionManager {
         dto.setKnowledgeBaseIds(parseKbIds(e.getKbIds()));
         dto.setAgentId(e.getAgentId());
         dto.setWorkspaceId(e.getWorkspaceId());
+        // 存量数据没有这一列时为 null: 按 none 解释(不会因为没有计划态而放开写权限,
+        // 放开与否由 agent.plan.enabled 与 planState=planned 共同决定)
+        dto.setPlanState(e.getPlanState() == null || e.getPlanState().isBlank()
+                ? PlanState.NONE.code() : e.getPlanState());
         // 存量数据 source 可能为 null(加列前的会话), 一律按用户会话兜底, 否则对话列表会漏掉它们
         dto.setSource(e.getSource() == null || e.getSource().isBlank()
                 ? SessionSource.USER.code() : e.getSource());

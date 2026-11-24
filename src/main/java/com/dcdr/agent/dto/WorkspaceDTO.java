@@ -31,6 +31,23 @@ public class WorkspaceDTO {
     @Schema(description = "是否允许模型在该目录执行命令 (V4.0)；默认关闭，命令副作用不可撤回")
     private boolean execEnabled;
 
+    /**
+     * 执行命令前是否需用户确认（V4.0 批 2）。
+     * <p>与 {@link #execEnabled} 正交：一个管"允不允许跑"，一个管"跑之前问不问"。
+     */
+    @Schema(description = "执行命令前是否需用户确认；默认开启")
+    private boolean execRequireApproval = true;
+
+    /**
+     * 部署方是否启用了命令执行能力({@code agent.workspace.exec.enabled})。
+     * <p>
+     * 与 {@link #execEnabled} 是两个不同的问题: 前者回答"本次部署是否提供这个能力",
+     * 后者回答"这个空间是否打开了它"。前端据此决定开关是渲染还是整体隐藏 ——
+     * 部署方没开时, 用户在一个永远开不了的开关上点来点去只会困惑。
+     */
+    @Schema(description = "部署方是否启用了命令执行能力(V4.0)；false 时空间开关整体不可用")
+    private boolean execAvailable;
+
     @Schema(description = "创建时间")
     private LocalDateTime createdAt;
 

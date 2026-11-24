@@ -12,6 +12,14 @@ import java.util.List;
 @Repository
 public interface LlmUsageLogRepository extends JpaRepository<LlmUsageLogEntity, String> {
 
+    /**
+     * 单个会话累计消耗的 token(V4.0 批 2 预算用)。
+     * <p>跨请求累计、跨工具轮累计 —— 预算约束的是"这个会话一共花了多少",
+     * 而不是某一次请求花了多少（后者已有 {@code task-max-tokens}）。
+     */
+    @Query("SELECT COALESCE(SUM(e.totalTokens), 0) FROM LlmUsageLogEntity e WHERE e.sessionId = :sessionId")
+    long sumTokensBySession(@Param("sessionId") String sessionId);
+
     /** 用户在某时间点之后消耗的总 token (配额检查用) */
     @Query("SELECT COALESCE(SUM(e.totalTokens), 0) FROM LlmUsageLogEntity e " +
             "WHERE e.userId = :userId AND e.createdAt >= :since")

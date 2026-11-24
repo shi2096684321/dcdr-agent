@@ -23,6 +23,14 @@ export const bindWorkspace = (sessionId, workspaceId) =>
 export const unbindWorkspace = (sessionId) =>
   api.delete(`/api/sessions/${sessionId}/workspace`).then((r) => r.data)
 
+// ===== V4.0 批 2 命令输出留存 =====
+// 回灌给模型的输出只有 8000 字符；这里取的是给用户事后查的留存（默认 64K）。
+export const getExecOutputs = (sessionId, q) =>
+  unwrap(api.get(`/api/sessions/${sessionId}/exec-outputs`, { params: q ? { q } : {} }))
+
+export const getExecOutput = (sessionId, outputId) =>
+  unwrap(api.get(`/api/sessions/${sessionId}/exec-outputs/${outputId}`))
+
 // 可撤回点: 会话内的用户消息列表
 export const getCheckpoints = (sessionId) => unwrap(api.get(`/api/sessions/${sessionId}/checkpoints`))
 
@@ -48,3 +56,19 @@ export const undoSessionPath = (sessionId, path) =>
 // L3 清空本会话改动: scope=FILES 只回滚文件保留对话(默认); ALL 连消息一起清空
 export const rewindAll = (sessionId, scope = 'FILES') =>
   unwrap(api.post(`/api/sessions/${sessionId}/rewind-all`, { scope }))
+
+// ===== V4.0 批 3 空间主页（只读）=====
+// 注意三个接口都不带 sessionId：空间主页回答的是"这个目录里有什么"，
+// 不属于任何一次对话 —— 不绑会话也能看，这是它与改动面板的根本区别。
+
+/** 一层目录（不递归）：path 空表示空间根 */
+export const getWorkspaceTree = (workspaceId, path) =>
+  unwrap(api.get(`/api/workspaces/${workspaceId}/tree`, { params: path ? { path } : {} }))
+
+/** 跨会话产物聚合（口径 = 改动面板的「产物」分组） */
+export const getWorkspaceArtifacts = (workspaceId, days) =>
+  unwrap(api.get(`/api/workspaces/${workspaceId}/artifacts`, { params: days ? { days } : {} }))
+
+/** 整文件预览（超过上限 / 二进制后端会明确标注，不会给半截乱码） */
+export const readWorkspaceFile = (workspaceId, path) =>
+  unwrap(api.get(`/api/workspaces/${workspaceId}/file`, { params: { path } }))

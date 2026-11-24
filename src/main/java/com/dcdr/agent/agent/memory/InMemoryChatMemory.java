@@ -190,6 +190,21 @@ public class InMemoryChatMemory implements ChatMemory {
         messageRepository.deleteBySessionId(sessionId);
     }
 
+    /**
+     * 改写某条工具结果(V4.0 批 2 命令审批)。
+     * <p>只改 content, 不动 seq / role / toolCallId: 这条消息在历史里的位置与配对关系不能变,
+     * 否则 ToolPairingRepair 会把整轮工具往返认成错位的两条。
+     */
+    @Override
+    @Transactional
+    public void updateToolResult(String sessionId, String toolCallId, String content) {
+        if (sessionId == null || toolCallId == null || toolCallId.isBlank()) return;
+        messageRepository.findFirstBySessionIdAndToolCallId(sessionId, toolCallId).ifPresent(entity -> {
+            entity.setContent(content);
+            messageRepository.save(entity);
+        });
+    }
+
     @Override
     @Transactional
     public void deleteFrom(String sessionId, int fromSeq) {

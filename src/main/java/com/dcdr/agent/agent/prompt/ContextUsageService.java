@@ -64,6 +64,8 @@ public class ContextUsageService {
             Map.entry("runtime:rag-context", "知识库检索"),
             Map.entry("rag:forced", "知识库检索(未命中提示)"),
             Map.entry(WorkspacePromptProvider.FRAGMENT_NAME, "工作区摘要"),
+            Map.entry(WorkspacePromptProvider.PENDING_FRAGMENT_NAME, "空间待选引导"),
+            Map.entry(RuntimePromptProvider.AGENT_MODE_NAME, "工作模式契约"),
             Map.entry("runtime:current-time", "当前时间"),
             Map.entry("runtime:static", "运行时约束(常量)"),
             Map.entry("runtime:multi-turn", "多轮对话约束"),

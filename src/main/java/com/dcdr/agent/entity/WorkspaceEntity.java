@@ -51,6 +51,18 @@ public class WorkspaceEntity implements OwnedEntity {
     @Column(nullable = false, columnDefinition = "boolean default false")
     private Boolean execEnabled = false;
 
+    /**
+     * 执行命令前是否必须先经用户确认(V4.0 批 2)。
+     * <p>
+     * 与 {@link #execEnabled} **正交**: 前者是"允不允许跑", 这是"跑之前问不问"。
+     * 两个开关分开是因为它们解决的问题不同 —— 关闭确认只适合完全信任的目录,
+     * 而"允许命令"本身仍然需要逐条把关。
+     * <p>默认 true: 新开的命令能力一律先问人。
+     */
+    @Schema(description = "执行命令前是否需用户确认 (V4.0 批 2)。默认开启；关闭后命令直接执行")
+    @Column(nullable = false, columnDefinition = "boolean default true")
+    private Boolean execRequireApproval = true;
+
     @Schema(description = "创建时间")
     @Column(nullable = false)
     private LocalDateTime createdAt;

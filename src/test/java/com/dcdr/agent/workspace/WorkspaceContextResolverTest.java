@@ -75,7 +75,7 @@ class WorkspaceContextResolverTest {
                 () -> WorkspaceContextHolder.callWith("u_owner", "s1", resolver::current));
 
         assertEquals(400, e.getCode());
-        assertTrue(e.getMessage().contains("选择要操作的目录"));
+        assertTrue(e.getMessage().contains("选择要操作的空间"));
     }
 
     @Test

@@ -46,6 +46,21 @@ public class CostTracker {
             new java.util.concurrent.atomic.AtomicLong();
 
     /**
+     * 单个会话已累计消耗的 token(V4.0 批 2 单会话预算)。
+     * <p>查询失败返回 0 并记日志：预算判定失败应当退化成"不拦"，而不是让整轮对话报错 ——
+     * 这是一个成本保护，不是安全边界。
+     */
+    public long sessionTokens(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) return 0;
+        try {
+            return Math.max(0, usageRepository.sumTokensBySession(sessionId));
+        } catch (Exception e) {
+            log.warn("读取会话累计 token 失败(预算判定退化为不拦): {}", e.getMessage());
+            return 0;
+        }
+    }
+
+    /**
      * 记录一次 LLM 调用 token 消耗。
      *
      * @param userId     用户 ID (可空)

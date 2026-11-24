@@ -16,7 +16,7 @@ public class ChatChunk {
     @Schema(description = "块类型",
             allowableValues = {"chunk", "tool_call", "tool_result", "done", "error", "interrupted",
                     "context_warning", "context_usage", "status", "image", "trace_step",
-                    "user_input_request"},
+                    "user_input_request", "exec_approval_request"},
             example = "chunk")
     private String type;
     /** 文本内容(type=chunk时) */
@@ -58,6 +58,15 @@ public class ChatChunk {
     /** 图片 URL(type=image 时, 文生图内联结果) */
     @Schema(description = "图片 URL（type=image 时，文生图内联结果）")
     private String imageUrl;
+
+    /**
+     * 待审批的命令列表(type=exec_approval_request 时, V4.0 批 2)。
+     * <p>元素结构: {@code {command, hash, cwd, timeoutSeconds}}。
+     * hash 是 {@code sha256(命令原文 + cwd)} 的前 16 位, 用户点"允许"时原样回传 ——
+     * 服务端只认它, 不认模型在回复里写的"用户已批准"。
+     */
+    @Schema(description = "待审批的命令列表（type=exec_approval_request 时）")
+    private java.util.List<java.util.Map<String, Object>> execApprovals;
 
     /** 调用链步骤事件(type=llm_trace 时): kind/seq/purpose/model/inTokens/outTokens/costMs/interrupted */
     @Schema(description = "LLM 调用链步骤事件（type=llm_trace 时）：kind=llm/tool 及元数据")
@@ -239,6 +248,22 @@ public class ChatChunk {
         c.setType("user_input_request");
         c.setId(id);
         c.setQuestions(questions);
+        return c;
+    }
+
+    /**
+     * 命令审批请求块(V4.0 批 2, A 形态)。
+     * <p>
+     * 与 {@code user_input_request} 的区别不是形状而是**性质**: 前者是"信息", 后者是"授权"。
+     * 用户的答复必须带回 {@code hash} 由服务端校验 —— 模型在回复里写一句"用户已批准"不算数,
+     * 那不是凭证。这也是为什么不能直接复用提问卡片: 复用会在第一次被模型绕过时就失效。
+     *
+     * @param items 待审批项 {@code {command, hash, cwd, timeoutSeconds}}, 同一轮的多条命令合并成一张卡片
+     */
+    public static ChatChunk execApprovalRequest(java.util.List<java.util.Map<String, Object>> items) {
+        ChatChunk c = new ChatChunk();
+        c.setType("exec_approval_request");
+        c.setExecApprovals(items);
         return c;
     }
 

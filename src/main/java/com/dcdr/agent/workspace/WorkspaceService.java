@@ -51,13 +51,13 @@ public class WorkspaceService {
         List<WorkspaceEntity> entities = isAdmin
                 ? workspaceRepository.findAllByOrderByUpdatedAtDesc()
                 : workspaceRepository.findByUserIdOrderByUpdatedAtDesc(userId);
-        return entities.stream().map(WorkspaceService::toDTO).toList();
+        return entities.stream().map(this::view).toList();
     }
 
     public WorkspaceDTO get(String id) {
         WorkspaceEntity e = workspaceRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(404, "工作区不存在: " + id));
-        return toDTO(e);
+        return view(e);
     }
 
     /**
@@ -131,29 +131,75 @@ public class WorkspaceService {
         entity.setUpdatedAt(now);
         workspaceRepository.save(entity);
         log.info("创建工作区: {} -> {} ({})", entity.getId(), real, access);
-        return toDTO(entity);
+        return view(entity);
     }
 
+    /**
+     * 修改名称 / 档位 / 命令开关(V4.0)。
+     * <p>
+     * <b>为什么要校验"最终状态"而不是只看入参</b>: 命令执行要求档位至少可写。用户既可能
+     * "在只读档上直接开命令"(入参组合非法), 也可能"开着命令再把档位降到只读"(结果组合非法)。
+     * 两者留下的都是 {@code exec_enabled=true + READ} 这种自相矛盾的状态 —— 运行时按不可执行处理,
+     * 但界面上会显示"已开启", 用户无从解释。所以这里对**合并后的结果**判一次。
+     *
+     * @param execEnabled        null 表示本轮不改这一项
+     * @param execRequireApproval null 表示本轮不改这一项(与 execEnabled 正交)
+     */
     @Transactional
-    public WorkspaceDTO update(String id, String name, String accessLevel) {
+    public WorkspaceDTO update(String id, String name, String accessLevel, Boolean execEnabled,
+                               Boolean execRequireApproval) {
         WorkspaceEntity e = workspaceRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(404, "工作区不存在: " + id));
         if (name != null && !name.isBlank()) {
             e.setName(name.trim());
         }
+
+        WorkspaceAccess current = e.getAccessLevel() != null ? e.getAccessLevel() : WorkspaceAccess.READ;
+        WorkspaceAccess target = current;
         if (accessLevel != null && !accessLevel.isBlank()) {
-            WorkspaceAccess access = WorkspaceAccess.parse(accessLevel);
-            if (access == null) {
+            WorkspaceAccess parsed = WorkspaceAccess.parse(accessLevel);
+            if (parsed == null) {
                 throw new BusinessException(400, "档位非法, 只能是 READ / WRITE / FULL: " + accessLevel);
             }
-            if (access != e.getAccessLevel()) {
-                log.warn("工作区档位变更: {} {} -> {}", id, e.getAccessLevel(), access);
+            if (parsed != current) {
+                log.warn("工作区档位变更: {} {} -> {}", id, current, parsed);
             }
-            e.setAccessLevel(access);
+            target = parsed;
         }
+
+        boolean targetExec = execEnabled != null ? execEnabled : Boolean.TRUE.equals(e.getExecEnabled());
+        if (targetExec && target == WorkspaceAccess.READ) {
+            throw new BusinessException(400,
+                    "命令执行要求空间授权至少为可写档(当前只读)。要开命令请先提到可写档; 降为只读请先关掉命令执行");
+        }
+        if (execEnabled != null && execEnabled != Boolean.TRUE.equals(e.getExecEnabled())) {
+            // 开关变化要留痕: 命令是不可撤回的能力, 什么时候放开的必须可查
+            log.warn("工作区命令开关变更: {} {} -> {}", id, !execEnabled, execEnabled);
+        }
+
+        // 审批开关与"能不能跑"正交: 只读档下它没有意义, 但不禁止设置(用户可以先配好再提档);
+        // 空值按"需要确认"处理 —— 确认是安全的那一侧。
+        boolean targetApproval = execRequireApproval != null
+                ? execRequireApproval
+                : !Boolean.FALSE.equals(e.getExecRequireApproval());
+        if (execRequireApproval != null
+                && execRequireApproval != !Boolean.FALSE.equals(e.getExecRequireApproval())) {
+            log.warn("工作区命令审批开关变更: {} {} -> {}", id,
+                    !Boolean.FALSE.equals(e.getExecRequireApproval()), execRequireApproval);
+        }
+
+        e.setAccessLevel(target);
+        e.setExecEnabled(targetExec);
+        e.setExecRequireApproval(targetApproval);
         e.setUpdatedAt(LocalDateTime.now());
         workspaceRepository.save(e);
-        return toDTO(e);
+        return view(e);
+    }
+
+    /** 兼容旧调用: 只改名 / 改档位 / 命令开关 */
+    @Transactional
+    public WorkspaceDTO update(String id, String name, String accessLevel, Boolean execEnabled) {
+        return update(id, name, accessLevel, execEnabled, null);
     }
 
     /** 删除工作区记录。磁盘文件一个字节都不动 —— 这一点在 API 文档与前端文案都要写死 */
@@ -260,6 +306,19 @@ public class WorkspaceService {
         }
     }
 
+    /**
+     * 对外视图 = 实体映射 + 部署级能力标记。
+     * <p>
+     * 为什么不塞进静态的 {@link #toDTO}: {@code execAvailable} 来自配置而不是实体字段,
+     * 让静态映射去读配置会把"纯映射"变成"依赖环境"; 而前端确实需要它来区分
+     * "部署方没提供这个能力"与"这个空间没开"(见 {@link WorkspaceDTO#isExecAvailable()})。
+     */
+    WorkspaceDTO view(WorkspaceEntity e) {
+        WorkspaceDTO dto = toDTO(e);
+        dto.setExecAvailable(properties.getExec().isEnabled());
+        return dto;
+    }
+
     static WorkspaceDTO toDTO(WorkspaceEntity e) {
         WorkspaceDTO dto = new WorkspaceDTO();
         dto.setId(e.getId());
@@ -267,6 +326,8 @@ public class WorkspaceService {
         dto.setRootPath(e.getRootPath());
         dto.setAccessLevel(e.getAccessLevel());
         dto.setExecEnabled(Boolean.TRUE.equals(e.getExecEnabled()));
+        // 空值按"需要确认"处理: 确认是安全的那一侧, 脏数据不该让命令静默直跑
+        dto.setExecRequireApproval(!Boolean.FALSE.equals(e.getExecRequireApproval()));
         dto.setCreatedAt(e.getCreatedAt());
         dto.setUpdatedAt(e.getUpdatedAt());
         return dto;

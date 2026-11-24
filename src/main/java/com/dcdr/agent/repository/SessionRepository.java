@@ -53,4 +53,16 @@ public interface SessionRepository extends JpaRepository<SessionEntity, String> 
     @Query("update SessionEntity s set s.source = :source "
             + "where s.source = 'user' and s.title like :prefix")
     int reclassifyLegacyAutoSessions(@Param("source") String source, @Param("prefix") String prefix);
+
+    /**
+     * 计划确认(V4.0 批 3): {@code planned → approved} 的条件更新。
+     * <p>
+     * 条件里必须带 {@code planState = :from}: 双击"确认计划"时只有一条能改成功,
+     * 另一条拿到 0 行 —— 否则会连着触发两轮执行。
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update SessionEntity s set s.planState = :to, s.planText = :text "
+            + "where s.id = :id and s.planState = :from")
+    int approvePlan(@Param("id") String id, @Param("from") String from,
+                    @Param("to") String to, @Param("text") String text);
 }

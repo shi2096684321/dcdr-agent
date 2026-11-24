@@ -36,6 +36,10 @@ public class SessionCleanupService {
     private final LlmCallLogRepository llmCallLogRepository;
     /** V4.0 压缩事件: 与会话解除引用, 理由同调用链日志 */
     private final ContextCompactionRepository contextCompactionRepository;
+    /** V4.0 批 2: 任务清单是会话的从属数据, 会话删了它留着就是孤儿 */
+    private final com.dcdr.agent.repository.TodoItemRepository todoItemRepository;
+    /** V4.0 批 3: 挂起中的审批请求同理 —— 会话没了就再没有人能点"允许" */
+    private final com.dcdr.agent.repository.ExecApprovalRequestRepository execApprovalRequestRepository;
     private final ChatMemory memory;
 
     /**
@@ -51,6 +55,8 @@ public class SessionCleanupService {
         sessionRepository.deleteById(sessionId);
         messageRepository.deleteBySessionId(sessionId);
         feedbackService.deleteBySession(sessionId);
+        todoItemRepository.deleteBySessionId(sessionId);
+        execApprovalRequestRepository.deleteBySessionId(sessionId);
         int detachedLogs = llmCallLogRepository.detachSession(sessionId);
         int detachedCompactions = contextCompactionRepository.detachSession(sessionId);
         memory.clear(sessionId);

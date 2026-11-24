@@ -25,9 +25,11 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
@@ -73,6 +75,14 @@ public class SessionController {
     private final SessionSummaryStore summaryStore;
     /** V3.4: 读当前上下文策略, 用于标记"这份摘要是否仍参与组上下文" */
     private final com.dcdr.agent.config.AgentProperties agentProperties;
+    /** V4.0 批 2: 任务清单(落库在 todo_items, 刷新后仍可读) */
+    private final com.dcdr.agent.agent.todo.TodoService todoService;
+    /** V4.0 批 3: 计划确认后要接着生成, 走与对话相同的编排链路 */
+    private final com.dcdr.agent.agent.AgentOrchestrator orchestrator;
+
+    /** Plan 模式开关(部署级), 前端据此决定是否显示「新建计划」 */
+    @org.springframework.beans.factory.annotation.Value("${agent.plan.enabled:false}")
+    private boolean planEnabled;
 
     @Operation(summary = "获取会话列表",
             description = "返回当前用户的可访问会话(认证启用时按 userId 隔离; 未登录返回全部)。"
@@ -105,9 +115,81 @@ public class SessionController {
         String model = body.get("model");
         // 用途在响应式链外先解析: 非法值尽早 400, 不必等到取了上下文才发现参数不对
         SessionMode mode = SessionMode.of(body.get("mode"));
+        // V4.0 批 3: plan=true 表示"先出计划再执行"。先建会话再置计划态(而不是给 createSession
+        // 加第七个参数): 计划态是会话的一个可演进状态, 不属于"创建时必须给定"的属性。
+        boolean plan = "true".equalsIgnoreCase(body.get("plan"));
+        if (plan && mode != SessionMode.AGENT) {
+            throw new com.dcdr.agent.common.exception.BusinessException(400,
+                    "只有工作会话(mode=agent)可以先出计划");
+        }
         return ownershipGuard.currentContext()
-                .map(ctx -> Result.success(sessionManager.createSession(
-                        title, model, ctx.userId(), SessionSource.USER.code(), null, mode)));
+                .map(ctx -> {
+                    SessionDTO dto = sessionManager.createSession(
+                            title, model, ctx.userId(), SessionSource.USER.code(), null, mode);
+                    return Result.success(plan ? sessionManager.startPlanning(dto.getId()) : dto);
+                });
+    }
+
+    @Operation(summary = "本部署是否启用 Plan 模式 (V4.0 批 3)",
+            description = "前端据此决定是否显示「新建计划」入口。不返回该标志的话，"
+                    + "开关关闭时用户会看到一个点了就报错的按钮")
+    @GetMapping("/plan-capability")
+    public Mono<Result<Map<String, Boolean>>> planCapability() {
+        return Mono.just(Result.success(Map.of("enabled", planEnabled)));
+    }
+
+    /**
+     * 确认计划并开始执行(V4.0 批 3)。
+     *
+     * <h2>为什么返回 SSE</h2>
+     * 确认之后紧接着就是一次模型生成(按计划动手), 与审批恢复是同一条"落库 → 续跑"通道。
+     * 返回与 chat 相同的块协议, 前端只有一套渲染器。
+     *
+     * <h2>为什么计划正文要落快照</h2>
+     * 清单会被模型在执行中改写。存下"用户确认的那一版", 才能回答"它到底按哪个计划做的"。
+     */
+    @Operation(summary = "确认计划并开始执行 (V4.0 批 3)",
+            description = "planned → approved(条件更新, 重复确认返回错误块)。随后按计划开始生成, 返回 SSE。"
+                    + "body 可选 {plan}: 不传则用当前任务清单(`todo_write`)拼一份计划正文。")
+    @ApiResponse(responseCode = "200", description = "SSE 流(与 /api/chat/stream 同一种块协议)")
+    @PreAuthorize("@ownershipGuard.requireWrite(#id, 'SESSION', principal)")
+    @PostMapping(value = "/{id}/plan/approve", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<org.springframework.http.codec.ServerSentEvent<com.dcdr.agent.dto.ChatChunk>> approvePlan(
+            @Parameter(description = "会话 ID", required = true) @PathVariable String id,
+            @RequestBody(required = false) Map<String, String> body) {
+        String explicitPlan = body == null ? null : body.get("plan");
+        return ownershipGuard.currentContext().flatMapMany(ctx -> Mono.fromCallable(() -> {
+            String planText = explicitPlan != null && !explicitPlan.isBlank()
+                    ? explicitPlan : planTextFromTodos(id);
+            if (!sessionManager.approvePlan(id, planText)) {
+                throw new com.dcdr.agent.common.exception.BusinessException(409,
+                        "计划已经确认过, 或本会话不在计划待确认状态");
+            }
+            return planText;
+        }).subscribeOn(Schedulers.boundedElastic())
+                .flatMapMany(plan -> orchestrator.resumeChat(id, ctx.userId(),
+                        com.dcdr.agent.workspace.PlanMode.approvedNotice(plan))))
+                .map(chunk -> org.springframework.http.codec.ServerSentEvent
+                        .<com.dcdr.agent.dto.ChatChunk>builder().data(chunk).build())
+                .onErrorResume(e -> Flux.just(org.springframework.http.codec.ServerSentEvent
+                        .<com.dcdr.agent.dto.ChatChunk>builder()
+                        .data(com.dcdr.agent.dto.ChatChunk.error(
+                                e.getMessage() == null ? "确认计划失败" : e.getMessage(), "PLAN_APPROVE"))
+                        .build()));
+    }
+
+    /** 把当前清单拼成计划正文(用户没传 plan 时的兜底) */
+    private String planTextFromTodos(String sessionId) {
+        com.dcdr.agent.agent.todo.TodoService.Summary summary = todoService.list(sessionId);
+        if (summary == null || summary.items() == null || summary.items().isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        int i = 1;
+        for (com.dcdr.agent.agent.todo.TodoService.TodoItem item : summary.items()) {
+            sb.append(i++).append(". ").append(item.text()).append('\n');
+        }
+        return sb.toString().strip();
     }
 
     @Operation(summary = "获取会话详情")
@@ -119,6 +201,20 @@ public class SessionController {
         SessionDTO session = sessionManager.getSession(id);
         if (session == null) return Mono.just(Result.error(404, "会话不存在"));
         return Mono.just(Result.success(session));
+    }
+
+    @Operation(summary = "获取会话任务清单 (V4.0)",
+            description = "返回模型用 `todo_write` 维护的任务清单（整体覆盖式）。没有清单时 items 为空、total=0，"
+                    + "前端据此隐藏进度条。清单落库在 todo_items，刷新/切会话/隔天回来都还在。")
+    @ApiResponse(responseCode = "200", description = "清单概览")
+    @ApiResponse(responseCode = "404", description = "会话不存在或无权访问")
+    @PreAuthorize("@ownershipGuard.requireRead(#id, 'SESSION', principal)")
+    @GetMapping("/{id}/todos")
+    public Mono<Result<com.dcdr.agent.agent.todo.TodoService.Summary>> todos(
+            @Parameter(description = "会话 ID", required = true) @PathVariable String id) {
+        // 查库是阻塞 IO, 必须离开 reactor 线程(项目硬约束)
+        return Mono.fromCallable(() -> Result.success(todoService.list(id)))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     @Operation(summary = "删除会话")

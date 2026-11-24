@@ -22,6 +22,19 @@ public enum WorkspaceAccess {
     /** 可写可删: 上述 + delete */
     FULL;
 
+    /**
+     * 空间内命令执行的工具名(V4.0)。
+     * <p>
+     * <b>刻意不属于任何档位的 {@link #toolNames()} 清单</b>: 三档描述的是"文件族"的权限,
+     * 命令是另一类能力 —— 它在目录里能写任意文件(给 READ 档配命令等于假的只读),
+     * 而 WRITE/FULL 也不自动等于"能跑命令"(命令不可撤回, 还要空间显式打开开关)。
+     * 把它塞进档位清单会破坏"FULL = 文件族并集"这个不变量, {@link #isWorkspaceTool} 依赖它。
+     * <p>
+     * 名字放在这里是因为 {@code ToolRegistry} 不能反向 import {@code tool.workspace}(包级环),
+     * 需要一个中立的真值源; 工具类自己引用本常量, 由 {@code WorkspaceAccessTest} 断言两者一致。
+     */
+    public static final String EXEC_TOOL_NAME = "workspace_exec";
+
     /** 该档位是否覆盖指定意图 */
     public boolean allows(WorkspaceIntent intent) {
         return switch (intent) {

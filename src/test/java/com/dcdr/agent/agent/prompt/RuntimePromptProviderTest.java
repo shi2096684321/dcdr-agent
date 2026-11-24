@@ -269,4 +269,45 @@ class RuntimePromptProviderTest {
             assertFalse(without.contains("【知识库"), "未传 reason 时不应凭空出现来源断言");
         }
     }
+
+    @Nested
+    @DisplayName("工作模式行为契约(V4.0)")
+    class AgentModeContract {
+
+        @Test
+        @DisplayName("去重键固定为 agent:mode, 且四件核心约束都在")
+        void deliversContract() {
+            SystemPromptProperties.RuntimePrompts runtime = new SystemPromptProperties.RuntimePrompts();
+            SystemPromptProperties props = new SystemPromptProperties();
+            props.setRuntime(runtime);
+            RuntimePromptProvider p = new RuntimePromptProvider(props, new PromptTemplateLoader(), new RagProperties());
+
+            SystemPromptProperties.PromptFragment f = p.agentMode();
+            assertEquals("agent:mode", f.getName(), "去重键变了会让上下文占用面板认不出这段");
+            String text = f.getText();
+            assertTrue(text.contains("直接动手"), "契约第一条: 不空转");
+            assertTrue(text.contains("未验证"), "契约第三条: 验证不了必须明说 — 这是本项目铁律, 不能随模板漂掉");
+            assertTrue(text.contains("不可撤回"), "契约第六条: 命令与文件改动的关键区别");
+            assertTrue(text.contains("相对路径"), "契约第四条: 最终回复要能独立读懂");
+        }
+
+        @Test
+        @DisplayName("外置模板(classpath)存在且与内置默认一致: 少一条就等于配置在悄悄换规则")
+        void classpathTemplateMatchesDefaultContract() {
+            SystemPromptProperties.PromptFragment frag = new SystemPromptProperties.PromptFragment();
+            frag.setName("agent:mode");
+            frag.setTextLocation("classpath:prompts/runtime-agent-mode.md");
+            SystemPromptProperties.RuntimePrompts runtime = new SystemPromptProperties.RuntimePrompts();
+            runtime.setAgentMode(frag);
+            SystemPromptProperties props = new SystemPromptProperties();
+            props.setRuntime(runtime);
+            RuntimePromptProvider p = new RuntimePromptProvider(props, new PromptTemplateLoader(), new RagProperties());
+
+            assertNotNull(p.agentMode().getText(), "classpath:prompts/runtime-agent-mode.md 缺失或被清空");
+            String text = p.agentMode().getText();
+            assertTrue(text.contains("未验证"));
+            assertTrue(text.contains("不可撤回"));
+            assertTrue(text.contains("workspace_"));
+        }
+    }
 }

@@ -13,6 +13,9 @@ import { modHint } from '@/utils/platform'
 const ICONS = {
   chat: `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 6.6C4 5.2 5.2 4 6.6 4H17.4C18.8 4 20 5.2 20 6.6V14.4C20 15.8 18.8 17 17.4 17H10.4L6.2 20.4V17H6.6C5.2 17 4 15.8 4 14.4V6.6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`,
 
+  // V4.0 空间: 文件夹 + 终端提示符 —— "在目录里干活"的两种形态各取一半
+  space: `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3.6 7.4C3.6 6.2 4.6 5.2 5.8 5.2H9.4L11.2 7.2H18.2C19.4 7.2 20.4 8.2 20.4 9.4V17.4C20.4 18.6 19.4 19.6 18.2 19.6H5.8C4.6 19.6 3.6 18.6 3.6 17.4V7.4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M7.4 12.2L9.6 14L7.4 15.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.4 15.8H15.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+
   creative: `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 3.2L13.9 9.4L20 11.2L13.9 13L12 19.2L10.1 13L4 11.2L10.1 9.4L12 3.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M18.6 16.4L19.4 18.6L21.5 19.4L19.4 20.2L18.6 22.4L17.8 20.2L15.7 19.4L17.8 18.6L18.6 16.4Z" fill="currentColor"/></svg>`,
 
   knowledge: `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5 5.2C5 4 6 3.2 7.2 3.2H18.6V17.4H7.2C6 17.4 5 18.2 5 19.4V5.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M18.6 17.4V21H7.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M9 7.6H14.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
@@ -30,15 +33,21 @@ const ICONS = {
 // Windows 用户看到的是"按 ⌘1", 且 U+2318 在部分 Windows 字体里没有字形
 export const NAV_ITEMS = [
   { value: 'chat', label: '对话', hint: `对话工作台（${modHint(1)}）`, icon: ICONS.chat },
-  { value: 'creative', label: '创作', hint: `图片与视频生成（${modHint(2)}）`, icon: ICONS.creative },
-  { value: 'knowledge', label: '知识库', hint: `文档管理与检索测试（${modHint(3)}）`, icon: ICONS.knowledge },
-  { value: 'expert', label: '专家', hint: `专家 / 技能 / 市场（${modHint(4)}）`, icon: ICONS.expert },
-  { value: 'memory', label: '记忆', hint: `长期记忆（${modHint(5)}）`, icon: ICONS.memory },
-  { value: 'auto', label: '自动化', hint: `工作流 / DAG / 定时任务 / 任务对话（${modHint(6)}）`, icon: ICONS.auto },
-  { value: 'ops', label: '运维', hint: `监控与成本 / 调用链 / 路由（${modHint(7)}）`, icon: ICONS.ops }
+  // V4.0: 「空间」与「对话」必须相邻 —— 它们是同一个会话引擎的两种用途, 位置分开就变成两个功能
+  { value: 'space', label: '空间', hint: `工作模式：在目录里干活（${modHint(2)}）`, icon: ICONS.space },
+  { value: 'creative', label: '创作', hint: `图片与视频生成（${modHint(3)}）`, icon: ICONS.creative },
+  { value: 'knowledge', label: '知识库', hint: `文档管理与检索测试（${modHint(4)}）`, icon: ICONS.knowledge },
+  { value: 'expert', label: '专家', hint: `专家 / 技能 / 市场（${modHint(5)}）`, icon: ICONS.expert },
+  { value: 'memory', label: '记忆', hint: `长期记忆（${modHint(6)}）`, icon: ICONS.memory },
+  { value: 'auto', label: '自动化', hint: `工作流 / DAG / 定时任务 / 任务对话（${modHint(7)}）`, icon: ICONS.auto },
+  { value: 'ops', label: '运维', hint: `监控与成本 / 调用链 / 路由（${modHint(8)}）`, icon: ICONS.ops }
 ]
 
-/** 快捷键 修饰键+1..7 到 mode 的映射，App 里注册 */
+/**
+ * 快捷键 修饰键+1..8 到 mode 的映射，App 里注册。
+ * <p>V4.0 插入「空间」后, 原来的 ⌘2…⌘7 整体后移一位 —— 这是有意接受的代价:
+ * "对话 / 空间"相邻才有"两种模式"的观感, 发布说明里要写一句, 别让用户以为是 bug。
+ */
 export const NAV_SHORTCUTS = NAV_ITEMS.reduce((acc, item, i) => {
   acc[String(i + 1)] = item.value
   return acc

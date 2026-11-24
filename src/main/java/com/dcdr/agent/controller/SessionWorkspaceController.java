@@ -1,5 +1,6 @@
 package com.dcdr.agent.controller;
 
+import com.dcdr.agent.agent.session.SessionMode;
 import com.dcdr.agent.auth.ownership.OwnershipGuard;
 import com.dcdr.agent.common.Result;
 import com.dcdr.agent.common.exception.BusinessException;
@@ -16,7 +17,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
@@ -41,6 +44,12 @@ public class SessionWorkspaceController {
     private final WorkspaceService workspaceService;
     private final SessionRewindService rewindService;
     private final WorkspaceChangeService changeService;
+    /** V4.0 批 2: 命令输出留存(读) */
+    private final com.dcdr.agent.workspace.ExecOutputService execOutputService;
+    /** V4.0 批 3: 挂起中的命令审批(B 形态) */
+    private final com.dcdr.agent.workspace.ExecApprovalRequestService execApprovalService;
+    /** V4.0 批 3: 恢复后要接着生成, 走与对话相同的编排链路 */
+    private final com.dcdr.agent.agent.AgentOrchestrator orchestrator;
     private final OwnershipGuard ownershipGuard;
 
     /**
@@ -56,8 +65,11 @@ public class SessionWorkspaceController {
         return Mono.fromCallable(body).subscribeOn(Schedulers.boundedElastic());
     }
 
-    @Operation(summary = "绑定工作区", description = "把某个工作区授权给本会话使用; 传空 workspaceId 表示解绑")
+    @Operation(summary = "绑定工作区",
+            description = "把某个工作区授权给本会话使用; 传空 workspaceId 表示解绑。"
+                    + "V4.0: 对话会话(chat)不能绑定空间 —— 会话用途创建后不可改, 请新建工作会话")
     @ApiResponse(responseCode = "404", description = "会话或工作区不存在/无权访问")
+    @ApiResponse(responseCode = "409", description = "对话会话不能绑定空间")
     @PutMapping("/workspace")
     public Mono<Result<Map<String, String>>> bind(
             @Parameter(description = "会话 ID", required = true) @PathVariable String id,
@@ -68,6 +80,7 @@ public class SessionWorkspaceController {
             // 空串与 null 同义(解绑); 统一成一个值, 后面不用再判两次
             String workspaceId = (raw == null || raw.isBlank()) ? null : raw;
             if (workspaceId != null) {
+                requireAgentSession(session);
                 // 只允许绑定自己的(或 admin 绑定任意)工作区, 且要求工作区本身存在
                 workspaceService.requireOwned(workspaceId, ctx.userId(), ctx.admin());
             }
@@ -77,6 +90,21 @@ public class SessionWorkspaceController {
             return Result.success(Map.of("sessionId", id,
                     "workspaceId", workspaceId == null ? "" : workspaceId));
         }));
+    }
+
+    /**
+     * 对话会话不能绑定空间(V4.0)。
+     * <p>
+     * <b>为什么用 409 而不是静默忽略</b>: 绑上也不会注入任何文件工具(工具过滤按用途裁),
+     * 用户却会在输入框上方看到一个空间徽标 —— 那正是本次要消除的"看起来在工作"的状态。
+     * 409 是"当前状态不允许这个操作", 比 400(参数错)更准确, 且能带上"新建工作会话"的引导。
+     * <p>解绑不受限: 解绑是往"能力更少"的方向走, 脏数据也需要留一条清理通道。
+     */
+    static void requireAgentSession(SessionEntity session) {
+        if (SessionMode.ofStored(session.getMode()) != SessionMode.AGENT) {
+            throw new BusinessException(409,
+                    "对话会话不能绑定空间; 要在目录里干活, 请新建一个工作会话(空间)");
+        }
     }
 
     @Operation(summary = "解绑工作区", description = "解除本会话与工作区的关联, 不删除工作区, 也不动磁盘文件")
@@ -133,6 +161,98 @@ public class SessionWorkspaceController {
             requireSession(id, ctx.userId(), ctx.admin());
             return Result.success(rewindService.undoOperation(id, opId, ctx.userId(), ctx.admin()));
         }));
+    }
+
+    @Operation(summary = "查看本会话的命令输出 (V4.0)",
+            description = "返回本会话执行过的命令及输出摘要（时间倒序），供事后查报错原文。"
+                    + "q 会同时匹配命令与输出正文；列表不返回完整正文，点某一条走详情接口。")
+    @ApiResponse(responseCode = "200", description = "命令输出列表")
+    @ApiResponse(responseCode = "404", description = "会话不存在或无权访问")
+    @GetMapping("/exec-outputs")
+    public Mono<Result<List<com.dcdr.agent.workspace.ExecOutputService.ExecOutputView>>> execOutputs(
+            @Parameter(description = "会话 ID", required = true) @PathVariable String id,
+            @Parameter(description = "搜索词: 匹配命令或输出正文") @RequestParam(required = false) String q,
+            @Parameter(description = "返回条数(默认 50, 上限 200)") @RequestParam(required = false, defaultValue = "50") int limit) {
+        return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
+            requireSession(id, ctx.userId(), ctx.admin());
+            return Result.success(execOutputService.list(id, q, limit));
+        }));
+    }
+
+    @Operation(summary = "查看某次命令的完整输出 (V4.0)",
+            description = "返回留存正文（比回灌给模型的 8000 字符更长）。跨会话读不到。")
+    @ApiResponse(responseCode = "200", description = "命令输出详情")
+    @ApiResponse(responseCode = "404", description = "会话或输出不存在/无权访问")
+    @GetMapping("/exec-outputs/{outputId}")
+    public Mono<Result<com.dcdr.agent.workspace.ExecOutputService.ExecOutputDetail>> execOutput(
+            @Parameter(description = "会话 ID", required = true) @PathVariable String id,
+            @Parameter(description = "留存记录 ID", required = true) @PathVariable Long outputId) {
+        return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
+            requireSession(id, ctx.userId(), ctx.admin());
+            return Result.success(execOutputService.get(id, outputId));
+        }));
+    }
+
+    @Operation(summary = "查看本会话待确认的命令 (V4.0 批 3)",
+            description = "命令审批 B 形态下发用: 返回当前审批形态(inline / resume)与挂起中的命令。"
+                    + "inline 形态恒为空(卡片走 SSE + 消息回放); resume 形态下刷新、重启后靠它把卡片画回来。")
+    @ApiResponse(responseCode = "200", description = "审批形态与待确认列表")
+    @ApiResponse(responseCode = "404", description = "会话不存在或无权访问")
+    @GetMapping("/exec-approvals")
+    public Mono<Result<com.dcdr.agent.workspace.ExecApprovalRequestService.PendingList>> execApprovals(
+            @Parameter(description = "会话 ID", required = true) @PathVariable String id) {
+        return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
+            requireSession(id, ctx.userId(), ctx.admin());
+            return Result.success(execApprovalService.pending(id));
+        }));
+    }
+
+    /**
+     * 确认/拒绝一条挂起的命令, 并从落库点续跑。
+     *
+     * <h2>为什么返回 SSE 而不是普通 JSON</h2>
+     * 恢复之后要接着生成的是模型输出(流式的), 前端也只有一套渲染器。返回同一个块协议,
+     * 前端就能把这段流直接接在现有渲染里 —— 不引入"恢复专用"的第二条渲染路径。
+     *
+     * <h2>为什么命令参数不从前端拿</h2>
+     * 执行用的是落库的命令与 cwd, 并且重算哈希与库里比对(见 {@code ExecApprovalRequestService})。
+     * 前端只决定"允许还是拒绝", 决定不了"执行什么"。
+     */
+    @Operation(summary = "确认/拒绝挂起的命令并继续 (V4.0 批 3)",
+            description = "body: {decision: \"allow\"|\"deny\"}。允许则服务端按落库的原始参数执行一次, "
+                    + "把结果补进历史后返回 SSE; 拒绝则把「用户拒绝」作为结果补进历史后让模型收尾。"
+                    + "同一请求只能被处理一次(重复提交返回冲突)。")
+    @ApiResponse(responseCode = "200", description = "SSE 流(与 /api/chat/stream 同一种块协议)")
+    @PostMapping(value = "/exec-approvals/{approvalId}/resume", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<org.springframework.http.codec.ServerSentEvent<com.dcdr.agent.dto.ChatChunk>> resumeExecApproval(
+            @Parameter(description = "会话 ID", required = true) @PathVariable String id,
+            @Parameter(description = "挂起请求 ID", required = true) @PathVariable Long approvalId,
+            @RequestBody Map<String, String> body) {
+        return ownershipGuard.currentContext()
+                .flatMapMany(ctx -> {
+                    String decision = body.get("decision");
+                    // 恢复的第一件事是执行命令(可能几十秒, 最长 max-timeout 5 分钟)。若等它跑完才发首字节,
+                    // 网关/反代的空闲超时会先把连接掐掉 —— 用户看到"连接异常", 而命令其实已经执行完了。
+                    // 先推一块 status: 首字节立刻出去, 前端也有"正在执行"的过渡态。
+                    com.dcdr.agent.dto.ChatChunk head = com.dcdr.agent.dto.ChatChunk.status(
+                            "allow".equalsIgnoreCase(decision == null ? "" : decision.strip())
+                                    ? "正在执行已批准的命令…" : "正在处理你的决定…");
+                    return Flux.concat(
+                            Flux.just(head),
+                            onBlocking(() -> {
+                                requireSession(id, ctx.userId(), ctx.admin());
+                                return execApprovalService.decide(id, approvalId, decision,
+                                        ctx.userId(), ctx.admin());
+                            }).flatMapMany(res -> orchestrator.resumeChat(id, ctx.userId())));
+                })
+                .map(chunk -> org.springframework.http.codec.ServerSentEvent
+                        .<com.dcdr.agent.dto.ChatChunk>builder().data(chunk).build())
+                // 失败也要走 SSE: 前端在读流, 回一个 JSON 错误体它只会看到"连接异常", 拿不到原因
+                .onErrorResume(e -> Flux.just(org.springframework.http.codec.ServerSentEvent
+                        .<com.dcdr.agent.dto.ChatChunk>builder()
+                        .data(com.dcdr.agent.dto.ChatChunk.error(
+                                e.getMessage() == null ? "恢复命令失败" : e.getMessage(), "EXEC_APPROVAL_RESUME"))
+                        .build()));
     }
 
     @Operation(summary = "查看本会话的文件变更",
