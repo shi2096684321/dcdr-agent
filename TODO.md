@@ -3132,3 +3132,25 @@ R1「挂起后没有短路本轮」**是我看漏了**：`AgentOrchestrator` 已
 ### 仍待处理
 - **改动未分批提交**：批 1/2/3 的改动混在同一工作区（60+ 文件），提交时需分三次挑，否则无法 review。
 - inline 形态"刷新后卡片重现"依赖 `toolInvocations` 带 result，实际会丢（批 2 遗留）；建议与批 4 一起切到 resume。
+
+## 前端拆分：ChatView 的审批 / 清单 / 空间主页（2026-11-24）
+
+**背景**：`ChatView.vue` 已到 2800+ 行，批 1–3 连续在同一个文件里加审批、清单、输出面板、空间主页四块状态。
+批 4 的子智能体要动流式管线，再叠进来会撞在同一片代码上。
+
+### 已实现
+- `composables/useExecApproval.js`：审批形态 / 挂起列表 / 本轮卡片 / 提交态 + 拉取。
+  只做状态与只读拉取；"走哪条通道"（发消息 / 调 resume）仍在视图 —— 它要 send / messages / streaming。
+- `composables/useTodoList.js`：清单状态 + 加载 + 重置（非空间模式、无会话、失败一律空清单）。
+- `composables/useSpaceHome.js`：主页开关 + 预填空间 + 跳会话后收起。
+- `ChatView.vue` 净减 63 行（-84/+21），模板与其余逻辑零改动（同名解构）。
+
+### 关键决策
+- **只抽自包含的状态，不抽流式管线**：`submitApproval` / `resumeApproval` 依赖 send、messages、
+  streaming 与多个流式 setter；硬抽会把参数表变成第二个 ChatView。留在原地更易读。
+- **同名解构**：模板不用改，把这次重构的回归面压到最小。
+- **`useExecApproval` 的 `loadPendingApprovals` 从视图搬走**：它是唯一"只读 + 自带兜底"的审批逻辑，
+  留在视图里只会让状态和加载分散在两处。
+
+### 验证
+`npm test` 6/6；`npm run build` 通过（81s，仅既有 chunk 体积警告）；lint 无告警。

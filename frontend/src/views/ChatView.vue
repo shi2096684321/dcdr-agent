@@ -608,7 +608,7 @@ import {
   getSessions, createSession, getMessages, deleteMessages,
   streamChat, streamChatImage, stopChat,
   renameSession, deleteSession, uploadFile,
-  setSessionKnowledgeBases, getTodos,
+  setSessionKnowledgeBases,
   buildExportUrl, getKnowledgeBases, getAgents, getSkills, rewindSession, undoOperation,
   getContextUsage, getContextLimit, updateContextLimit,
   getSessionSummary, updateSessionSummary, clearSessionSummary,
@@ -622,13 +622,16 @@ import AskUserCard from '@/components/AskUserCard.vue'
 import ExecApprovalCard from '@/components/ExecApprovalCard.vue'
 import TodoProgress from '@/components/TodoProgress.vue'
 import { pendingApprovalsOf } from '@/utils/execApproval'
-import { getExecApprovals, resumeExecApproval } from '@/api/execApprovals'
+import { resumeExecApproval } from '@/api/execApprovals'
 import { getPlanCapability, approvePlanStream } from '@/api/chat'
 import WorkspaceSelector from '@/components/WorkspaceSelector.vue'
 import WorkspaceChangePanel from '@/components/WorkspaceChangePanel.vue'
 import ExecOutputPanel from '@/components/ExecOutputPanel.vue'
 import SpaceHomePanel from '@/components/SpaceHomePanel.vue'
 import { listWorkspaces } from '@/api/workspaces'
+import { useExecApproval } from '@/composables/useExecApproval'
+import { useTodoList } from '@/composables/useTodoList'
+import { useSpaceHome } from '@/composables/useSpaceHome'
 import ImagePreviewModal from '@/components/ImagePreviewModal.vue'
 import CodePreviewModal from '@/components/CodePreviewModal.vue'
 import ContextUsageRing from '@/components/ContextUsageRing.vue'
@@ -692,50 +695,27 @@ const input = ref('')
  */
 const askRound = ref(null)
 /**
- * 本轮待审批的命令(V4.0 批 2)。
- * <p>来源是 SSE 的 exec_approval_request 块; 收尾时挂到消息上(pendingApprovals), 刷新后由
- * {@link pendingApprovalsOf} 从工具结果里重新推导 —— 否则一刷新卡片就没了, 用户再也点不到"允许"。
+ * 审批状态（V4.0 批 2/3）抽到 useExecApproval。
+ * 这里只解构：模板与其余逻辑仍用同名变量，行为不变。真正的"走哪条通道"（发消息 / 调恢复）
+ * 留在本组件 —— 它要拿 send / messages / streaming，那些是对话管线，不属于审批。
  */
-const approvalRound = ref(null)
-/** 审批提交中: 防止连点导致同一份凭证被提交两次 */
-const approvalBusy = ref(false)
-/**
- * 命令审批形态（V4.0 批 3）。
- * <p>inline = 批 2：答复写成一条用户消息带哈希回传；resume = 挂起落库，答复调恢复接口。
- * 由后端下发，前端不猜 —— 猜错的后果是"该发消息却调了恢复"，用户只看到一次失败。
- */
-const approvalMode = ref('inline')
-/** 挂起中的命令（resume 形态，来自后端表；刷新后靠它把卡片画回来） */
-const pendingApprovals = ref([])
+const {
+  approvalMode, pendingApprovals, approvalRound, approvalBusy,
+  loadPendingApprovals, clearRound
+} = useExecApproval(currentSessionId)
 /** 本部署是否启用 Plan 模式（V4.0 批 3）：关着时不显示「新建计划」入口 */
 const planEnabled = ref(false)
-/** 空间主页(只读)是否展开 */
-const spaceHomeVisible = ref(false)
-/** 当前会话绑定的空间: 打开空间主页时预填, 用户可改选(主页不属于任何一次对话) */
-const currentWorkspaceId = computed(() =>
-  sessions.value.find((s) => s.id === currentSessionId.value)?.workspaceId || '')
-
-function openSpaceHome() {
-  spaceHomeVisible.value = true
-}
-
-/** 产物条目「打开会话」: 跳到那次任务, 主页随之收起(用户已经到目的地了) */
-function onOpenSessionFromHome(sessionId) {
-  spaceHomeVisible.value = false
-  if (sessionId && sessionId !== currentSessionId.value) switchSession(sessionId)
-}
+/** 空间主页（只读）的开关状态：同上，抽到 useSpaceHome 后这里只解构 */
+const { spaceHomeVisible, currentWorkspaceId, openSpaceHome, onOpenSessionFromHome } =
+  useSpaceHome(switchSession, sessions, currentSessionId)
 /**
  * 当前会话的计划态。
  * <p>取自己加载的会话列表（DTO 带 planState），确认计划后列表会重新拉一次，确认条随之消失。
  */
 const currentPlanState = computed(() =>
   sessions.value.find((s) => s.id === currentSessionId.value)?.planState || 'none')
-/**
- * 会话任务清单(V4.0 批 2)。
- * <p>它落库在 todo_items，本组件只读：刷新、切会话、隔天回来都还在。
- * 只在空间模式显示 —— 对话页的输入区已经有知识库/技能 chips，再加一条进度会让它更挤。
- */
-const todos = ref({ items: [], done: 0, total: 0 })
+/** 任务清单进度（V4.0 批 2）：状态与加载在 useTodoList，组件只消费 */
+const { todos, loadTodos, resetTodos } = useTodoList(isAgent, currentSessionId)
 const streaming = ref(false)
 // 方案 B: 流式输出归属会话隔离。streamSessionId 记录当前流式输出归属的会话。
 // 由于同一时刻最多只有一个流式(send/sendImage 均有 streaming 互斥), 全局流式展示变量
@@ -1325,28 +1305,6 @@ async function loadSessions() {
   sessions.value = list
 }
 
-/**
- * 读取当前会话的任务清单。
- * <p>非空间模式、未选会话、接口失败一律按"没有清单"处理：进度条是辅助信息，
- * 它出问题不该影响对话本身（这里不弹错误提示）。
- */
-async function loadTodos() {
-  if (!isAgent.value || !currentSessionId.value) {
-    todos.value = { items: [], done: 0, total: 0 }
-    return
-  }
-  try {
-    const s = await getTodos(currentSessionId.value)
-    todos.value = {
-      items: Array.isArray(s?.items) ? s.items : [],
-      done: s?.done || 0,
-      total: s?.total || 0
-    }
-  } catch (e) {
-    todos.value = { items: [], done: 0, total: 0 }
-  }
-}
-
 async function newSession(plan = false) {
   // 用途必须显式传: 后端缺省是 chat, 走默认会在「空间」里建出一条对话会话,
   // 表现为"文件工具突然都没了"(见 docs/24 第 10.2 节)
@@ -1363,7 +1321,7 @@ async function newSession(plan = false) {
   currentSessionId.value = s.id
   messages.value = []
   // 新会话没有清单: 不重置的话会短暂显示上一个会话的进度
-  todos.value = { items: [], done: 0, total: 0 }
+  resetTodos()
   // 新会话继承当前的知识库选择: 用户的心智是"我在用这批资料工作", 不该每开一个对话重勾一遍
   // (对齐 ChatGPT / Claude 的"项目内新对话自动继承项目知识库")
   if (selectedKbIds.value.length) {
@@ -1593,27 +1551,6 @@ function submitApproval(items, allowed) {
 }
 
 /**
- * 拉取挂起中的命令（resume 形态）。
- * <p>为什么必须从后端拉而不是从消息里推导：挂起那一轮落库的是「未执行」工具结果 +
- * 隐藏的 assistant(tool_calls)，前端拿不到判定所需的一切；而"用户 10 分钟后才点允许"
- * 意味着卡片必须能脱离这次 SSE 存在。
- */
-async function loadPendingApprovals(sid = currentSessionId.value) {
-  if (!sid) {
-    pendingApprovals.value = []
-    return
-  }
-  try {
-    const res = await getExecApprovals(sid)
-    approvalMode.value = res?.mode || 'inline'
-    pendingApprovals.value = Array.isArray(res?.items) ? res.items : []
-  } catch (e) {
-    // 辅助信息: 拉不到就不显示卡片, 不要因此打断用户正在看的对话
-    pendingApprovals.value = []
-  }
-}
-
-/**
  * 接一条「续跑流」（V4.0 批 3）。
  *
  * <p>审批恢复与计划确认返回的是<b>同一种块协议</b>，差别只有入口地址与首句提示，因此共用一份：
@@ -1680,7 +1617,7 @@ async function runContinuation(sid, hint, start, failText) {
       streamSessionId.value = null
       streaming.value = false
       approvalBusy.value = false
-      approvalRound.value = null
+      clearRound()
       // 以后端历史为准: 这一轮真正落库的是 assistant(工具往返) + 工具结果,
       // 恢复后紧接着的生成也可能又挂起了另一条命令
       if (stillOnOwnerSession) {
@@ -2197,7 +2134,7 @@ async function send(opts = {}) {
   pipeline.value = null
   interruptedRef.value = false
   askRound.value = null
-  approvalRound.value = null
+  clearRound()
   // 刚发出消息: 无论之前是否上滚, 都要立刻看到这一轮
   forceScrollBottom()
 
@@ -2333,7 +2270,7 @@ async function send(opts = {}) {
         })
       }
       askRound.value = null
-      approvalRound.value = null
+      clearRound()
       approvalBusy.value = false
       streamContent.value = ''
       reasoningContent.value = ''
