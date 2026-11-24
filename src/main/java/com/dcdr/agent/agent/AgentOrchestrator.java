@@ -23,6 +23,9 @@ import com.dcdr.agent.config.SystemPromptProperties;
 import com.dcdr.agent.agent.session.SessionManager;
 import com.dcdr.agent.agent.session.PlanState;
 import com.dcdr.agent.agent.session.SessionMode;
+import com.dcdr.agent.agent.subagent.SubagentService;
+import com.dcdr.agent.agent.subagent.SubagentTaskRequest;
+import com.dcdr.agent.agent.subagent.SubagentToolSet;
 import com.dcdr.agent.audit.AuditService;
 import com.dcdr.agent.dto.ChatChunk;
 import com.dcdr.agent.dto.ChatRequest;
@@ -55,6 +58,7 @@ import com.dcdr.agent.workspace.WorkspaceAccess;
 import com.dcdr.agent.workspace.WorkspaceCapability;
 import com.dcdr.agent.workspace.WorkspaceContextHolder;
 import com.dcdr.agent.workspace.WorkspacePromptProvider;
+import com.dcdr.agent.tool.TaskTool;
 import com.dcdr.agent.tool.ToolInventory;
 import com.dcdr.agent.tool.ToolRegistry;
 import com.dcdr.agent.tool.ToolScope;
@@ -148,6 +152,8 @@ public class AgentOrchestrator {
     private final QueryRewriteService queryRewriteService;
     /** V4.0 批 3: 命令审批 B 形态 —— 执行前挂起(落库)与恢复后补写结果 */
     private final com.dcdr.agent.workspace.ExecApprovalRequestService execApprovalRequests;
+    /** V4.0 批 4: 子智能体执行器。工具 bean 由 agent.subagent.enabled 决定是否存在, 服务本身常驻 */
+    private final SubagentService subagentService;
     private final ObjectMapper mapper = new ObjectMapper();
 
     /**
@@ -379,7 +385,8 @@ public class AgentOrchestrator {
                              ContextLimitPreference contextLimitPreference,
                              ContextStrategyFactory contextStrategyFactory,
                              QueryRewriteService queryRewriteService,
-                             com.dcdr.agent.workspace.ExecApprovalRequestService execApprovalRequests) {
+                             com.dcdr.agent.workspace.ExecApprovalRequestService execApprovalRequests,
+                             SubagentService subagentService) {
         this.router = router;
         this.memory = memory;
         this.sessionManager = sessionManager;
@@ -410,6 +417,7 @@ public class AgentOrchestrator {
         this.contextStrategyFactory = contextStrategyFactory;
         this.queryRewriteService = queryRewriteService;
         this.execApprovalRequests = execApprovalRequests;
+        this.subagentService = subagentService;
     }
 
     /**
@@ -873,10 +881,29 @@ public class AgentOrchestrator {
                                             // 其后前缀全部失效), 由 spill + tool_result_read 兜住大结果。
                                             toolResultCompressor.microcompact(sessId, history);
                                             int allowance = toolResultCompressor.allowanceForRound(history);
-                                            return executeTools(currentRound, accumulated.toString(),
-                                                    reasoningAccumulated.toString(), generatedUrls, toolError, toolResults, collectedSources, request.getMessage(), effectiveKbIds, resultsById, currentUserId, sessId,
-                                                    allowance, history, t, webState, approvedExecHashes, deniedExecHashes,
-                                                    ctx.planState().planning());
+                                            // 除 task 外的调用照旧走 executeTools(同步 for: 去重/审批/体积治理都在里面)
+                                            Flux<ChatChunk> restTools = Flux.defer(() -> {
+                                                List<ChatChunk> others = SubagentToolSet.withoutTaskCalls(currentRound);
+                                                if (others.isEmpty()) {
+                                                    return Flux.empty();
+                                                }
+                                                return executeTools(others, accumulated.toString(),
+                                                        reasoningAccumulated.toString(), generatedUrls, toolError, toolResults, collectedSources, request.getMessage(), effectiveKbIds, resultsById, currentUserId, sessId,
+                                                        allowance, history, t, webState, approvedExecHashes, deniedExecHashes,
+                                                        ctx.planState().planning());
+                                            });
+                                            // V4.0 批 4 子智能体: task 不进 executeTools —— 它要一条可取消的
+                                            // 嵌套异步链, 而 executeTools 是同步 for(见 docs/24 §15.7.7)。
+                                            // 开关关着时不接这个分支: 让 task 落回"工具不存在", 行为等于批 3。
+                                            ChatChunk taskCall = subagentService.enabled()
+                                                    ? SubagentToolSet.firstTaskCall(currentRound) : null;
+                                            if (taskCall == null) {
+                                                return restTools;
+                                            }
+                                            return runSubagentRound(taskCall, currentRound, request, provider, sessId,
+                                                    currentUserId, toolDefs, taskTokens, taskMaxTokens,
+                                                    maxTokensPerSession, ctx.sessionTokensBefore(), resultsById)
+                                                    .concatWith(restTools);
                                         })
                                         .subscribeOn(Schedulers.boundedElastic()),
                                         t, currentRound, resultsById);
@@ -1007,6 +1034,11 @@ public class AgentOrchestrator {
                         // 中断回调: 下发 interrupted + done。真实 usage 优先(竞态: usage 块可能先于
                         // 中断到达), 拿不到再估算兜底 —— 统一收敛在 TokenEstimator.resolveUsage
                         handle.setOnInterrupt(() -> {
+                            // V4.0 批 4: 父回合被停止时子任务必须一起停。
+                            // 光靠 dispose upstreamSub 不够 —— Reactor 的取消要等下一个信号，
+                            // 而子任务的工具执行是同步的(一次磁盘遍历/写入)，期间没有信号。
+                            // 这里显式置取消标志, 子链路在下一个轮次边界就会自己停。
+                            subagentService.cancel(sessId);
                             ChatResponse.TokenUsage u = tokenEstimator.resolveUsage(
                                     usageHolder[0], contextForEstimate,
                                     accumulated.toString(), reasoningAccumulated.toString());
@@ -1072,6 +1104,10 @@ public class AgentOrchestrator {
                             if (!upstreamSub.isDisposed()) {
                                 upstreamSub.dispose();
                             }
+                            // V4.0 批 4: 子链路虽然挂在同一条链上, 但它自己还在跑十几轮工具循环,
+                            // 不会因为下游一断就立刻停 —— 显式取消, 别留一个"界面上已经断了、
+                            // 后台还在写文件"的子流。
+                            subagentService.cancel(sessId);
                             activeChatRegistry.unregister(sessId);
                         });
                     } catch (Exception e) {
@@ -1483,6 +1519,77 @@ public class AgentOrchestrator {
                 || why == com.dcdr.agent.tool.WebStat.Empty.DISABLED;
         st.failureStreak = com.dcdr.agent.agent.loop.WebSearchBudget
                 .nextFailureStreak(st.failureStreak, hardFailure);
+    }
+
+    /**
+     * 派一个子任务(V4.0 批 4)。
+     *
+     * <p><b>为什么在编排层特判, 而不是让 {@code TaskTool.execute} 自己跑</b>: {@code Tool.execute}
+     * 是同步的(项目既定契约), 子任务却是一条"十几轮模型调用 + 工具"的异步链。塞进同步方法里会有
+     * 三个后果: 用户点停止打不断它(没有取消点)、boundedElastic 线程被占满、中间过程无法下发到界面。
+     * 所以这里与 {@code ask_user} 同一手法 —— 在工具循环里认出它、`flatMap` 到一条嵌套子链路,
+     * 跑完把报告当普通工具结果回灌, 主循环接着走。
+     *
+     * <p><b>只把报告写进 resultsById</b>: 子任务的中间往返一条都不进父 history。
+     * 这是"上下文隔离"的全部兑现方式 —— 父会话只会多出一条 tool 消息(结案报告)。
+     *
+     * <p>整段跑在调用方的 boundedElastic 线程上(见 {@code nextTool} 的 subscribeOn),
+     * 子链路内部的模型流与工具执行都在同一条订阅里, 父回合 dispose 时会一并取消。
+     */
+    private Flux<ChatChunk> runSubagentRound(ChatChunk taskCall, List<ChatChunk> currentRound,
+                                             ChatRequest request, ChatModelProvider provider, String sessId,
+                                             String currentUserId, List<Map<String, Object>> toolDefs,
+                                             AtomicLong taskTokens, long taskMaxTokens,
+                                             long maxTokensPerSession, long sessionTokensBefore,
+                                             Map<String, String> resultsById) {
+        String description = "子任务";
+        String prompt = null;
+        try {
+            Map<String, Object> args = taskCall.getArgs() == null || taskCall.getArgs().isBlank()
+                    ? Map.of() : mapper.readValue(taskCall.getArgs(), Map.class);
+            Object d = args.get("description");
+            Object p = args.get("prompt");
+            if (d != null && !d.toString().isBlank()) {
+                // description 只用于界面展示: 太长会把状态条撑成一段话
+                String raw = d.toString().trim().replace('\n', ' ');
+                description = raw.length() > 40 ? raw.substring(0, 40) + "…" : raw;
+            }
+            prompt = p == null ? null : p.toString();
+        } catch (Exception e) {
+            log.warn("task 参数解析失败: {}", taskCall.getArgs(), e);
+            String msg = "task 未执行：参数不是合法 JSON（" + e.getMessage() + "）。"
+                    + "请传 {\"description\":\"…\",\"prompt\":\"…\"}。";
+            resultsById.put(taskCall.getId(), msg);
+            return Flux.just(ChatChunk.toolResult(taskCall.getId(), TaskTool.NAME, msg, null));
+        }
+        if (prompt == null || prompt.isBlank()) {
+            String msg = "task 未执行：缺少 prompt。子智能体看不到本对话，必须给一份自包含的任务说明"
+                    + "（改哪个文件、要达到什么结果、怎么验收）。";
+            resultsById.put(taskCall.getId(), msg);
+            return Flux.just(ChatChunk.toolResult(taskCall.getId(), TaskTool.NAME, msg, null));
+        }
+        // 串行: 同一回合只真正启动一个子任务。其余调用必须显式回"未执行",
+        // 否则它们没有配对结果, 下一轮的工具配对修复只能补一句"跳过", 模型会以为它跑了
+        for (ChatChunk other : currentRound) {
+            if (TaskTool.NAME.equals(other.getTool()) && !Objects.equals(other.getId(), taskCall.getId())) {
+                resultsById.put(other.getId(), "未执行：同一回合已有子任务在跑（串行约束），本次调用被跳过。"
+                        + "如需再派一个，请在下一回合重新发起。");
+            }
+        }
+
+        SubagentTaskRequest taskRequest = SubagentTaskRequest.of(sessId, currentUserId, description, prompt,
+                provider, request,
+                request.getToolSpecifications(), toolDefs,
+                subagentService.allowedTools(), // null/空 = 默认（= WRITE 档文件工具）
+                taskTokens, taskMaxTokens, maxTokensPerSession, sessionTokensBefore);
+
+        // 状态块先出去: 子任务可能跑十几轮, 期间界面上必须能看到"它在干什么"
+        Flux<ChatChunk> head = Flux.just(
+                ChatChunk.status("已派出子任务：" + description + "（完成后回到当前回合）"));
+        return head.concatWith(subagentService.run(taskRequest).map(report -> {
+            resultsById.put(taskCall.getId(), report);
+            return ChatChunk.toolResult(taskCall.getId(), TaskTool.NAME, report, null);
+        }));
     }
 
     /**

@@ -52,15 +52,21 @@ public class ToolRegistry {
      *   <li>{@code ask_user}: 它是「对话机制」而不是「某个 Agent 的业务能力」。被白名单挡掉的后果
      *       不是"少一个功能", 而是同一个模型在通用助手里有澄清入口、在 Agent 里只能靠猜 ——
      *       而且用户看不出差别在哪。它不执行任何操作(只下发一张卡片), 放行没有任何授权风险。</li>
+     *   <li>{@code task}(V4.0 批 4): 与 {@code ask_user} 同类 —— 它是<b>工具循环的机制</b>
+     *       ("要不要把这件事关进另一个上下文"是编排层的判断), 不是某个 Agent 的业务能力。
+     *       若不豁免, 存量 Agent 的定义里都没有这个名字, 这个能力对它们等于不存在;
+     *       而要求用户逐个去编辑 Agent 白名单, 就是把机制正确性寄托在配置纪律上。</li>
      * </ul>
-     * 安全上可接受: 两者都是<b>只读</b>工具, 且读取范围受当前会话/当前用户约束
-     * (skill_load 按归属过滤, tool_result_read 按会话目录 + 路径穿越校验)。
+     * 安全上可接受: 三者都不扩大权限 —— 前两个是<b>只读</b>且读取范围受会话/用户约束
+     * (skill_load 按归属过滤, tool_result_read 按会话目录 + 路径穿越校验);
+     * {@code task} 派出的子智能体工具集是<b>父集的子集</b>(见 {@code SubagentToolSet}),
+     * 且只在工作会话注入(见 {@code accessAllows})。
      * <p>
-     * 不用"把这两个名字写进每个 Agent 的白名单"来解决: 那样任何新增 Agent、克隆、模板导入
+     * 不用"把这几名字写进每个 Agent 的白名单"来解决: 那样任何新增 Agent、克隆、模板导入
      * 都要记得带上它们, 属于把机制正确性寄托在配置纪律上。
      */
     private static final Set<String> PLATFORM_TOOLS =
-            Set.of(SkillLoadTool.NAME, ToolResultReadTool.NAME, AskUserTool.NAME);
+            Set.of(SkillLoadTool.NAME, ToolResultReadTool.NAME, AskUserTool.NAME, TaskTool.NAME);
 
     /** 平台机制工具的只读视图(供启动期自检复用, 避免第二份真值源) */
     public static Set<String> platformToolNames() {
@@ -320,6 +326,13 @@ public class ToolRegistry {
      */
     private static boolean accessAllows(String toolName, WorkspaceAccess access, ToolScope scope,
                                         boolean execEnabled) {
+        // V4.0 批 4 子智能体: 只在工作会话给, 对话/计划会话一律不给。
+        // 对话会话没有文件工具, 派一个"什么都干不了"的子智能体只是白烧几轮 token;
+        // 计划会话的本意是"只出计划不动手", 而子智能体会写文件 —— 让它出现在计划态等于开个后门。
+        // PLATFORM 放行: Agent 草稿/工具盘点要能看见它(否则用户没法在 Agent 里选到)。
+        if (TaskTool.NAME.equals(toolName)) {
+            return scope == ToolScope.AGENT || scope == ToolScope.PLATFORM;
+        }
         // V4.0 批 3 计划模式: 读类照旧, 写/删/命令一个都不给。
         // 先判它再判档位: 计划态的边界比档位更强, 可写档在这里也要收成只读能力。
         if (scope == ToolScope.PLAN) {

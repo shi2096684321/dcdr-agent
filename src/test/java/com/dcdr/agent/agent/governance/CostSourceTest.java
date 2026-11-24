@@ -22,6 +22,9 @@ class CostSourceTest {
         assertEquals("workflow", CostSource.WORKFLOW.value());
         assertEquals("tool_summary", CostSource.SUMMARY.value());
         assertEquals("memory_extract", CostSource.MEMORY_EXTRACT.value());
+        // V4.0 批 4: 子智能体单独一行(与父会话同一个 session_id), 报表才能回答"派子任务值不值"
+        assertEquals("subagent", CostSource.SUBAGENT.value());
+        assertEquals("子智能体", CostSource.labelOf("subagent"));
     }
 
     @Test
