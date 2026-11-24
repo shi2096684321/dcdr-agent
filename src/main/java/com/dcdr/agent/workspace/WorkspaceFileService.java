@@ -41,6 +41,9 @@ public class WorkspaceFileService {
     /** 读取时用于识别二进制的探测窗口 */
     private static final int BINARY_PROBE_BYTES = 8192;
 
+    /** 截断点回退到自然边界时最多往回找多少行: 再多就等于用"不截断"换了"截断点好看" */
+    private static final int MAX_BACKTRACK_LINES = 30;
+
     private final WorkspaceProperties properties;
     private final WorkspacePathResolver resolver;
     private final WorkspaceTrashService trash;
@@ -132,26 +135,108 @@ public class WorkspaceFileService {
 
     /** 读取已解析路径(撤回后的回显也复用它) */
     public String readPath(Path file, String displayName, Integer offset, Integer limit) {
+        return readInternal(file, "[workspace_read] " + displayName, offset, limit,
+                properties.getMaxReadChars()).text();
+    }
+
+    /** 读取结果: 文本 + 分页位置。批量读靠后两个字段拼"哪些文件没读完"的清单。 */
+    public record ReadResult(String text, int lastLine, int total) {}
+
+    /** 批量读的单文件保底额度: 再低就只剩标题行, 等于没读 */
+    private static final int MIN_PER_FILE_BUDGET = 1200;
+
+    /**
+     * 一次读多个文件(批量读)。
+     * <p>
+     * <b>为什么需要它</b>: 每次工具调用都是一整轮模型请求, 读 5 个文件就是 5 次往返。
+     * 一次调用读完再一起回灌, 往返从 5 次降到 1 次。
+     * 它省的是<b>往返次数</b>, 不是上下文体积 —— 总量仍受 {@code max-read-chars} 约束,
+     * 所以适用面是"很多个中小文件", 不是"一个大文件"(后者仍要翻页)。
+     * <p>
+     * <b>预算按剩余额度均分</b>: 若按文件顺序贪心, 第一个大文件就能吃光全部预算,
+     * 后面几个文件一个字节都拿不到, 模型还得再来一轮 —— 省下的往返又还回去了。
+     *
+     * @param relPaths 相对路径列表
+     * @return 每个文件一段(带 {@code [i/N]} 序号与行号区间) + 末尾"未读完"清单
+     */
+    public String readMany(WorkspaceEntity workspace, List<String> relPaths, Integer offset, Integer limit) {
+        if (relPaths == null || relPaths.isEmpty()) {
+            throw new BusinessException(400, "paths 不能为空");
+        }
+        int maxBatch = properties.getMaxBatchReadFiles();
+        if (relPaths.size() > maxBatch) {
+            throw new BusinessException(400, "单次最多读 " + maxBatch + " 个文件(本次传了 "
+                    + relPaths.size() + " 个), 请分批读");
+        }
+        int total = relPaths.size();
+        int bodyBudget = Math.max(2000, properties.getMaxReadChars() - HEADER_RESERVE);
+        StringBuilder sb = new StringBuilder("[workspace_read] 批量读取 ").append(total).append(" 个文件");
+
+        List<String> unfinished = new ArrayList<>();
+        for (int i = 0; i < total; i++) {
+            String raw = relPaths.get(i);
+            if (raw == null || raw.isBlank()) continue;
+            String rel = raw.strip();
+            if (sb.length() >= bodyBudget) {
+                // 预算已经用尽: 明确说"没开始", 而不是给一个只有标题的空块
+                unfinished.add(rel + " 未开始(本次字符预算已用尽)");
+                continue;
+            }
+            // 每个文件保底 MIN_PER_FILE_BUDGET, 剩下的按"还没处理的文件数"均分
+            int share = Math.max(MIN_PER_FILE_BUDGET, (bodyBudget - sb.length()) / (total - i));
+            try {
+                Path file = resolver.resolve(workspace, rel, WorkspaceIntent.READ);
+                ReadResult r = readInternal(file, "[" + (i + 1) + "/" + total + "] " + rel,
+                        offset, limit, share);
+                sb.append('\n').append(r.text());
+                if (r.lastLine() < r.total()) {
+                    unfinished.add(rel + " 从第 " + (r.lastLine() + 1) + " 行起(共 " + r.total() + " 行)");
+                }
+            } catch (BusinessException e) {
+                // 单个文件失败不能拖垮整批: 其它文件的内容照样有用
+                sb.append("\n[").append(i + 1).append('/').append(total).append("] ").append(rel)
+                        .append("  读取失败: ").append(e.getMessage());
+            }
+        }
+        if (!unfinished.isEmpty()) {
+            sb.append("\n\n未读完 ").append(unfinished.size())
+                    .append(" 个, 需要时用 workspace_read(单文件 + offset) 继续:");
+            for (String u : unfinished) {
+                sb.append("\n  ").append(u);
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 读取的实际实现。
+     *
+     * @param label      头部前缀: 单文件是 {@code [workspace_read] path}, 批量是 {@code [i/N] path}
+     * @param charBudget 本次允许回灌的字符数
+     */
+    private ReadResult readInternal(Path file, String label, Integer offset, Integer limit, int charBudget) {
         if (!Files.exists(file)) {
-            throw new BusinessException(404, "文件不存在: " + displayName);
+            throw new BusinessException(404, "文件不存在: " + label);
         }
         if (!Files.isRegularFile(file)) {
-            throw new BusinessException(400, "不是普通文件: " + displayName);
+            throw new BusinessException(400, "不是普通文件: " + label);
         }
         long size = sizeOf(file);
         if (size > properties.getMaxFileSize()) {
             throw new BusinessException(400, "文件过大(" + humanSize(size) + "), 上限 "
-                    + humanSize(properties.getMaxFileSize()));
+                    + humanSize(properties.getMaxFileSize())
+                    + "; 请改用 workspace_search 定位需要的片段，或读取同目录下拆分的子文件");
         }
         if (looksBinary(file)) {
-            throw new BusinessException(400, "这是二进制文件, 不提供文本读取: " + displayName);
+            throw new BusinessException(400, "这是二进制文件, 不提供文本读取: " + label);
         }
 
         Decoded d = decode(readAll(file));
         String[] all = d.text().split("\n", -1);
         int total = all.length;
         int start = offset == null ? 1 : Math.max(1, offset);
-        int count = limit == null ? 200 : Math.max(1, Math.min(limit, 1000));
+        int count = limit == null ? properties.getReadDefaultLimit()
+                : Math.max(1, Math.min(limit, properties.getReadMaxLimit()));
         // offset 越界要明确拒绝: 静默返回空内容会让模型以为文件读完了, 也可能让它一路翻下去
         if (start > total) {
             throw new BusinessException(400, "offset=" + start + " 超过文件总行数(" + total
@@ -160,31 +245,94 @@ public class WorkspaceFileService {
         int end = Math.min(total, start - 1 + count);
 
         StringBuilder sb = new StringBuilder();
-        sb.append("[workspace_read] ").append(displayName)
+        sb.append(label)
                 .append("  (第 ").append(start).append("-").append(Math.max(start, end))
                 .append(" 行 / 共 ").append(total).append(" 行)")
                 .append(d.charsetNote()).append('\n');
 
-        int charBudget = properties.getMaxReadChars();
         int used = sb.length();
         int lastLine = start - 1;
         for (int i = start - 1; i < end; i++) {
             String line = String.format("%6d→ %s", i + 1, all[i]);
-            if (used + line.length() > charBudget) break;
+            if (used + line.length() > charBudget) {
+                // 单行本身就超预算(压缩产物 / minified 文件): 必须强制给出一段,
+                // 否则返回的提示是"用 offset=<start> 继续", 模型会对着同一行反复重试, 永远读不到内容
+                if (lastLine == start - 1) {
+                    int room = Math.max(1, charBudget - used - 16);
+                    sb.append(line, 0, Math.min(line.length(), room)).append(" …(单行过长, 已截断)\n");
+                    used += room;
+                    lastLine = i + 1;
+                }
+                break;
+            }
             sb.append(line).append('\n');
             used += line.length() + 1;
             lastLine = i + 1;
+        }
+        // 字符预算切断的位置通常落在方法中间, 把半个方法交给模型比少给几行更糟:
+        // 它要么照着残缺的代码瞎改, 要么再翻一页把这几行重读一遍
+        int boundary = backtrackToBoundary(all, lastLine, Math.max(start, lastLine - MAX_BACKTRACK_LINES));
+        if (boundary < lastLine) {
+            sb.setLength(0);
+            sb.append(label)
+                    .append("  (第 ").append(start).append("-").append(boundary)
+                    .append(" 行 / 共 ").append(total).append(" 行)")
+                    .append(d.charsetNote()).append('\n');
+            for (int n = start; n <= boundary; n++) {
+                sb.append(String.format("%6d→ %s", n, all[n - 1])).append('\n');
+            }
+            lastLine = boundary;
         }
         if (lastLine < total) {
             sb.append("[还有 ").append(total - lastLine).append(" 行未显示, 用 offset=")
                     .append(lastLine + 1).append(" 继续]");
         }
         stamp(file);
-        return sb.toString();
+        return new ReadResult(sb.toString(), lastLine, total);
     }
 
-    /** 按正则搜索文件内容 */
+    /**
+     * 把截断点回退到最近的「自然边界」——空行, 或无缩进的代码块收尾行。
+     * <p>
+     * 只看无缩进的行: 带缩进的 {@code }} 只是内层块结束, 停在那里依然是半个方法。
+     * 找不到合适边界时原样返回, 保证不会因为追求好看而把内容砍掉一大截。
+     *
+     * @param lastLine  已经写入的最后一行的行号(1-based)
+     * @param floorLine 回退下限, 回退到这里就放弃
+     */
+    private static int backtrackToBoundary(String[] all, int lastLine, int floorLine) {
+        for (int n = lastLine; n > floorLine; n--) {
+            String line = all[n - 1];
+            if (line == null) continue;
+            if (line.isBlank()) return n;
+            if (!Character.isWhitespace(line.charAt(0)) && isBlockTail(line.trim())) return n;
+        }
+        return lastLine;
+    }
+
+    /** 行首无缩进且以收尾符起头 —— 顶层块结束 */
+    private static boolean isBlockTail(String trimmed) {
+        return trimmed.startsWith("}") || trimmed.startsWith("]")
+                || trimmed.startsWith("```") || trimmed.startsWith("---")
+                || trimmed.startsWith(");") || trimmed.startsWith("});");
+    }
+
+    /** 按正则搜索文件内容(带默认上下文行数) */
     public String search(WorkspaceEntity workspace, String pattern, String relPath, String glob) {
+        return search(workspace, pattern, relPath, glob, null);
+    }
+
+    /**
+     * 按正则搜索文件内容, 命中行前后带上下文。
+     * <p>
+     * <b>为什么带上下文</b>: 只回 {@code 文件:行号: 该行} 时模型没法判断这一行属于哪个方法,
+     * 结果必然是"搜到了还得把整个文件读一遍"—— 一次搜索又变成一次全文件读取。
+     * 给几行上下文后, "哪里用了 X""这个接口谁调的"往往直接就能答。
+     *
+     * @param contextLines 命中行前后各带几行; null = 用配置默认值, 超过上限按上限执行
+     */
+    public String search(WorkspaceEntity workspace, String pattern, String relPath, String glob,
+                         Integer contextLines) {
         if (pattern == null || pattern.isBlank()) {
             throw new BusinessException(400, "请提供要搜索的 pattern(正则表达式)");
         }
@@ -199,12 +347,19 @@ public class WorkspaceFileService {
             throw new BusinessException(400, "搜索起点必须是目录: " + relPath);
         }
 
-        int maxResults = 30;
+        int ctx = contextLines == null
+                ? properties.getSearchContextLines()
+                : Math.max(0, Math.min(contextLines, properties.getSearchMaxContextLines()));
         int maxEntries = properties.getMaxEntries();
         Set<String> ignored = new HashSet<>(properties.getDefaultIgnore());
-        List<String> hits = new ArrayList<>();
+        // 正文预算扣掉头部(命中总数/截断提示那几行), 避免拼起来刚好越过压缩阈值
+        int bodyBudget = Math.max(2000, properties.getMaxReadChars() - HEADER_RESERVE);
+        StringBuilder body = new StringBuilder();
+
         int[] scanned = {0};
-        boolean[] truncated = {false};
+        int[] hits = {0};
+        boolean[] hitLimit = {false};
+        boolean[] budgetLimit = {false};
         long maxFile = properties.getMaxFileSize();
 
         try {
@@ -220,8 +375,8 @@ public class WorkspaceFileService {
 
                         @Override
                         public FileVisitResult visitFile(Path f, BasicFileAttributes attrs) {
-                            if (hits.size() >= maxResults || scanned[0] >= maxEntries) {
-                                truncated[0] = true;
+                            if (hits[0] >= MAX_SEARCH_HITS || scanned[0] >= maxEntries) {
+                                hitLimit[0] = true;
                                 return FileVisitResult.TERMINATE;
                             }
                             String name = f.getFileName().toString();
@@ -236,12 +391,21 @@ public class WorkspaceFileService {
                                 Decoded d = decode(readAll(f));
                                 String[] lines = d.text().split("\n", -1);
                                 String rel = base.relativize(f).toString().replace('\\', '/');
-                                for (int i = 0; i < lines.length && hits.size() < maxResults; i++) {
-                                    if (regex.matcher(lines[i]).find()) {
-                                        String shown = lines[i].length() > 300
-                                                ? lines[i].substring(0, 300) + "…" : lines[i];
-                                        hits.add(rel + ":" + (i + 1) + ": " + shown.trim());
+                                List<Integer> hitLines = new ArrayList<>();
+                                for (int i = 0; i < lines.length; i++) {
+                                    if (!regex.matcher(lines[i]).find()) continue;
+                                    hitLines.add(i + 1);
+                                    if (hits[0] + hitLines.size() >= MAX_SEARCH_HITS) {
+                                        hitLimit[0] = true;
+                                        break;
                                     }
+                                }
+                                if (hitLines.isEmpty()) return FileVisitResult.CONTINUE;
+                                boolean firstFile = hits[0] == 0;
+                                hits[0] += hitLines.size();
+                                if (appendHitBlock(body, rel, lines, hitLines, ctx, bodyBudget, firstFile)) {
+                                    budgetLimit[0] = true;
+                                    return FileVisitResult.TERMINATE;
                                 }
                             } catch (Exception e) {
                                 // 单个文件读失败不影响整体搜索
@@ -254,11 +418,84 @@ public class WorkspaceFileService {
             throw new BusinessException(500, "搜索失败: " + e.getMessage());
         }
 
-        if (hits.isEmpty()) {
+        if (hits[0] == 0) {
             return "[workspace_search] 未找到匹配: " + pattern + "  (扫描 " + scanned[0] + " 个文件)";
         }
-        return "[workspace_search] " + pattern + "  命中 " + hits.size() + " 处"
-                + (truncated[0] ? " (已达上限, 请缩小范围)" : "") + "\n" + String.join("\n", hits);
+        StringBuilder head = new StringBuilder("[workspace_search] ").append(pattern)
+                .append("  命中 ").append(hits[0]).append(" 处");
+        if (hitLimit[0]) {
+            head.append(" (已达上限 ").append(MAX_SEARCH_HITS).append(" 处, 请缩小范围或指定 path/glob)");
+        }
+        if (budgetLimit[0]) {
+            head.append(" (结果已达字符上限, 后续命中未显示; 请缩小范围, 或用 workspace_read 精读具体位置)");
+        }
+        if (ctx == 0) {
+            head.append("  [仅命中行, 传 contextLines 可带上下文]");
+        }
+        return head.append('\n').append(body).toString();
+    }
+
+    /** 单次搜索最多回多少处命中: 带上下文后真正的上限通常先被字符预算撞到 */
+    private static final int MAX_SEARCH_HITS = 30;
+    /** 结果头部的字符预留(命中数 + 两条截断提示) */
+    private static final int HEADER_RESERVE = 400;
+    /** 单行展示上限: 压缩产物或超长 SQL 一行就能把预算吃光 */
+    private static final int MAX_HIT_LINE_CHARS = 300;
+
+    /**
+     * 把一个文件的命中渲染成「命中行 ± ctx 行」的块并追加到 out。
+     * <p>
+     * <b>重叠区间必须合并</b>: 十个相邻命中各带 3 行上下文, 不合并就是同一段代码输出十遍,
+     * 体积翻十倍而信息量不变。
+     *
+     * @param firstFile 是否是本次搜索第一个产出内容的文件。是的话即使预算已尽也要保底写一行 ——
+     *                  否则结果会是"某文件 5 处命中"却没有任何代码, 模型既答不了也改不了
+     * @return true 表示字符预算到顶, 还有内容没放进来
+     */
+    private static boolean appendHitBlock(StringBuilder out, String rel, String[] lines,
+                                          List<Integer> hitLines, int ctx, int budget,
+                                          boolean firstFile) {
+        Set<Integer> marks = new HashSet<>(hitLines);
+        List<int[]> ranges = new ArrayList<>();
+        for (int ln : hitLines) {
+            int from = Math.max(1, ln - ctx);
+            int to = Math.min(lines.length, ln + ctx);
+            int[] last = ranges.isEmpty() ? null : ranges.get(ranges.size() - 1);
+            // 与上一段相接或重叠就并进去, 否则另起一段
+            if (last != null && from <= last[1] + 1) {
+                last[1] = Math.max(last[1], to);
+            } else {
+                ranges.add(new int[]{from, to});
+            }
+        }
+
+        out.append('\n').append(rel).append("  (").append(hitLines.size()).append(" 处命中)\n");
+        int shown = 0;
+        int emitted = 0;
+        for (int[] range : ranges) {
+            // 两段之间被跳过时明确标出来, 否则看起来像连续代码
+            if (shown > 0 && range[0] > shown + 1) {
+                out.append("      …\n");
+            }
+            for (int n = range[0]; n <= range[1]; n++) {
+                String text = lines[n - 1];
+                if (text.length() > MAX_HIT_LINE_CHARS) {
+                    text = text.substring(0, MAX_HIT_LINE_CHARS) + "…";
+                }
+                String line = (marks.contains(n) ? "  > " : "    ")
+                        + String.format("%5d| ", n) + text;
+                if (out.length() + line.length() > budget) {
+                    if (emitted > 0 || !firstFile) return true;
+                    int room = Math.max(1, budget - out.length() - 16);
+                    out.append(line, 0, Math.min(line.length(), room)).append(" …\n");
+                    return true;
+                }
+                out.append(line).append('\n');
+                emitted++;
+            }
+            shown = range[1];
+        }
+        return false;
     }
 
     // ===== 写 =====

@@ -297,6 +297,112 @@ class WorkspaceFileServiceTest {
                 org.mockito.ArgumentMatchers.any());
     }
 
+    // ===== 搜索上下文(2026-11) =====
+
+    @Test
+    void 搜索命中带上下文行且重叠区间只输出一次() throws IOException {
+        // 命中第 3、4 行, 各带 3 行上下文 → 区间 [1,6] 与 [2,7] 必然重叠
+        Files.writeString(root.resolve("s.txt"), "l1\nl2\nl3 hit\nl4 hit\nl5\nl6\nl7\n");
+
+        String out = files.search(workspace, "hit", null, null);
+
+        assertTrue(out.contains("2 处命中"), "应报命中数与文件分组: " + out);
+        assertTrue(out.contains("> "), "命中行要有标记");
+        assertTrue(out.contains("| l3 hit"), "命中行要带行号: " + out);
+        // 合并的关键判据: 重叠区间不能把同一段代码输出两遍
+        assertEquals(1, occurrences(out, "| l1"), "重叠区间必须合并: " + out);
+        assertEquals(1, occurrences(out, "| l7"), "上下文应延伸到命中行之后: " + out);
+    }
+
+    @Test
+    void 搜索上下文设为0时只回命中行() throws IOException {
+        Files.writeString(root.resolve("s.txt"), "l1\nl2 hit\nl3\n");
+
+        String out = files.search(workspace, "hit", null, null, 0);
+
+        assertTrue(out.contains("| l2 hit"));
+        assertFalse(out.contains("| l1"), "ctx=0 不该带上下文行: " + out);
+        assertTrue(out.contains("contextLines"), "应提示可以用 contextLines 打开上下文: " + out);
+    }
+
+    @Test
+    void 搜索上下文行数超过上限时按上限执行() throws IOException {
+        WorkspaceProperties props = new WorkspaceProperties();
+        props.setDataDir(tempDir.resolve("data2").toString());
+        props.setSearchMaxContextLines(2);
+        WorkspaceFileService limited = new WorkspaceFileService(props,
+                new WorkspacePathResolver(props), new WorkspaceTrashService(props),
+                new WorkspaceJournal(props), new WorkspaceAuditor(mock(AuditService.class)));
+        Files.writeString(root.resolve("s.txt"), "l1\nl2\nl3\nl4 hit\nl5\nl6\nl7\nl8\n");
+
+        String out = limited.search(workspace, "hit", null, null, 99);
+
+        assertTrue(out.contains("| l2"), "上限 2 行时仍应带前 2 行: " + out);
+        assertFalse(out.contains("| l1"), "超过上限的部分不该出现: " + out);
+    }
+
+    // ===== 批量读(2026-11) =====
+
+    @Test
+    void 批量读多个文件带序号() throws IOException {
+        Files.writeString(root.resolve("a.txt"), "a1\n");
+        Files.writeString(root.resolve("b.txt"), "b1\n");
+
+        String out = files.readMany(workspace, java.util.List.of("a.txt", "b.txt"), null, null);
+
+        assertTrue(out.contains("批量读取 2 个文件"), "应报总数: " + out);
+        assertTrue(out.contains("[1/2] a.txt"), "每个文件要有序号: " + out);
+        assertTrue(out.contains("[2/2] b.txt"), "每个文件要有序号: " + out);
+        assertTrue(out.contains("a1") && out.contains("b1"));
+    }
+
+    @Test
+    void 批量读中单个文件失败不影响其它文件() throws IOException {
+        Files.writeString(root.resolve("a.txt"), "a1\n");
+
+        String out = files.readMany(workspace, java.util.List.of("a.txt", "missing.txt"), null, null);
+
+        assertTrue(out.contains("[1/2] a.txt"));
+        assertTrue(out.contains("读取失败"), "失败要就地标注: " + out);
+        assertFalse(out.contains("未读完"), "读失败不是「未读完」, 不该混进继续清单: " + out);
+    }
+
+    @Test
+    void 批量读预算不足时列出未读完的文件() throws IOException {
+        // 单文件约 37 万字符, 两个远超 20000 的预算
+        StringBuilder big = new StringBuilder();
+        for (int i = 0; i < 10000; i++) {
+            big.append("line").append(i).append(" 0123456789012345678901234567890123\n");
+        }
+        Files.writeString(root.resolve("big1.txt"), big);
+        Files.writeString(root.resolve("big2.txt"), big);
+
+        String out = files.readMany(workspace, java.util.List.of("big1.txt", "big2.txt"), null, null);
+
+        assertTrue(out.contains("未读完"), "预算不足必须明确说明, 不能静默截断: " + out);
+        assertTrue(out.contains("行起"), "要给出从第几行继续: " + out);
+    }
+
+    @Test
+    void 批量读超过文件数上限时被拒绝() {
+        java.util.List<String> many = new java.util.ArrayList<>();
+        for (int i = 0; i < 11; i++) {
+            many.add("f" + i + ".txt");
+        }
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> files.readMany(workspace, many, null, null));
+        assertTrue(e.getMessage().contains("10"), "应给出上限值: " + e.getMessage());
+    }
+
+    private static int occurrences(String text, String needle) {
+        int count = 0, from = 0;
+        while ((from = text.indexOf(needle, from)) >= 0) {
+            count++;
+            from += needle.length();
+        }
+        return count;
+    }
+
     @Test
     void 递归删除不越过子项的deny规则() throws IOException {
         Path project = root.resolve("project");

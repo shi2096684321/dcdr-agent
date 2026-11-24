@@ -13,9 +13,13 @@ spring:
     # F-40.10 性能与扩展性: Hikari 连接池调优
     hikari:
       pool-name: dcdr-agent-pg
-      # 池大小 = (核数 × 2) + 磁盘数, WebFlux 阻塞调用走 boundedElastic, 池不宜过大
-      maximum-pool-size: 10
-      minimum-idle: 2
+      # 池大小 = (核数 × 2) + 磁盘数, WebFlux 阻塞调用走 boundedElastic, 池不宜过大。
+      # 2026-11 由 10 上调到 20: 一轮 Agent 对话的准备阶段就要跑 6~10 次查询(历史消息 /
+      # 知识库列表 / 工作区绑定 / token 聚合 / 摘要读取), 工具循环里每轮回灌消息还各写一次。
+      # 10 条连接在单请求下勉强够, 一旦两三个会话并发就在池上排队, 表现为"没在算却在等"。
+      # 20 仍远小于 PostgreSQL 默认 max_connections(100), 不会顶到库侧上限。
+      maximum-pool-size: 20
+      minimum-idle: 5
       connection-timeout: 30000       # 获取连接最大等待
       validation-timeout: 3000        # 校验连接毫秒数
       idle-timeout: 600000            # 10 分钟空闲回收

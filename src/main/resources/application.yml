@@ -71,10 +71,27 @@ agent:
     local-mode: ${AGENT_WORKSPACE_LOCAL_MODE:true}
     # 目录枚举(打开磁盘选工作区): 仅 admin; 本机形态默认开放, 需要收紧时置 false 回退为手输路径
     browse-enabled: ${AGENT_WORKSPACE_BROWSE_ENABLED:true}
-    # 读：单文件上限 2MB；写：单次 1MB；单次回灌字符上限 8000
+    # 读：单文件上限 2MB；写：单次 1MB
+    # max-read-chars 单次回灌字符上限。2026-11 由 8000 上调到 20000：8000 字符≈200 行 Java，
+    #   一个 600 行的 Service 要分 4 次读，而每次读取都是一整轮模型调用 —— "读不完"直接变成"很慢"，
+    #   且模型只看过半个类就动手改代码。新值对齐 tools.result.max-length(20000)，不会被二次压缩。
+    #   中文密集的文件仍由 tools.result.max-token-budget(10000) 兜底。
+    # read-default-limit / read-max-limit：单次行数。行数只是"最多几行"，真正卡体积的是字符预算。
     max-file-size: 2097152
     max-write-bytes: 1048576
-    max-read-chars: 8000
+    max-read-chars: ${AGENT_WORKSPACE_MAX_READ_CHARS:20000}
+    read-default-limit: ${AGENT_WORKSPACE_READ_DEFAULT_LIMIT:400}
+    read-max-limit: ${AGENT_WORKSPACE_READ_MAX_LIMIT:2000}
+    # 搜索命中行前后附带的上下文行数。只回「文件:行号: 该行」时，模型判断不出这行属于哪个方法，
+    #   唯一能做的就是整个文件读一遍 —— 搜索变成读取，省下的 token 又还回去。
+    #   3 行足够看清 if/for/方法签名这一层的归属；0 = 退回只有命中行。
+    search-context-lines: ${AGENT_WORKSPACE_SEARCH_CONTEXT_LINES:3}
+    search-max-context-lines: ${AGENT_WORKSPACE_SEARCH_MAX_CONTEXT_LINES:10}
+    # 单次批量读取(workspace_read 的 paths 参数)的文件数上限。
+    # 批量读省的是「往返次数」——每次工具调用都是一整轮模型请求，读 5 个文件就是 5 次往返；
+    # 一次读完把 5 次压成 1 次。它不增加上下文体积：总量仍受 max-read-chars(20000) 约束，
+    # 所以上限设太高只会让每个文件分到的额度都不够用（10 个文件每个约 60 行）。
+    max-batch-read-files: ${AGENT_WORKSPACE_MAX_BATCH_READ_FILES:10}
     # 目录遍历条目上限 / 单次删除文件数上限
     max-entries: 5000
     max-delete-files: 100
@@ -208,7 +225,11 @@ agent:
     compaction:
       # 触发压缩的 token 数 —— 这是"每轮愿意为上下文付的预算", 与上面的窗口上限(30 万)不是一回事。
       # 调大能记住更多, 代价是每轮都在为历史付费; 调小则压缩更频繁(每次压缩都是一次模型调用)
-      trigger-tokens: 24000
+      # 2026-11 由 24000 上调到 48000: Agent 模式下读两个文件就可能有两万字符的工具结果(≈2 万 token),
+      #   24000 的阈值配上 keep-recent=6 会让"几乎每一轮"都触发摘要 —— 而摘要是一次同步模型调用,
+      #   超时上限 8 秒, 且正好卡在首字节之前。用户感受到的是"每问一句都先卡很久"。
+      #   48000 让常规的读-改-验循环落在阈值内, 长会话仍会在真正变长时压缩。
+      trigger-tokens: 48000
       # 压缩时保留原文的最近条数。太小会把"刚才说的"也摘要掉; 太大则压缩无效
       keep-recent: 6
       # 摘要正文上限(字符)。摘要本身也在上下文里, 不设上限等于换个方式膨胀
@@ -357,7 +378,11 @@ agent:
       # 回灌窗口内工具结果的 token 总量预算(0 = 不限): 单条已限长, 但多轮工具调用的合计仍可能超窗口。
       # 30000 ≈ 128k 窗口的 23%, 留给系统提示 / 历史对话 / 输出余量; 按单条满额 10000 计约 3 条后收紧。
       # 注意: 触顶后收紧的是**本轮新结果**, 旧结果由 microcompact 先回收, 所以别指望本项单独控总量。
-      window-token-budget: 30000
+      # 2026-11 由 30000 上调到 45000: 触顶后的动作是把本轮新结果压到 window-floor-length(2000 字符),
+      #   30000 意味着"读满 3 个文件之后, 后面读什么都只剩两千字"—— 而 microcompact 默认 cache-first,
+      #   缓存窗口内不清旧结果, 实际并不会因为清旧而腾出预算。读-改-验的常规循环通常要看 4~6 个文件,
+      #   45000 能覆盖, 仍只占 128k 窗口的 35%。
+      window-token-budget: 45000
       # 窗口预算触顶后, 本轮单条结果的字符上限。2000(原 800)≈ 2000 token:
       # 800 时中文只剩标题和一两个句子, 与"预算紧张"不是一回事, 而是信息直接断供。
       window-floor-length: 2000

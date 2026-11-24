@@ -2767,6 +2767,135 @@ V3.1 的单任务 token 上限（`agent.v3.quota.task-max-tokens`，默认 50000
 - **`execAvailable` 与 `execEnabled` 分开**：前者回答"本次部署有没有这个能力"，后者回答
   "这个空间开没开"。合成一个布尔值时，部署方关掉能力后前端无法区分，只能把开关画成"未开启"。
 
+## Agent 模式三项体验问题：读取限额 / 首字节前串行链 / mermaid 渲染（2026-11-24）
+
+**背景**：实际使用中暴露出三个问题 —— ① 开发时文件读不完（600 行的类要分多次读）；
+② 整体很慢，但慢在哪不清楚；③ 模型输出的 mermaid 只能看到代码，没法看图。
+
+前两个其实是同一条因果链：单次只回灌 8000 字符 ≈ 200 行 Java，一个类要分 4 次读，
+而**每次 `workspace_read` 都是一整轮模型调用**——"读不完"直接放大成"很慢"。
+
+### 已实现
+
+**读取限额（`agent.workspace`）**
+- `max-read-chars` 8000 → 20000，对齐 `agent.tools.result.max-length`（读取上限比压缩上限还小 60%
+  是纯浪费：读到的内容必被二次截断）。
+- 行数从硬编码搬进配置：`read-default-limit` 400、`read-max-limit` 2000；
+  `WorkspaceReadTool` 的描述与 schema 改成从配置读，不再写死数字（写死迟早和实际生效值漂移）。
+- `WorkspaceFileService.readPath` 增加**边界回退**：字符预算切断后回溯到最近的空行或无缩进代码块收尾行
+  （最多 30 行），不把半个方法交给模型。
+- 补一个既有缺陷：单行本身超预算时（minified 文件）原来会返回"用 offset=<同一个值> 继续"，
+  模型会对着同一行无限重试；现在强制给出该行前段并标记"单行过长已截断"。
+- `runtime-agent-mode.md` 增加第 6 条：读文件一次读够，不要切小页反复读。
+
+**上下文阈值联动（不改这两个，上面的放宽在长任务里会失效）**
+- `tools.result.window-token-budget` 30000 → 45000：触顶后本轮新结果被压到 2000 字符，
+  30000 意味着"读满 3 个文件后读什么都只剩两千字"；而 microcompact 默认 cache-first，
+  缓存窗口内不清旧结果，不会因为清旧而腾出预算。
+- `memory.compaction.trigger-tokens` 24000 → 48000：两个大工具结果就能撞上 24000，
+  配上 `keep-recent: 6` 会导致**几乎每轮都触发一次摘要模型调用**（超时上限 8 秒，正好卡在首字节之前）。
+
+**首字节前的串行链**
+- `ChatController.shouldSkipRouting` 增加"会话已是 `SessionMode.AGENT` → 跳过智能路由"。
+  原来只在请求带 `agentId` 时才跳过；用户切到工作模式但没选具体专家时，**每轮白花一次完整 LLM 调用**
+  （路由的用途是让普通对话"对话即触发"，工作模式下用户已经显式表态）。
+- `application-pg.yml` Hikari `maximum-pool-size` 10 → 20、`minimum-idle` 2 → 5：
+  一轮准备阶段就跑 6~10 次查询，10 条连接在两三个会话并发时就开始排队。
+
+**前端流式渲染节流**
+- `ChatView` 拆出 `streamRenderContent`：`streamContent` 仍每个 chunk 累加（收尾与落库用的是它），
+  只把 `v-html` 的全量 `md.render` 压到约 12 次/秒（80ms）。长回复时原来是每个 token 重渲染整篇，
+  掉帧 + 滚动卡顿，体感上会被归因为"后端慢"。首帧立即渲染，避免空白气泡。
+
+**mermaid 图表**
+- 新增 `frontend/src/composables/useMermaid.js`：动态 `import('mermaid')`（core 653KB 连同一堆
+  diagram 定义全部拆成懒加载 chunk，不进主包）、`securityLevel: 'strict'`、先 `parse` 再 `render`
+  （render 抛错会往 `document.body` 留一个错误图），失败降级成"源码 + 原因"。
+- `useMarkdown` 的 fence 规则识别 ` ```mermaid `，输出 `data-mermaid-src` 占位节点
+  （`encodeURIComponent` 编码，源码里的引号/反引号不会破坏属性）；
+  `renderBubbleHtml(text, sources, { mermaid: true })` 开启，默认关闭。
+- `MessageBubble` 挂 `ref` + `onMounted`/`watch(content)` → `nextTick` 后扫 DOM 渲染。
+
+### 关键设计决策
+- **不留"半截方法"**：字符预算随机切断在方法中间，模型要么照着残缺代码瞎改，要么翻页重读这几行。
+  回退到空行/顶层 `}` 的代价是最多少给 30 行，收益是每次读取都是自洽的一段。
+- **读取上限必须 ≤ 压缩上限**：8000 < 20000 时，多读的每一行都要被 `ToolResultCompressor`
+  再砍一刀，等于白读。两者对齐后"读到什么就是模型看到什么"。
+- **流式不画 mermaid**：` ``` ` 未闭合时 markdown-it 会把后续内容全吞进代码块，
+  提前渲染要么出半张图、要么直接报错。判断"fence 是否闭合"用 `token.map` 不可靠
+  （闭合标记正好在最后一行时，map 与未闭合完全相同），所以按路径区分：流式出代码块，
+  落库后（文本已完整）才画图。
+- **跳过路由按会话模式判，不按消息内容猜**：`getSessionMode` 只查一列，代价比一次模型调用低两个数量级；
+  而"猜用户想不想路由"没有可靠判据。
+- **`window-token-budget` 只调值不改机制**：触顶后统一收紧到 `window-floor-length` 是既有设计，
+  按剩余预算比例分配要在 token/字符两种量纲间换算，近似会引入难解释的抖动。
+
+### 验证
+- 后端 `mvn -o compile` 通过；前端 `npm run build` 通过（仅既有 chunk 体积警告）。
+- **端到端未跑**：数据库不在当前机器，`llm-trace SUMMARY` 的真实耗时分布尚未采集，
+  上面关于"首字节前串行链"的判断来自代码走读而非实测数据。第一次在完整环境跑起来时，
+  建议先 `grep 'llm-trace'` 看一次 SUMMARY，确认路由/改写/摘要各自的 costMs 占比。
+
+### 遗留
+- **多库 KNN 仍是串行 for**（`PgVectorEmbeddingStoreAdapter:66`）：db 往返是毫秒级，
+  真正的大头是 embedding HTTP 与 LLM，并行化收益有限，暂不动。
+- **只读工具仍是串行执行**（`AgentOrchestrator:1762`）：并行要处理 `WorkspaceContextHolder` 等
+  ThreadLocal 在别的线程读不到的问题，风险高于收益。
+- **同一份上下文每轮被 BPE 估算 3 次**（`SummaryCompactionStrategy:90`、`AgentOrchestrator:3497/732`）：
+  CPU 级开销（几十毫秒），等有了实测数据再决定是否合并。
+- **`workspace_read` 的旧结果在 cache-first 下永不清理**：缓存换 token 是刻意的取舍，
+  但读十几个文件的长任务里前缀会持续膨胀，需要结合实测决定是否调 `cache-ttl-seconds` 或 `keep-recent`。
+- **highlight.js 是死依赖**：`package.json` 声明了但 `src/` 从未 import，代码块没有语法高亮。
+  启用需要按需注册语言（完整包约 1MB），是一个独立的体验优化项。
+
+## Agent 模式续：检索带上下文 + 批量读（放大之后的两处结构调整）（2026-11-24）
+
+**背景**：上一节把读取上限从 8000 放大到 20000，属于治标 —— 它只把"读 4 次"压成"读 2 次"，
+没有改变"读文件必须经过模型往返"这个结构。本轮做两处结构性改动。
+
+**判断依据**：读文件本身是毫秒级本地 IO，成本全在往返上 ——
+模型说"读 A" → 服务端读 A（1ms）→ 结果回灌（秒级）→ 模型才能说"读 B"。
+所以"读不完"的真实成本是**往返次数**；而单次配额再放大也会撞上上下文窗口
+（20 个文件 × 20000 字符 = 40 万，任何窗口都装不下）。
+
+### 已实现
+
+**② `workspace_search` 带上下文（先做，是 ① 的前置）**
+- 命中行前后各带 `search-context-lines`(3) 行，模型可请求到 `search-max-context-lines`(10)，
+  新增 `contextLines` 参数；传 `0` 退回旧行为。
+- 重叠区间**合并**（十个相邻命中各带 3 行，不合并就是同一段代码输出十遍），
+  区间之间用 `…` 标记，每行带行号 —— 可直接拿去 `workspace_read(offset=行号)` 精读。
+- 字符预算 19600（已扣头部预留），命中上限仍 30 处，命中到顶与预算到顶分别提示。
+
+**① `workspace_read` 批量读**
+- 新增 `paths`（字符串数组），最多 `max-batch-read-files`(10) 个；与 `path` **互斥**，同时给直接 400。
+- 预算按**剩余额度均分**，每文件保底 1200 字符；预算已尽的文件列入"未开始"。
+- 末尾汇总"未读完 N 个 + 各自从第几行起"，模型据此决定要不要继续。
+- `readPath` 抽出 `readInternal(label, charBudget)` 与 `ReadResult(text, lastLine, total)` 记录。
+
+### 关键设计决策
+- **先做 search 再做批量读**：批量读要求模型一次列对文件清单，而清单质量取决于搜索给的信息。
+  只给"文件:行号: 该行"时它列不准，一次调用就白烧 20000 字符，比逐轮试更糟。
+- **预算均分而不是顺序贪心**：贪心时第一个大文件吃光全部额度，后面几个一个字节都拿不到，
+  模型还得再来一轮 —— 省下的往返又还回去了。
+- **`paths` 与 `path` 同时给时直接报错**：猜哪个都会猜错；静默取其一会让模型以为另一个也生效了。
+- **`paths` 不接受对象数组**：`[{path, offset}]` 里的 offset 会被静默忽略，不如报错让它改用 `path`。
+- **`paths` 模式下 offset/limit 不生效且明写**：避免"3 个文件都从第 500 行读"这种误解被静默执行。
+
+### 验证
+- 新增 7 个用例到 `WorkspaceFileServiceTest`（纯单元测试，不依赖数据库）：搜索重合区间只输出一次、
+  `ctx=0` 只回命中行、上下文行数超上限按上限执行、批量读带序号、单文件失败不拖垮整批、
+  预算不足列出未读完、超过文件数上限被拒绝。
+- **全量 996 通过 / 0 失败 / 2 跳过**（基线 989 + 新增 7），`BUILD SUCCESS`。
+- **端到端未跑**：数据库不在当前机器，Agent 模式下"模型是否真的会用 `paths`"没有实测过 ——
+  工具描述与提示词都做了引导，但模型行为只能上线看。
+
+### 遗留
+- **批量读不支持"每文件不同区间"**：`[{path, offset}]` 形式被拒。真实需求
+  （一次读 3 个类里的某个方法）目前要分 3 次 —— 有意的取舍：加上会让语义与预算分配复杂一档。
+- **子智能体自动委派未做**：`SubagentService` 是现成的（12 轮 / 单条 8000 字符 / 只回 2000 字报告），
+  缺的是"什么场景该委派"的判据。误判会让简单任务绕远路，风险高于收益，单独评估。
+
 ### 遗留
 - 前端第 9–11 步消费 `mode` / `execEnabled` / `execAvailable`：导航两个入口、ChatView 的模式差异、
   空间选择器开关（`execAvailable=false` 时整体不渲染）与产物分组。

@@ -7,6 +7,7 @@ import com.dcdr.agent.agent.memory.Message;
 import com.dcdr.agent.agent.prompt.ContextLimitPreference;
 import com.dcdr.agent.agent.router.IntentRouter;
 import com.dcdr.agent.agent.session.SessionManager;
+import com.dcdr.agent.agent.session.SessionMode;
 import com.dcdr.agent.agent.workflow.WorkflowEngine;
 import com.dcdr.agent.auth.SecurityContext;
 import com.dcdr.agent.auth.ownership.AuthContext;
@@ -266,11 +267,20 @@ public class ChatController {
 
     // ===== 路由辅助 =====
 
-    /** 是否跳过智能路由 (用户已显式选择 Agent, 或无消息) */
+    /**
+     * 是否跳过智能路由。
+     * <p>
+     * 三种情况跳过: 用户已显式选择 Agent 专家 / 消息为空 / <b>会话已是工作模式</b>。
+     * <p>
+     * <b>为什么工作模式要跳过</b>: 路由是一次完整的 LLM 调用(秒级, 且发生在首字节之前)。
+     * 它的价值是让"普通对话"能对话即触发工作流/专家; 而用户已经手动把会话切到工作模式,
+     * 意图本身就是"在这个会话里干活", 再路由到别的工作流/专家既违背显式选择又白花一次调用。
+     * {@code getSessionMode} 只查一列, 代价比一次模型调用低两个数量级。
+     */
     private boolean shouldSkipRouting(ChatRequest request) {
         if (request.getAgentId() != null && !request.getAgentId().isBlank()) return true;
         if (request.getMessage() == null || request.getMessage().isBlank()) return true;
-        return false;
+        return sessionManager.getSessionMode(request.getSessionId()) == SessionMode.AGENT;
     }
 
     /** 路由命中提示 (可由 agent.v3.smart-routing.visible-hint 关闭) */

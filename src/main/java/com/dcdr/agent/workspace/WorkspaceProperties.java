@@ -50,11 +50,53 @@ public class WorkspaceProperties {
     /** 单次写入内容上限(字节) */
     private long maxWriteBytes = 1L * 1024 * 1024;
 
-    /** 单次回灌给模型的字符上限 */
-    private int maxReadChars = 8000;
+    /**
+     * 单次回灌给模型的字符上限。
+     * <p>
+     * <b>2026-11 由 8000 上调到 20000</b>: 8000 字符约等于 200 行 Java —— 一个 600 行的 Service
+     * 要分 4 次读, 而每次 `workspace_read` 都是一整轮模型调用。真实开发场景下"读不完"直接变成
+     * "很慢", 且模型在只看过半个类的情况下改代码, 出错率明显更高。
+     * <p>
+     * 新值对齐 {@code agent.tools.result.max-length}(20000): 读取上限不应该比压缩上限还小,
+     * 否则每次都白拿一道截断。英文/代码 20000 字符约 5k~6k token, 在
+     * {@code max-token-budget}(10000) 之内; 中文密集的文件仍由 token 预算兜底。
+     */
+    private int maxReadChars = 20000;
+
+    /**
+     * {@code workspace_read} 未指定 limit 时默认返回的行数。
+     * <p>与 {@link #maxReadChars} 联动: 行数只是"最多几行", 真正卡住体积的是字符预算。
+     */
+    private int readDefaultLimit = 400;
+
+    /**
+     * {@code workspace_read} 单次可请求的行数上限。
+     * <p>模型自己传更大的 limit 也按此值执行 —— 防止它用一个大数字绕过字符预算。
+     */
+    private int readMaxLimit = 2000;
 
     /** 单次目录遍历条目上限, 超出早停 */
     private int maxEntries = 5000;
+
+    /**
+     * 搜索命中行前后附带的上下文行数(0 = 只回命中行本身)。
+     * <p>
+     * <b>为什么要有上下文</b>: 只回 {@code 文件:行号: 该行} 时, 模型没法判断这一行属于哪个方法、
+     * 上下文是什么, 结果是"搜到了还得把整个文件读一遍"—— 一次搜索变成一次全文件读取,
+     * 省下的 token 又还回去了。给几行上下文后, "哪里用了 X""这个接口谁调的"这类问题
+     * 往往直接就可以回答, 不需要再读文件。
+     */
+    private int searchContextLines = 3;
+
+    /** 模型可请求的上下文行数上限(传更大的值按此执行, 防止一次搜索吃掉整个预算) */
+    private int searchMaxContextLines = 10;
+
+    /**
+     * 单次批量读取的文件数上限。
+     * <p>批量读省的是"往返次数"(每次工具调用都是一整轮模型请求), 不是上下文体积 ——
+     * 总量仍受 {@link #maxReadChars} 约束。上限设得太高只会让每个文件分到的额度都不够用。
+     */
+    private int maxBatchReadFiles = 10;
 
     /** 搜索时向下遍历的最大层数(再深的仓库属于知识库场景, 不该走实时扫描) */
     private int maxDepth = 12;
