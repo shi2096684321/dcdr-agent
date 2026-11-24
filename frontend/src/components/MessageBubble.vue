@@ -563,10 +563,13 @@ async function withdraw() {
 .msg-bubble :deep(.code-action) { border: 1px solid var(--dcdr-code-border); background: transparent; color: var(--dcdr-code-dim); font-size: 11px; line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
 .msg-bubble :deep(.code-action:hover) { border-color: var(--dcdr-accent); color: #eaf2ff; background: rgba(46,167,255,0.18); }
 .msg-bubble :deep(.code-action.is-done) { border-color: var(--dcdr-success); color: var(--dcdr-code-ok); }
-/* mermaid 图表: 占位 -> SVG。宽图横向滚动而不是撑破气泡 */
-.msg-bubble :deep(.mermaid-block) { margin: 12px 0; padding: 12px; border-radius: 11px; border: 1px solid var(--dcdr-code-border); background: var(--dcdr-code-bg); overflow-x: auto; text-align: center; }
+/* mermaid 图表: 占位 -> SVG。宽图横向滚动而不是撑破气泡。
+   背景必须用浅色: mermaid 用 default(浅色)主题, 节点填充是浅色、但连线与边标签是 #333 深色,
+   若沿用 --dcdr-code-bg(#0b101c) 深底, 连线在深色气泡里几乎看不见。
+   固定浅底是通行做法, 代价是深色模式下多一块亮区 —— 换暗色主题要重新 initialize 并重渲染所有图。 */
+.msg-bubble :deep(.mermaid-block) { margin: 12px 0; padding: 12px; border-radius: 11px; border: 1px solid var(--dcdr-code-border); background: #ffffff; overflow-x: auto; text-align: center; }
 .msg-bubble :deep(.mermaid-block svg) { max-width: 100%; height: auto; display: inline-block; }
-.msg-bubble :deep(.mermaid-loading) { font-size: 12px; color: var(--dcdr-code-dim); padding: 8px 0; }
+.msg-bubble :deep(.mermaid-loading) { font-size: 12px; color: var(--dcdr-text-3); padding: 8px 0; }
 /* 渲染失败: 保留源码, 用户至少能自己看懂内容或复制去别处画 */
 .msg-bubble :deep(.mermaid-error-tip) { font-size: 12px; color: var(--dcdr-danger, #e5534b); margin-bottom: 8px; text-align: left; }
 .msg-bubble :deep(.mermaid-source) { margin: 0; text-align: left; font-size: 12px; }

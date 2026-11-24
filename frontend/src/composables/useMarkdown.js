@@ -1,5 +1,5 @@
 import MarkdownIt from 'markdown-it'
-import { canPreviewCode, langLabel } from './useCodeBlock'
+import { canPreviewCode, isDiagramLang, langLabel } from './useCodeBlock'
 
 // 全局共享一个 markdown-it 实例, 避免每个组件重复构造
 const md = new MarkdownIt()
@@ -22,12 +22,15 @@ const MERMAID_ENV = { codeActions: true, mermaid: true }
 function wrapCodeBlock(preHtml, lang, code) {
   const label = langLabel(lang)
   const preview = canPreviewCode(lang, code)
+  // 图表和"运行代码"是两回事: 前者画成 SVG, 后者丢进沙箱 iframe 执行 —— 按钮文案必须跟着变,
+  // 否则用户点"运行预览"看到一张图会觉得功能没生效
+  const previewLabel = isDiagramLang(lang) ? '查看图表' : '运行预览'
   return '<div class="code-block" data-lang="' + label + '">'
     + '<div class="code-block-bar">'
     + '<span class="code-lang">' + label + '</span>'
     + '<span class="code-actions">'
     + '<button type="button" class="code-action code-copy">复制</button>'
-    + (preview ? '<button type="button" class="code-action code-preview">运行预览</button>' : '')
+    + (preview ? '<button type="button" class="code-action code-preview">' + previewLabel + '</button>' : '')
     + '</span>'
     + '</div>'
     + preHtml

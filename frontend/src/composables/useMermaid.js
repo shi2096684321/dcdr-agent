@@ -71,14 +71,44 @@ function escapeHtml(s) {
     .replace(/"/g, '&quot;')
 }
 
-/** 渲染失败时降级成「源码 + 原因」：宁可给用户可以自己读的原文，也不要留一片空白 */
-function renderFallback(el, message) {
-  const code = safeDecode(el.dataset.mermaidSrc)
-  el.dataset.mermaidRendered = 'error'
-  el.innerHTML = '<div class="mermaid-error">'
+/** 渲染失败时的降级 HTML：宁可给用户可以自己读的原文，也不要留一片空白 */
+function errorHtml(code, message) {
+  return '<div class="mermaid-error">'
     + '<div class="mermaid-error-tip">图表渲染失败：' + escapeHtml(message) + '</div>'
     + '<pre class="mermaid-source"><code>' + escapeHtml(code) + '</code></pre>'
     + '</div>'
+}
+
+function renderFallback(el, message) {
+  el.dataset.mermaidRendered = 'error'
+  el.innerHTML = errorHtml(safeDecode(el.dataset.mermaidSrc), message)
+}
+
+/**
+ * 把一段 mermaid 源码直接渲染进指定容器（用于弹窗预览，不经过 `data-mermaid-src` 占位节点）。
+ * <p>与 {@link renderMermaidBlocks} 共用同一个懒加载实例，所以从正文点开预览不会二次下载。
+ */
+export async function renderMermaidTo(el, code) {
+  if (!el) return
+  const src = String(code == null ? '' : code)
+  if (!src.trim()) {
+    el.innerHTML = ''
+    return
+  }
+  let mermaid
+  try {
+    mermaid = await loadMermaid()
+  } catch (e) {
+    el.innerHTML = errorHtml(src, '图表组件加载失败（' + (e && e.message ? e.message : e) + '）')
+    return
+  }
+  try {
+    await mermaid.parse(src)
+    const { svg } = await mermaid.render('mmd-' + (++renderSeq), src)
+    el.innerHTML = svg
+  } catch (e) {
+    el.innerHTML = errorHtml(src, e && e.message ? e.message : String(e))
+  }
 }
 
 /**

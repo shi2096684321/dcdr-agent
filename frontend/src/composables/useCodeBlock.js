@@ -28,9 +28,14 @@ export function looksLikeMarkup(code) {
     .test(String(code == null ? '' : code))
 }
 
-/** 该代码块是否提供「运行预览」按钮: 已知可预览语言, 或语言未知但内容像标记语言 */
+/**
+ * 该代码块是否提供一个"打开预览"的按钮。
+ * <p>两类：可执行语言走「运行预览」，mermaid 走「查看图表」；语言未知但内容像标记语言时
+ * 也按可运行处理（模型常忘记写 ```html）。
+ */
 export function canPreviewCode(lang, code) {
   const l = normalizeLang(lang)
+  if (isDiagramLang(l)) return true
   if (PREVIEWABLE.has(l)) return true
   if (!l || l === 'text') return looksLikeMarkup(code)
   return false
@@ -39,6 +44,16 @@ export function canPreviewCode(lang, code) {
 /** 语言展示名(取不到时显示 text) */
 export function langLabel(lang) {
   return normalizeLang(lang) || 'text'
+}
+
+/**
+ * 是否为 mermaid 图表。
+ * <p>图表与"运行预览"是两种不同的东西：前者渲染成一张 SVG 图，后者把代码丢进沙箱 iframe 执行。
+ * 所以这里单列一个判定 —— 不能把 mermaid 塞进 {@link PREVIEWABLE}，否则它会被送进
+ * {@link buildPreviewDoc} 走到"该语言暂不支持在线运行预览"那一支。
+ */
+export function isDiagramLang(lang) {
+  return normalizeLang(lang) === 'mermaid'
 }
 
 /** 内联脚本/样式中若含结束标签会提前截断文档, 需转义(只转义当次内联的内容) */
