@@ -1217,7 +1217,7 @@ springdoc:
     tags-sorter: alpha
     operations-sorter: method
     doc-expansion: none
-  packages-to-scan: com.dcdr.agent.controller,com.dcdr.agent.auth.contorller
+  packages-to-scan: com.dcdr.agent.controller,com.dcdr.agent.auth.controller
   default-flat-param-object: true
 
 # 日志
