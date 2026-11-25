@@ -3539,3 +3539,32 @@ R1「挂起后没有短路本轮」**是我看漏了**：`AgentOrchestrator` 已
 6. 未做（有意）：容器端口映射 / 对外暴露服务（另一类需求）；copy 挂载模式；`auto` 下的多后端打分/择优。
 7. 需要装依赖的部署要显式开 `agent.workspace.exec.container.network-enabled`（默认关）。
 
+
+## V4.0 批 5 沙箱：验证现状（2026-11-25 核查）
+
+不是"要再起一套沙箱" —— 批 5 的 `ContainerExecutor` 复用的就是已在跑的 `dcdr-opensandbox-server`。
+真正缺的是**工具镜像**与**后端开关**，两者都默认不在位：
+
+| 检查 | 结果 |
+|---|---|
+| `docker ps` | `dcdr-opensandbox-server` 在跑（8080 -> 18080，Up 30h） |
+| 健康探测 `http://localhost:18080/health` | **200**（服务可达） |
+| `docker images` | 只有 `dcdr-opensandbox-server:1.1.0`；**没有 `dcdr-agent-sandbox-tools:1`** |
+| 运行日志 | `AutoSandboxExecutor - 容器后端不可用, 本次退回宿主执行: opensandbox-server 不可达(localhost:18080)`（一次，发生于服务刚起/API key 未就绪时） |
+| `agent.workspace.exec.backend` 默认 | `host`（yml 与代码都默认 host） |
+
+结论：**容器后端一次都没有真正执行过命令**。要让 `container`/`auto` 生效需要两步：
+
+```powershell
+# ① 构建工具镜像（Dockerfile 是批 5 新增的，不会自动构建）
+docker build -t dcdr-agent-sandbox-tools:1 sandbox/tools
+
+# ② 打开后端（环境变量或 yml）
+$env:AGENT_WORKSPACE_EXEC_BACKEND = "auto"   # 或 container：不可用直接 503，不降级
+```
+然后跑一次 `workspace_exec`，看工具结果首行：`容器执行` = 验证通过；`宿主执行（容器不可用：…）` = 仍在降级。
+
+### 待办
+- 镜像构建后做端到端验证：容器内 `pwd` 与空间根一致、`sleep 999` 超时后 `docker ps` 无残留容器。
+- 顺带查 `AutoSandboxExecutor` 的"不可达"判定：健康探测 200 时它仍可能因 API key/业务 401 判为不可用，
+  错误归因会让人以为是网络问题（日志里就这么写的）。

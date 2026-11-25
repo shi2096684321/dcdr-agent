@@ -90,8 +90,12 @@ public class ToolsProperties {
         /** 沙箱基础镜像(需自带 python 解释器) */
         private String pythonImage = "python:3.12-slim";
 
-        /** 沙箱存活超时(秒): 到期由服务端自动终止, 作为容器泄漏的兜底 */
-        private int timeoutSeconds = 30;
+        /**
+         * 沙箱存活超时(秒): 到期由服务端自动终止, 作为容器泄漏的兜底。
+         * <p>服务端校验下限为 60 秒(create 请求传更小值会 422), 上限见服务端
+         * sandbox.toml 的 max_sandbox_timeout_seconds。
+         */
+        private int timeoutSeconds = 60;
 
         /** 等待沙箱就绪超时(秒) */
         private int readyTimeoutSeconds = 30;

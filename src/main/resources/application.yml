@@ -1075,13 +1075,13 @@ agent-tools:
   sandbox:
     enabled: ${AGENT_TOOLS_SANDBOX_ENABLED:true}
     domain: ${OPEN_SANDBOX_DOMAIN:localhost:18080}
-    api-key: ${OPEN_SANDBOX_API_KEY:dev-local-key-2026}
+    api-key: ${OPEN_SANDBOX_API_KEY:change-me-in-env}
     protocol: http
     # 经由 Server 代理访问沙箱(客户端无法直连 docker bridge 内网 IP, 必须为 true)
     use-server-proxy: true
     python-image: python:3.12-slim
-    # 沙箱存活超时(秒), 到期由服务端自动终止(兜底防泄漏)
-    timeout-seconds: 30
+    # 沙箱存活超时(秒), 到期由服务端自动终止(兜底防泄漏); 服务端要求 >= 60
+    timeout-seconds: 60
     ready-timeout-seconds: 30
     # 单条命令执行超时(秒), 应小于 timeout-seconds
     execution-timeout-seconds: 10
