@@ -71,4 +71,7 @@ path = "/var/lib/opensandbox/opensandbox.db"
 # 被服务端拒绝(表现为"沙箱创建失败", 应用侧会如实上报而不是悄悄改跑宿主)。
 #   例: allowed_host_paths = ["/data/workspaces"]
 #   只在确实启用容器后端时才加, 且只放行到工作区根目录的父级 —— 不要填 "/"。
-allowed_host_paths = []
+# Windows 实测（2026-11-25）：服务端是 Linux 容器，它会把客户端传来的 "E:/x" 规范成 "/e:/x"，
+# 因此白名单必须按**服务端口径**写（小写盘符 + 前导斜杠），写 "E:/" 会被归一成 "/E:" 而对不上。
+# 生产环境应收窄到具体工作区目录，不要整盘放行。
+allowed_host_paths = ["e:"]

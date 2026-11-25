@@ -3580,3 +3580,33 @@ $env:AGENT_WORKSPACE_EXEC_BACKEND = "auto"   # 或 container：不可用直接 5
   要验"容器执行"需要 Linux 部署。
 - 另一条部署前提：`sandbox/sandbox.toml` 的 `[storage] allowed_host_paths = []`。
   **Linux 上也必须把空间根加进去**，否则服务端拒绝挂载；这条只写在 yml 注释里，没进部署清单。
+
+## V4.0 批 5 第 4 项收口：Windows 上容器后端跑通（2026-11-25 实测）
+
+原结论"Windows 恒不可用"是错的 —— 限制来自"要求宿主与容器同路径"。把挂载点固定成 `/workspace`
+再做双向换算后，Windows 与 Linux 走同一条代码路径（`SandboxPaths`）。
+
+### 实测（Docker Desktop + opensandbox-server 1.1.0，本机 Windows）
+
+| 检查 | 结果 |
+|---|---|
+| 镜像 `dcdr-agent-sandbox-tools:1` | 已构建 1.35GB；git 2.39.5 / node 20.20.2 / python 3.11.2 |
+| 沙箱创建 | 成功（宿主 `e:/program/back-end/dcdr-agent` → 容器 `/workspace`） |
+| `pwd` | `e:\program\back-end\dcdr-agent`（容器内是 `/workspace`，输出已回写成宿主口径） |
+| `ls -a` | 列出 `.git` / `src` / `pom.xml` —— 挂载真实生效 |
+| `sh -c "pwd; ls \| head -3; echo A && echo B"` | 路径 + 3 行 + `A` + `B` —— 管道 / `;` / `&&` / 引号全部生效 |
+
+### 三个只有真机才暴露的坑
+
+1. **白名单口径**：服务端跑在 Linux 容器里，会把客户端传的 `E:/x` 规范成小写 `e:/x`（无前导斜杠），
+   所以 `allowed_host_paths` 必须写 `["e:"]`；写 `"E:/"` 或 `"/e:"` 都对不上。
+   生产要收窄到具体工作区目录，别整盘放行。
+2. **execd 不认 shell**：`command` 是按空格切分的，`sh -c "pwd; ls"` 只跑了 `pwd`。
+   → 改为"写脚本到 `/tmp` + `sh 脚本`"（与 `OpenSandboxService` 同一做法），管道与 `&&` 才生效。
+3. **`WriteEntry.mode` 是 int 且服务端按八进制解析**：`.mode(0755)` 会传 `"493"` 被 500 拒绝。
+   → 不设 mode，用 `sh 脚本` 显式解释，不需要可执行位。
+
+### 遗留
+- 命令里写死的绝对路径（`cd C:\x`）在容器内不成立 —— 工具描述已要求用相对路径。
+- Docker Desktop 对 Windows 目录的 bind mount 有性能折损（`node_modules` 大的项目最明显）。
+- 挂载可写（产物要能写回宿主），容器内以镜像默认用户运行。

@@ -299,9 +299,13 @@ public class WorkspaceProperties {
      * ② 产物由容器直接写回宿主目录, 复制模式下超时崩溃就丢;
      * ③ cwd 两边一致, 报错里的路径不用心算前缀替换。
      * <p>
-     * <b>代价</b>: 宿主必须能把空间根按同名路径挂进容器 —— 这正是 Windows 桌面形态下不成立的原因
-     * ({@code D:\x} 与容器内不存在同名路径)。故 Windows 上容器后端判为不可用, 代码在探测失败时
-     * 诚实降级并留日志, 不假装支持。
+     * <b>为什么不再是"同路径"</b>: 原设计把空间根挂到同一字符串路径，这在 Linux 成立，在 Windows
+     * 不可能 —— Docker 要求容器内 cwd 是 POSIX 绝对路径，{@code -w "E:\..."} 会被直接拒绝。
+     * 而用户群是 Windows 桌面，那就等于这个能力没做。现在改为**固定挂载点 + 双向换算**：
+     * 进容器时把宿主 cwd 换成 {@code mountTarget/相对路径}，出容器时把输出里的
+     * {@code mountTarget} 前缀换回宿主路径（见 {@code SandboxPaths}）。
+     * <p>代价是命令里写死的绝对路径在容器内不成立（提示词要求用相对路径），以及 Docker Desktop
+     * 对 Windows 目录的 bind mount 有明显性能折损（{@code node_modules} 大的项目感知最强）。
      * <p>
      * <b>部署前提</b>: opensandbox-server 的 {@code sandbox.toml} 里 {@code [storage] allowed_host_paths}
      * 默认是空(拒绝一切宿主挂载), 用它做容器后端必须放行空间根所在目录, 否则创建沙箱即被拒。
@@ -346,5 +350,13 @@ public class WorkspaceProperties {
 
         /** 探测 opensandbox-server 可达性的超时(秒); 探测在主链路里, 不能等太久 */
         private int probeTimeoutSeconds = 2;
+
+        /**
+         * 空间根在容器内的挂载点（V4.0 批 5④）。
+         * <p>固定值而不是"宿主同路径"：Windows 上不存在能同名的路径（见类注释）。
+         * Linux 上用它同样成立，只是输出里的路径会经过一次回写 —— 统一口径比按平台分叉更好维护。
+         * <p>必须是绝对路径；末尾斜杠会被归一掉。
+         */
+        private String mountTarget = "/workspace";
     }
 }

@@ -5,6 +5,7 @@ import com.alibaba.opensandbox.sandbox.config.ConnectionConfig;
 import com.alibaba.opensandbox.sandbox.domain.models.execd.executions.Execution;
 import com.alibaba.opensandbox.sandbox.domain.models.execd.executions.OutputMessage;
 import com.alibaba.opensandbox.sandbox.domain.models.execd.executions.RunCommandRequest;
+import com.alibaba.opensandbox.sandbox.domain.models.execd.filesystem.WriteEntry;
 import com.alibaba.opensandbox.sandbox.domain.models.sandboxes.Host;
 import com.alibaba.opensandbox.sandbox.domain.models.sandboxes.NetworkPolicy;
 import com.alibaba.opensandbox.sandbox.domain.models.sandboxes.Volume;
@@ -31,17 +32,18 @@ import java.util.Map;
  * 换成 {@code docker run} 等于把"能给宿主 docker 下命令"这张牌发回给业务进程, 而沙箱的价值恰恰是把它收走。
  * 代价是容器能力依赖 opensandbox-server 在场 —— 它不在, {@code auto} 退回宿主并明示。
  *
- * <h2>挂载: 同一路径的 bind mount</h2>
- * {@code Volume.host(path).mountPath(path)} —— 宿主与容器内路径一模一样, 因此 cwd 不需要换算,
- * 命令里写死的相对/绝对路径、报错里的文件名两边对得上, 产物也是容器直接写回宿主目录。
- * 不采用"复制进容器"的口径, 理由见 {@link WorkspaceProperties.ContainerConfig}。
+ * <h2>挂载: 固定挂载点 + 双向路径换算</h2>
+ * {@code Volume.host(宿主路径).mountPath(/workspace)} —— 不再要求两侧同路径。
+ * 原因是 Windows：Docker 要求容器内 cwd 是 POSIX 绝对路径，{@code -w "E:\..."} 会被直接拒绝，
+ * 而用户群是 Windows 桌面，按"只有 Linux 能用"交付等于没做。
+ * <p>
+ * 换算由 {@link SandboxPaths} 负责：进容器时宿主 cwd → {@code /workspace/相对路径}；
+ * 出容器时把输出里的 {@code /workspace} 前缀换回宿主路径 —— 这样模型看到的路径与
+ * {@code workspace_read} 等文件工具用的是同一套，它照着改文件时不会对不上。
  * <p>
  * <b>部署前提</b>: opensandbox-server 的 {@code sandbox.toml} 里 {@code [storage] allowed_host_paths}
- * 默认是空(拒绝一切宿主挂载), 必须放行空间根所在目录, 否则 {@link #open} 会被服务端拒绝。
- *
- * <h2>Windows 不假装支持</h2>
- * 桌面形态下宿主是 {@code D:\...}, 容器里不可能存在同名路径(Docker Desktop 的文件共享会改变语义与权限),
- * 所以 {@link #available} 直接判不可用并给出原因 —— 而不是"挂上去看看, 也许能跑"。
+ * 默认是空(拒绝一切宿主挂载), 必须放行空间根所在目录（Windows 上是 {@code E:\...} 这种宿主路径），
+ * 否则 {@link #open} 会被服务端拒绝。
  */
 @Slf4j
 @Component
@@ -50,6 +52,22 @@ public class OpenSandboxSessionFactory implements SandboxSessionFactory {
 
     /** 挂载点名字: 只影响服务端侧的资源标识, 与路径无关 */
     private static final String WORKSPACE_VOLUME_NAME = "workspace";
+
+    /** 每条命令落成的脚本路径(容器内 /tmp, 随容器销毁) */
+    private static final String COMMAND_SCRIPT_PATH = "/tmp/dcdr-cmd.sh";
+    /**
+     * 命令 → shell 脚本正文。
+     * <p>两个必须做的处理:
+     * <ul>
+     *   <li>CRLF 换行会让 sh 把 {@code \r} 当成命令的一部分（报 {@code command not found}），统一成 LF；</li>
+     *   <li>末尾补换行：最后一行没有换行时，某些 sh 实现会丢掉最后一条命令。</li>
+     * </ul>
+     * 不做引号转义 —— 命令本来就是要交给 shell 的原文。
+     */
+    static String toShellScript(String command) {
+        String text = command == null ? "" : command.replace("\r\n", "\n").replace('\r', '\n');
+        return text.endsWith("\n") ? text : text + "\n";
+    }
 
     /** 连接超时冗余(秒): 覆盖沙箱创建 + 就绪等待 + 执行 */
     private static final int CONNECTION_TIMEOUT_MARGIN_SECONDS = 30;
@@ -60,10 +78,8 @@ public class OpenSandboxSessionFactory implements SandboxSessionFactory {
 
     @Override
     public boolean available(StringBuilder reason) {
-        if (isWindows()) {
-            reason.append("Windows 桌面形态下宿主路径无法与容器内路径一致(见 docs/24 第 15.2 节 ②)");
-            return false;
-        }
+        // Windows 不再直接判死: 改成固定挂载点 + 路径换算后，Windows 与 Linux 走同一条代码路径。
+        // 这里只判"服务端在不在"，镜像/挂载白名单/权限由 open() 报出真实原因。
         String host = hostOf(domain());
         int port = portOf(domain());
         int timeoutMillis = Math.max(1, workspaceProperties.getExec().getContainer().getProbeTimeoutSeconds()) * 1000;
@@ -82,12 +98,13 @@ public class OpenSandboxSessionFactory implements SandboxSessionFactory {
     @Override
     public SandboxSession open(Path workspaceRoot, int timeoutSeconds) {
         WorkspaceProperties.ContainerConfig container = workspaceProperties.getExec().getContainer();
-        String mountPath = workspaceRoot.toString();
+        String hostPath = SandboxPaths.hostPathForMount(workspaceRoot);
+        String mountTarget = container.getMountTarget();
         Sandbox.Builder builder = Sandbox.builder()
                 .connectionConfig(connectionConfig())
                 .image(container.getImage())
                 .resource(Map.of("cpu", container.getCpus(), "memory", container.getMemory()))
-                .volume(workspaceVolume(mountPath))
+                .volume(workspaceVolume(hostPath, mountTarget))
                 // 沙箱存活超时: 服务端到期强杀, 覆盖 JVM 崩溃/网络断开导致 kill() 没发出去的场景
                 .timeout(Duration.ofSeconds((long) timeoutSeconds + container.getLifetimeMarginSeconds()))
                 .readyTimeout(Duration.ofSeconds(container.getReadyTimeoutSeconds()));
@@ -99,8 +116,9 @@ public class OpenSandboxSessionFactory implements SandboxSessionFactory {
         try {
             Sandbox sandbox = builder.build();
             // 容器 id 单独记一行: kill 失败时要靠它去宿主上找残留
-            log.info("容器后端已创建沙箱 {}: 空间根 {} 挂载到同一路径", sandbox.getId(), mountPath);
-            return new SdkSession(sandbox);
+            log.info("容器后端已创建沙箱 {}: 宿主 {} → 容器 {}{}", sandbox.getId(), hostPath, mountTarget,
+                    isWindows() ? "（Windows 路径映射）" : "");
+            return new SdkSession(sandbox, workspaceRoot, mountTarget);
         } catch (SandboxUnavailableException e) {
             throw e;
         } catch (Exception e) {
@@ -110,14 +128,17 @@ public class OpenSandboxSessionFactory implements SandboxSessionFactory {
     }
 
     /**
-     * 空间根的挂载定义: 宿主路径 == 容器内路径, 可写。
-     * <p>抽成包级静态方法是为了能被单测直接断言(不能靠"起个容器看看"来验证路径映射)。
+     * 空间根的挂载定义: 宿主路径 → 容器内固定挂载点, 可写。
+     * <p>抽成包级静态方法是为了能被单测直接断言(不能靠"起个容器看看"来验证挂载与映射)。
+     *
+     * @param hostPath    宿主绝对路径(Windows 已转正斜杠, 见 {@link SandboxPaths#hostPathForMount})
+     * @param mountTarget 容器内挂载点, 由 {@code agent.workspace.exec.container.mount-target} 配置
      */
-    static Volume workspaceVolume(String path) {
+    static Volume workspaceVolume(String hostPath, String mountTarget) {
         return Volume.builder()
                 .name(WORKSPACE_VOLUME_NAME)
-                .host(Host.of(path))
-                .mountPath(path)
+                .host(Host.of(hostPath))
+                .mountPath(mountTarget)
                 .readOnly(false)
                 .build();
     }
@@ -184,9 +205,14 @@ public class OpenSandboxSessionFactory implements SandboxSessionFactory {
     private final class SdkSession implements SandboxSession {
 
         private final Sandbox sandbox;
+        /** 宿主空间根: 用于把宿主 cwd 换算成容器内路径, 以及把输出里的挂载点换回来 */
+        private final Path workspaceRoot;
+        private final String mountTarget;
 
-        private SdkSession(Sandbox sandbox) {
+        private SdkSession(Sandbox sandbox, Path workspaceRoot, String mountTarget) {
             this.sandbox = sandbox;
+            this.workspaceRoot = workspaceRoot;
+            this.mountTarget = mountTarget;
         }
 
         @Override
@@ -197,9 +223,21 @@ public class OpenSandboxSessionFactory implements SandboxSessionFactory {
                 // 不指定 uid/gid(与 code_interpreter 的 65534=nobody 不同): 这里要往 bind mount 的
                 // 空间根里写产物, 以 nobody 跑在绝大多数宿主目录上会直接 Permission denied。
                 // 代价: POSIX 宿主上新生成的文件属主是容器内用户(镜像默认 root), 部署时需接受这一点。
+                // 宿主 cwd → 容器内 cwd: Windows 上两者必然不同（见 SandboxPaths），Linux 上也会变成
+                // /workspace/相对路径 —— 统一口径，避免"Linux 能跑、Windows 不能"的分叉
+                String containerCwd = SandboxPaths.containerPath(workspaceRoot, cwd, mountTarget);
+                // 命令落成脚本再执行: execd 对 command 是按空格切分的（实测 `sh -c "pwd; ls"` 只跑了 pwd），
+                // 直接传原文会让管道、&&、引号全部失效 —— 而"跑构建"恰恰离不开这些。
+                // 与 OpenSandboxService 同一个做法（写文件 + 执行解释器），也顺带解决 PATH 查找。
+                // 不设 mode: 用 `sh 脚本` 显式解释，不需要可执行位；
+                // 而 SDK 的 mode 是 int，服务端按八进制解析（传 493 会 500），少一个坑
+                sandbox.files().write(List.of(WriteEntry.builder()
+                        .path(COMMAND_SCRIPT_PATH)
+                        .data(toShellScript(command))
+                        .build()));
                 execution = sandbox.commands().run(RunCommandRequest.builder()
-                        .command(command)
-                        .workingDirectory(cwd.toString())
+                        .command("sh " + COMMAND_SCRIPT_PATH)
+                        .workingDirectory(containerCwd)
                         .timeout(Duration.ofSeconds(timeoutSeconds))
                         .build());
             } catch (Exception e) {
@@ -236,6 +274,9 @@ public class OpenSandboxSessionFactory implements SandboxSessionFactory {
                 }
             }
             String text = output.toString();
+            // 容器里的 /workspace/... 换回宿主路径: 模型下一步会拿这个路径去调 workspace_read,
+            // 不换的话它按 /workspace 读文件，在宿主上根本不存在
+            text = SandboxPaths.toHostPath(text, mountTarget, workspaceRoot);
             // 按字符截而不是按字节截: 砍在多字节字符中间会留下替换字符, 而服务层的编码判定
             // 恰好用"解出 U+FFFD = 不是合法 UTF-8"来识别 GBK —— 那会导致整段输出被误判成 GBK
             int maxChars = SandboxExecutor.MAX_OUTPUT_BYTES / 3;

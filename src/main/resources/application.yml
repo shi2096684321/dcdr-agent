@@ -178,6 +178,11 @@ agent:
         # 每个沙箱是一个容器，不设闸会把宿主内存打满
         max-concurrent: 2
         probe-timeout-seconds: 2
+        # 空间根在容器内的挂载点。Windows 上不可能与宿主同路径（Docker 要求 POSIX 绝对 cwd，
+        # `-w "E:\..."` 会被直接拒绝），所以固定挂到 /workspace：进容器时换算 cwd，
+        # 出容器时把输出里的 /workspace 回写成宿主路径（见 SandboxPaths）。
+        # 代价：命令里写死的绝对路径（cd C:\x）在容器内不成立，工具描述已要求用相对路径。
+        mount-target: ${AGENT_WORKSPACE_EXEC_CONTAINER_MOUNT:/workspace}
 
   # ── 命令审批通道（V4.0 批 3）──────────────────────────────────────
   # inline（默认）= 批 2 的 A 形态：拦截 → 本轮结束 → 用户答复 → 模型下一轮凭凭证重发同一条命令。
