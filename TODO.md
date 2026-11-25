@@ -3347,3 +3347,59 @@ R1「挂起后没有短路本轮」**是我看漏了**：`AgentOrchestrator` 已
 - 全量回归：**989 通过 / 0 失败 / 0 错误 / 2 跳过**（基线 969 + 20），`BUILD SUCCESS`。
 - 前端 `npm run build` 通过（仅既有 chunk 体积警告）。
 - 端到端（真模型派子任务）未跑：默认开关关着，开启后建议在测试空间先派一个只读子任务验证报告形态。
+
+## V4.0 批 5 ①②：产物导出 + 跨会话改动汇总（2026-11-25）
+
+**背景**：`docs/24` 表 2 的两行（产物导出 = 应该档；跨会话改动汇总 = 可砍档，本批做掉）。
+批 3 已经有了"空间里有哪些产物"，这一批解决"怎么拿走"和"最近改了什么"。
+
+### 已实现
+- 单文件下载 `GET /api/workspaces/{id}/download?path=`：`attachment` + RFC 5987 文件名，
+  一律 `application/octet-stream` + `nosniff`，**二进制放行**（用户要的就是原文件），
+  上限 `agent.workspace.max-download-file-size`（默认 50MB）。
+- 打包导出 `POST /api/workspaces/{id}/artifacts/export`，body `{paths, days?}`；
+  `paths` 为空按产物口径（`added && 未撤回`）导全部。**POST 而不是 GET 带一长串 path**：
+  URL 长度在代理层只有 2KB 级，产物一多就被截断，表现是"压缩包缺文件"。
+- zip：条目名用**相对空间根的路径**，拒 `..` / 绝对路径 / 盘符，同名去重；上限 200 条目 / 500MB。
+- 流式：先在 `boundedElastic` 上把 zip 写进临时文件，再以 `Flux<DataBuffer>` 分块流出，
+  `doFinally` 删临时文件 —— 所有校验（存在性、条目数、体积）都在写响应头**之前**完成。
+- 跨会话改动汇总 `GET /api/workspaces/{id}/activity?days=7`：
+  `{sessionId, sessionTitle, at, items:[{path, changeType, opId}]}`，时间倒序；
+  含 `modified/deleted`（这是它不复用产物接口的理由）；`days` 超过 365 夹到 365；
+  已撤回/已失败的记录与已删会话都不出现。**只读，没有任何撤回入口**。
+- 前端空间主页：产物行加「下载」、顶部加多选 +「全选」+「导出所选」（无产物时禁用，
+  不用点出一个空 zip）、右侧新增「最近改动」tab（条目点击复用 `open-session` 跳会话，
+  条目常驻显示 `opId` 供排查）。
+- 配置：`agent.workspace.max-download-file-size / max-export-bytes / max-export-entries`。
+
+### 关键设计决策
+- **不新建导出记录表**：导出是即时动作，不需要审计到"谁导了哪个文件"的程度；
+  真要审计，`WorkspaceAuditor` 记一条摘要即可，不值得一张表。
+- **打包用 POST**：见上（URL 截断 = 静默缺文件，比多一个接口糟得多）。
+- **汇总不复用产物接口**：产物只认 `added`，而"最近改了什么"必须包含 `modified/deleted`。
+  两个问题不同，为省一个接口把语义揉在一起会让两边都答不准。
+- **不建汇总表**：journal 是 append-only 事实源；派生表要处理"写日志成功、写汇总失败"
+  与"撤回后如何同步"，而单空间条目只有几百级，每次扫一遍完全够快。
+- **不提供跨会话撤回**：撤回是会话粒度的操作，跨会话立刻遇到"谁撤谁"（`docs/21` 第 6.4 节）。
+- **下载与预览同源**：同一条 `WorkspacePathResolver` READ 解析 + 同一个磁盘文件；
+  差别只在准入（预览拒二进制、2MB；下载放行、50MB），不是两套读取实现。
+- **临时文件 + 清理**：边生成边流拿不到 `Content-Length`，且错误只能发生在响应已提交之后
+  （第 137 个文件超限时既不能 400 也不能改正文，只能断连 → 用户拿到坏 zip）。
+- **会话标题取自 `sessions` 表**：标题的唯一事实源（可改名），且"会话还在不在"必须和标题
+  一起判 —— 已删会话的条目前端点了没地方跳。
+- **超限一律业务码 400 + 明确文案**：不静默截断。少给几个文件比直接说"太多了"更糟。
+
+### 验证
+- 新增 `WorkspaceExportServiceTest`(15) + `WorkspaceActivityServiceTest`(6) +
+  `WorkspaceExportControllerTest`(3) = **24 个用例**，全部通过。
+  覆盖：路径穿越（`../` / 绝对路径）/ 单文件超限 / 条目数与总体积超限 / zip 内路径为相对路径
+  且无 `..` 与绝对路径 / 同名去重 / 下载字节与预览一致 / 二进制下载放行 /
+  activity 的会话聚合（含 modified·deleted）与时间窗 / `days` 夹到 365 / 已撤回与已删会话不出现 /
+  Content-Disposition 的 RFC 5987 编码。
+- 前端 `npm run build` 通过（仅既有 chunk 体积警告）。
+- 全量后端回归在本轮被打断未跑完，下次开工先补 `mvn -o test` 一次。
+
+### 遗留
+- 导出没有"进度/取消"：500MB 级打包期间只有等待，取消靠浏览器断开（服务端 `doFinally` 会删临时文件）。
+- 命令执行产生的文件仍不在 journal 里（批 1 已声明），因此也不会出现在产物与改动汇总中。
+- activity 的会话分组上限 50、每组 100 条：单空间正常量级远达不到，超了是截断不是分页。

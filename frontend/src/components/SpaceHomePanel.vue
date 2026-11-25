@@ -36,25 +36,75 @@
           </div>
         </div>
 
-        <!-- 产物：跨会话聚合 added && 未撤回。没有撤回入口 —— 跨会话撤回会遇到"谁撤谁" -->
+        <!-- 右侧两栏: 产物（可导出）+ 最近改动（只读，不含撤回入口） -->
         <div class="sh-col sh-artifacts">
-          <div class="sh-col-head">
-            <span>产物（最近 {{ days }} 天）</span>
-            <span class="sh-count">{{ artifacts.length }}</span>
+          <div class="sh-tabs">
+            <button class="sh-tab" :class="{ active: tab === 'artifacts' }" type="button"
+                    @click="tab = 'artifacts'">产物（最近 {{ days }} 天）</button>
+            <button class="sh-tab" :class="{ active: tab === 'activity' }" type="button"
+                    @click="switchToActivity">最近改动</button>
           </div>
-          <div class="sh-art-body">
-            <div v-if="!artifacts.length" class="sh-hint">这个空间还没有产物。产物 = 会话里新建且未撤回的文件。</div>
-            <div v-for="(a, i) in artifacts" :key="a.sessionId + '_' + a.path + '_' + i" class="sh-art">
-              <div class="sh-art-path" :title="a.path">{{ a.path }}</div>
-              <div class="sh-art-meta">
-                <span class="sh-art-session" :title="a.sessionTitle">{{ a.sessionTitle }}</span>
-                <span class="mono">{{ formatTime(a.createdAt) }}</span>
-                <span class="sh-spacer"></span>
-                <button class="sh-link" type="button" @click="openPreview(a.path)">预览</button>
-                <button class="sh-link" type="button" @click="$emit('open-session', a.sessionId)">打开会话</button>
+
+          <template v-if="tab === 'artifacts'">
+            <div class="sh-col-head">
+              <label class="sh-check" :title="artifacts.length ? '全选 / 全不选' : '没有产物可选'">
+                <input type="checkbox" :checked="allSelected" :disabled="!artifacts.length"
+                       @change="toggleAll" />
+                全选
+              </label>
+              <span class="sh-count">{{ artifacts.length }}</span>
+              <!-- 无产物时禁用: 否则会点出一个空 zip, 用户以为导出成功了 -->
+              <button class="sh-btn" type="button"
+                      :disabled="!selectedPaths.length || exporting"
+                      :title="selectedPaths.length ? '打包下载所选产物' : '先勾选要导出的产物'"
+                      @click="exportSelected">{{ exporting ? '打包中…' : '导出所选' }}</button>
+            </div>
+            <div class="sh-art-body">
+              <div v-if="!artifacts.length" class="sh-hint">这个空间还没有产物。产物 = 会话里新建且未撤回的文件。</div>
+              <div v-for="(a, i) in artifacts" :key="a.sessionId + '_' + a.path + '_' + i" class="sh-art">
+                <div class="sh-art-path" :title="a.path">
+                  <input type="checkbox" :checked="selectedPaths.includes(a.path)" @change="toggleOne(a.path)" />
+                  <span class="sh-path-text">{{ a.path }}</span>
+                </div>
+                <div class="sh-art-meta">
+                  <span class="sh-art-session" :title="a.sessionTitle">{{ a.sessionTitle }}</span>
+                  <span class="mono">{{ formatTime(a.createdAt) }}</span>
+                  <span class="sh-spacer"></span>
+                  <button class="sh-link" type="button" @click="openPreview(a.path)">预览</button>
+                  <button class="sh-link" type="button" @click="download(a.path)">下载</button>
+                  <button class="sh-link" type="button" @click="$emit('open-session', a.sessionId)">打开会话</button>
+                </div>
               </div>
             </div>
-          </div>
+          </template>
+
+          <template v-else>
+            <div class="sh-col-head">
+              <span>最近 {{ activityDays }} 天</span>
+              <span class="sh-count">{{ activities.length }} 个会话</span>
+            </div>
+            <div class="sh-art-body">
+              <!-- 只读：撤回是会话粒度的操作, 跨会话会遇到"谁撤谁", 所以这里不提供任何撤回按钮 -->
+              <div class="sh-hint">只读汇总。要撤回请回到对应会话 —— 这里不提供撤回。</div>
+              <div v-if="activityLoading" class="sh-hint">读取中…</div>
+              <div v-else-if="!activities.length" class="sh-hint">最近 {{ activityDays }} 天这个空间没有改动。</div>
+              <div v-for="g in activities" :key="g.sessionId" class="sh-act-group">
+                <div class="sh-act-head">
+                  <span class="sh-art-session" :title="g.sessionTitle">{{ g.sessionTitle }}</span>
+                  <span class="mono">{{ formatTime(g.at) }}</span>
+                  <span class="sh-spacer"></span>
+                  <button class="sh-link" type="button" @click="$emit('open-session', g.sessionId)">打开会话</button>
+                </div>
+                <div v-for="(it, i) in g.items" :key="g.sessionId + '_' + i" class="sh-act-item"
+                     :title="'跳到这次改动的会话'" @click="$emit('open-session', g.sessionId)">
+                  <span class="sh-act-type" :class="it.changeType">{{ changeLabel(it.changeType) }}</span>
+                  <span class="sh-act-path" :title="it.path">{{ it.path }}</span>
+                  <!-- opId 常驻: 条目跳不过去时(会话被删/日志来自别处)靠它排查 -->
+                  <span class="sh-opid mono" :title="'opId: ' + it.opId">{{ it.opId }}</span>
+                </div>
+              </div>
+            </div>
+          </template>
         </div>
       </div>
 
@@ -77,14 +127,19 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   listWorkspaces,
   getWorkspaceTree,
   getWorkspaceArtifacts,
-  readWorkspaceFile
+  readWorkspaceFile,
+  downloadWorkspaceFile,
+  exportWorkspaceArtifacts,
+  getWorkspaceActivity
 } from '@/api/workspaces'
+import { extractMessage } from '@/api/http'
+import { downloadBlob } from '@/utils/zip'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -96,6 +151,10 @@ const emit = defineEmits(['update:visible', 'open-session'])
 const workspaces = ref([])
 const workspaceId = ref('')
 const days = 30
+/** 「最近改动」的窗口：7 天是"扫一眼最近做了什么"，与产物默认 30 天不同 */
+const activityDays = 7
+/** 右侧栏当前 tab */
+const tab = ref('artifacts')
 
 /** 已展开的目录 + 每个目录的子项缓存（懒加载：展开一层查一层） */
 const expanded = ref(new Set())
@@ -104,6 +163,17 @@ const treeTruncated = ref(false)
 const treeLoading = ref(false)
 
 const artifacts = ref([])
+/** 导出勾选的路径。用数组而不是 Set：模板里的 v-model/contains 判断更直白，条数本来就不多 */
+const selectedPaths = ref([])
+const exporting = ref(false)
+const allSelected = computed(
+  () => artifacts.value.length > 0 && selectedPaths.value.length === artifacts.value.length
+)
+
+/** 「最近改动」按会话分组；只读，不含撤回入口 */
+const activities = ref([])
+const activityLoading = ref(false)
+
 const previewPath = ref('')
 const preview = ref(null)
 const previewLoading = ref(false)
@@ -199,6 +269,69 @@ async function loadArtifacts() {
   } catch (e) {
     artifacts.value = []
   }
+  // 勾选跟着列表走: 重载后留着旧路径, 会让"导出所选"带上已经不存在的文件
+  selectedPaths.value = []
+}
+
+function toggleOne(path) {
+  const i = selectedPaths.value.indexOf(path)
+  if (i >= 0) selectedPaths.value.splice(i, 1)
+  else selectedPaths.value.push(path)
+}
+
+function toggleAll() {
+  selectedPaths.value = allSelected.value ? [] : artifacts.value.map((a) => a.path)
+}
+
+/** 单文件下载: 与预览同一条路径、同一份字节(后端同一个解析器 + 同一个文件) */
+async function download(path) {
+  try {
+    const { blob, filename } = await downloadWorkspaceFile(workspaceId.value, path)
+    downloadBlob(blob, filename || path.split('/').pop())
+  } catch (e) {
+    ElMessage.error(extractMessage(e) || '下载失败')
+  }
+}
+
+/**
+ * 导出所选（服务端打 zip）。
+ * 用 POST 而不是把路径拼进 URL：产物一多 URL 就被代理截断，表现是「压缩包缺文件」。
+ */
+async function exportSelected() {
+  if (!selectedPaths.value.length) return
+  exporting.value = true
+  try {
+    const paths = [...selectedPaths.value]
+    const { blob, filename } = await exportWorkspaceArtifacts(workspaceId.value, paths, days)
+    downloadBlob(blob, filename || 'artifacts.zip')
+  } catch (e) {
+    ElMessage.error(extractMessage(e) || '导出失败')
+  } finally {
+    exporting.value = false
+  }
+}
+
+function changeLabel(type) {
+  if (type === 'added') return '新建'
+  if (type === 'deleted') return '删除'
+  return '修改'
+}
+
+function switchToActivity() {
+  tab.value = 'activity'
+  loadActivity()
+}
+
+async function loadActivity() {
+  if (!workspaceId.value) return
+  activityLoading.value = true
+  try {
+    activities.value = await getWorkspaceActivity(workspaceId.value, activityDays) || []
+  } catch (e) {
+    activities.value = []
+  } finally {
+    activityLoading.value = false
+  }
 }
 
 async function openPreview(path) {
@@ -223,7 +356,9 @@ function closePreview() {
 async function onWorkspaceChange() {
   closePreview()
   artifacts.value = []
+  activities.value = []
   await Promise.all([loadRoot(), loadArtifacts()])
+  if (tab.value === 'activity') await loadActivity()
 }
 
 watch(() => props.visible, async (v) => {
@@ -287,10 +422,48 @@ watch(() => props.visible, async (v) => {
 .sh-hint { padding: 8px 12px; font-size: 11px; color: var(--dcdr-text-3); }
 
 .sh-art { padding: 8px 12px; border-bottom: 1px solid var(--dcdr-border); }
-.sh-art-path { font-size: 12px; color: var(--dcdr-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-art-path {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--dcdr-text-1); min-width: 0;
+}
+.sh-path-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-art-meta { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: 10.5px; color: var(--dcdr-text-3); }
 .sh-art-session { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-spacer { flex: 1; }
+
+/* tab: 产物（可导出）/ 最近改动（只读） */
+.sh-tabs { display: flex; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-surface-faint); }
+.sh-tab {
+  border: none; background: transparent; cursor: pointer; padding: 5px 8px; font-size: 11px;
+  color: var(--dcdr-text-3); border-bottom: 2px solid transparent;
+}
+.sh-tab.active { color: var(--dcdr-text-1); border-bottom-color: var(--dcdr-accent); }
+.sh-check { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.sh-btn {
+  border: 1px solid var(--dcdr-border); border-radius: 6px; background: var(--dcdr-surface-2);
+  color: var(--dcdr-text-1); font-size: 10.5px; padding: 2px 8px; cursor: pointer;
+}
+.sh-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* 最近改动: 按会话分组, 条目点击回到对应会话 */
+.sh-act-group { padding: 6px 12px 2px; }
+.sh-act-head {
+  display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--dcdr-text-2);
+  padding-bottom: 3px;
+}
+.sh-act-item {
+  display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 8px; cursor: pointer;
+  font-size: 11.5px; color: var(--dcdr-text-2); border-left: 2px solid var(--dcdr-border);
+}
+.sh-act-item:hover { background: var(--dcdr-hover); }
+.sh-act-type { flex: none; font-size: 10px; padding: 0 4px; border-radius: 4px; background: var(--dcdr-surface-2); color: var(--dcdr-text-3); }
+.sh-act-type.added { color: #2e7d32; }
+.sh-act-type.deleted { color: #c62828; }
+.sh-act-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-opid {
+  margin-left: auto; flex: none; font-size: 9.5px; color: var(--dcdr-text-3);
+  max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 
 .sh-preview {
   flex: none; max-height: 45%; display: flex; flex-direction: column;

@@ -12,7 +12,12 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
@@ -46,6 +51,10 @@ public class WorkspaceController {
     private final com.dcdr.agent.workspace.WorkspaceBrowserService browserService;
     /** V4.0 批 3: 跨会话产物聚合 */
     private final com.dcdr.agent.workspace.WorkspaceArtifactService artifactService;
+    /** V4.0 批 5: 产物导出(单文件 / 打包) */
+    private final com.dcdr.agent.workspace.WorkspaceExportService exportService;
+    /** V4.0 批 5: 跨会话改动汇总(只读) */
+    private final com.dcdr.agent.workspace.WorkspaceActivityService activityService;
 
     /**
      * 把阻塞的业务调用切到 {@code boundedElastic} 后执行。
@@ -135,6 +144,83 @@ public class WorkspaceController {
         return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
             com.dcdr.agent.entity.WorkspaceEntity ws = workspaceService.requireOwned(id, ctx.userId(), ctx.admin());
             return Result.success(browserService.read(ws, path));
+        }));
+    }
+
+    // ===== 产物导出 + 改动汇总(V4.0 批 5) =====
+
+    /** 打包导出请求体: paths 为空表示"按 days 导全部产物" */
+    public record ExportRequest(List<String> paths, Integer days) {
+    }
+
+    @Operation(summary = "下载空间内单个文件",
+            description = "原样流式返回文件字节(二进制同样放行 —— 用户要的就是原文件), "
+                    + "与预览共用同一套路径校验。上限 agent.workspace.max-download-file-size(默认 50MB)")
+    @ApiResponse(responseCode = "200", description = "文件字节流(Content-Disposition: attachment)")
+    @ApiResponse(responseCode = "400", description = "路径非法 / 文件过大(业务码, 响应体为 JSON)")
+    @GetMapping("/{id}/download")
+    public Mono<ResponseEntity<Flux<DataBuffer>>> download(
+            @Parameter(description = "空间 ID", required = true) @PathVariable String id,
+            @Parameter(description = "相对空间根的文件路径", required = true) @RequestParam String path) {
+        return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
+            com.dcdr.agent.entity.WorkspaceEntity ws = workspaceService.requireOwned(id, ctx.userId(), ctx.admin());
+            com.dcdr.agent.workspace.WorkspaceExportService.Download file = exportService.forDownload(ws, path);
+            return ResponseEntity.ok()
+                    // 文件名可能含中文/空格: 头里必须走 RFC 5987, 否则浏览器丢掉整个头、改用 URL 末段
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            com.dcdr.agent.workspace.WorkspaceExportService.contentDisposition(file.name()))
+                    .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(file.size()))
+                    // 一律 octet-stream: 用户可控内容不做内联渲染(HTML/SVG 在本站源内执行会变成存储型 XSS)
+                    .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                    .header("X-Content-Type-Options", "nosniff")
+                    .body(com.dcdr.agent.workspace.WorkspaceExportService.stream(file.file()));
+        }));
+    }
+
+    @Operation(summary = "打包导出产物(zip)",
+            description = "**POST 而不是 GET 带一串 path**: URL 长度在代理层只有 2KB 级, 产物一多就被截断, "
+                    + "表现是'导出的压缩包缺文件'。body {paths: [...], days?: 30}; paths 为空按 days 导全部产物。"
+                    + "zip 内条目用相对空间根的路径, 不允许 .. 与绝对路径, 同名去重。"
+                    + "上限: 单次 500MB / 200 条目(agent.workspace.export.*)")
+    @ApiResponse(responseCode = "200", description = "zip 字节流")
+    @ApiResponse(responseCode = "400", description = "没有可导出内容 / 超限 / 路径非法(业务码, 响应体为 JSON)")
+    @PostMapping("/{id}/artifacts/export")
+    public Mono<ResponseEntity<Flux<DataBuffer>>> exportArtifacts(
+            @Parameter(description = "空间 ID", required = true) @PathVariable String id,
+            @RequestBody(required = false) ExportRequest request) {
+        List<String> paths = request == null ? List.of() : request.paths();
+        Integer days = request == null ? null : request.days();
+        return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
+            com.dcdr.agent.entity.WorkspaceEntity ws = workspaceService.requireOwned(id, ctx.userId(), ctx.admin());
+            com.dcdr.agent.workspace.WorkspaceExportService.Archive archive = exportService.pack(ws, paths, days);
+            // 临时文件在流结束时删除: 不删就会在系统临时目录里堆出一份完整副本
+            Flux<DataBuffer> body = com.dcdr.agent.workspace.WorkspaceExportService.stream(archive.file())
+                    .doFinally(signal -> com.dcdr.agent.workspace.WorkspaceExportService
+                            .deleteQuietly(archive.file()));
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            com.dcdr.agent.workspace.WorkspaceExportService.contentDisposition(archive.name()))
+                    .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(archive.bytes()))
+                    .contentType(MediaType.parseMediaType("application/zip"))
+                    .header("X-Content-Type-Options", "nosniff")
+                    .body(body);
+        }));
+    }
+
+    @Operation(summary = "跨会话改动汇总(只读)",
+            description = "按会话聚合近 N 天的改动条目: [{sessionId, sessionTitle, at, items:[{path, changeType, opId}]}], "
+                    + "时间倒序。与产物接口的区别: 产物只认 added, 这里包含 modified/deleted。"
+                    + "**不提供撤回** —— 撤回是会话粒度的操作, 跨会话会遇到'谁撤谁'(docs/21 第 6.4 节)")
+    @ApiResponse(responseCode = "200", description = "会话分组列表(时间倒序)")
+    @ApiResponse(responseCode = "404", description = "空间不存在或无权访问")
+    @GetMapping("/{id}/activity")
+    public Mono<Result<List<com.dcdr.agent.workspace.WorkspaceActivityService.SessionActivity>>> activity(
+            @Parameter(description = "空间 ID", required = true) @PathVariable String id,
+            @Parameter(description = "回看天数(默认 7, 超过 365 按 365)")
+            @RequestParam(required = false) Integer days) {
+        return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
+            com.dcdr.agent.entity.WorkspaceEntity ws = workspaceService.requireOwned(id, ctx.userId(), ctx.admin());
+            return Result.success(activityService.list(ws, days));
         }));
     }
 

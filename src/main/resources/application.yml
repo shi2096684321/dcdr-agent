@@ -96,6 +96,17 @@ agent:
     max-entries: 5000
     max-delete-files: 100
     read-timeout-seconds: 5
+    # ── 产物导出（V4.0 批 5）：单文件下载 + 打包 zip ───────────────────────
+    # 三个上限分开配置的理由：它们回答的是三个不同的问题（一个文件能不能下 / 一次能打多大 /
+    #   一次能选几个）。超限一律业务码 400 + 明确文案，不静默截断 —— 用户要的是"全拿走"，
+    #   少给几个文件比直接说"太多了"更糟。
+    # 单文件 50MB：预览的 2MB 是"塞进 JSON"，下载是原样流式，不需要共用一个值；
+    #   再大的文件直接从磁盘取更方便。二进制放行（用户要的就是原文件）。
+    max-download-file-size: ${AGENT_WORKSPACE_MAX_DOWNLOAD_FILE_SIZE:52428800}
+    # 单次打包 500MB：临时 zip 落盘，本机生成秒级；再往上应交由外置存储。
+    max-export-bytes: ${AGENT_WORKSPACE_MAX_EXPORT_BYTES:524288000}
+    # 条目 200：与产物聚合的 MAX_ITEMS 对齐，界面上选不出更大的集合。
+    max-export-entries: ${AGENT_WORKSPACE_MAX_EXPORT_ENTRIES:200}
     # 回收区：app-data（默认，不污染用户仓库）| workspace（同卷 move 为 O(1)）
     trash-location: ${AGENT_WORKSPACE_TRASH_LOCATION:app-data}
     trash-dir: ".workspace-trash"

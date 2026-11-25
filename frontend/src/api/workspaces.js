@@ -72,3 +72,68 @@ export const getWorkspaceArtifacts = (workspaceId, days) =>
 /** 整文件预览（超过上限 / 二进制后端会明确标注，不会给半截乱码） */
 export const readWorkspaceFile = (workspaceId, path) =>
   unwrap(api.get(`/api/workspaces/${workspaceId}/file`, { params: { path } }))
+
+// ===== V4.0 批 5 产物导出 + 跨会话改动汇总（只读）=====
+
+/**
+ * 从 Content-Disposition 里取文件名。
+ * 后端优先给 RFC 5987 的 `filename*=UTF-8''...`（中文/空格只有这种写法才不丢），
+ * `filename="..."` 只是老客户端的兜底。
+ */
+function filenameFromDisposition(header) {
+  if (!header) return ''
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(header)
+  if (star) {
+    try {
+      return decodeURIComponent(star[1])
+    } catch (e) {
+      // 编码坏了就退回兜底名，不能让一个文件名把整次下载变成异常
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(header)
+  return plain ? plain[1] : ''
+}
+
+/**
+ * 二进制响应统一收口。
+ * <p>业务失败时后端返回的仍是 JSON（HTTP 200 + code!=200，全项目口径），
+ * 所以这里必须按 content-type 分流 —— 否则用户会下载到一个内容是
+ * `{"code":400,"message":"文件过大"}` 的 .txt。
+ */
+async function asFile(res, fallbackName) {
+  const type = res?.headers?.['content-type'] || ''
+  if (type.includes('application/json')) {
+    let payload = null
+    try {
+      payload = JSON.parse(await res.data.text())
+    } catch (e) {
+      payload = null
+    }
+    throw new Error(payload?.message || '导出失败')
+  }
+  return {
+    blob: res.data,
+    filename: filenameFromDisposition(res?.headers?.['content-disposition']) || fallbackName
+  }
+}
+
+/** 单个文件下载（二进制也放行：用户要的就是原文件） */
+export const downloadWorkspaceFile = (workspaceId, path) =>
+  api
+    .get(`/api/workspaces/${workspaceId}/download`, { params: { path }, responseType: 'blob' })
+    .then((r) => asFile(r, path.split('/').pop()))
+
+/**
+ * 打包导出（zip）。
+ * 用 POST 而不是 GET 带一长串 path：URL 长度在代理层只有 2KB 级，
+ * 产物一多就被截断，表现为「导出的压缩包缺文件」。
+ * paths 为空表示按 days 导全部产物 —— 但界面上按钮在无产物时是禁用的，不会点出空 zip。
+ */
+export const exportWorkspaceArtifacts = (workspaceId, paths, days) =>
+  api
+    .post(`/api/workspaces/${workspaceId}/artifacts/export`, { paths, days }, { responseType: 'blob' })
+    .then((r) => asFile(r, 'artifacts.zip'))
+
+/** 跨会话改动汇总：按会话分组，时间倒序；只读，不含任何撤回入口 */
+export const getWorkspaceActivity = (workspaceId, days) =>
+  unwrap(api.get(`/api/workspaces/${workspaceId}/activity`, { params: days ? { days } : {} }))

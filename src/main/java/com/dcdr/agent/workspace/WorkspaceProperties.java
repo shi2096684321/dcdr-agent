@@ -101,6 +101,33 @@ public class WorkspaceProperties {
     /** 搜索时向下遍历的最大层数(再深的仓库属于知识库场景, 不该走实时扫描) */
     private int maxDepth = 12;
 
+    // ===== 产物导出(V4.0 批 5) =====
+
+    /**
+     * 单文件下载上限(字节)。
+     * <p>
+     * <b>与 {@link #maxFileSize}(预览 2MB)分开</b>: 预览要把正文塞进响应的 JSON 里, 2MB 已经到顶;
+     * 下载是原样流式输出, 不占服务端内存, 50MB 覆盖得了设计稿、中型压缩包与短音频。
+     * 再大的文件应该直接从磁盘取 —— 这时候浏览器下载也不比拷文件方便。
+     */
+    private long maxDownloadFileSize = 50L * 1024 * 1024;
+
+    /**
+     * 单次打包的原始字节上限。
+     * <p>
+     * 临时 zip 落盘, 实际占用约为原始体积(已压缩素材)到 1/3(纯文本)。500MB 在本地生成是秒级,
+     * 又能覆盖"一次交付一个中等项目"的量级; 再往上就该用外置磁盘而不是浏览器下载。
+     */
+    private long maxExportBytes = 500L * 1024 * 1024;
+
+    /**
+     * 单次打包的条目上限。
+     * <p>
+     * 与 {@code WorkspaceArtifactService.MAX_ITEMS}(200) 保持一致: 产物列表最多展示 200 行,
+     * 界面上选不出更大的集合 —— 上限比列表大只会让"UI 上不可能"的请求在别处通过。
+     */
+    private int maxExportEntries = 200;
+
     /** 单次删除文件数上限 */
     private int maxDeleteFiles = 100;
 
