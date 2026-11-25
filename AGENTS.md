@@ -164,23 +164,21 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 
 ---
 
-## 7. 已知坑（省你一次排查）
+## 7. 已知坑（最常踩的 5 条）
 
 - **Spring Boot 3.3 的 Zipkin 键名是 `management.zipkin.tracing.*`**，写成 3.4 的
   `management.tracing.export.zipkin.*` 会静默失效。
 - **PostgreSQL JPQL**：`(:p IS NULL OR col = :p)` 对 `LocalDateTime` 失效，用 `COALESCE`；
   `CONCAT` 的参数要 `CAST(:p AS string)`。
-- **工具调用结构化输出**必须 `enable_thinking=false`；流式要 thinking 才用 `returnThinking(true)`。
-- **`SecurityContextWebFilter` 刻意不是 `@Component`**（避免双重注册）；同步返回的 Controller
-  上 `@PreAuthorize` 不生效。
-- **LangChain4j 的 `ResponseHandle.cancel()` 曾是空实现**：用户侧能中断，上游流仍在消耗 token
-  （1.19.0 下未复核，改中断逻辑前先看源码）。
 - **`/api/models` 不能加进 permit-paths**：白名单路径不解析 Token，`SecurityContext.getUserId()`
   会恒为 null，用户自定义模型列表就拼不出来。
 - **DashScope embedding**：`text-embedding-v4` 才稳定返回 1536 维；qwen3.x-embedding-flash
   即使传 `dimensions=1536` 也只回 1024，入库必然报维度错。
 - **Windows 下容器后端执行命令恒不可用**（宿主路径与容器内路径无法一致），属设计结论不是配置问题。
-- 搜不到类时先看 `docs/11-代码地图.md` 第 2 节，再搜。
+
+其余坑（工具调用 thinking 开关、`SecurityContextWebFilter` 非 `@Component`、
+`ResponseHandle.cancel()` 空实现、记忆/上下文策略）见 `docs/11-代码地图.md` 第 7 节；
+搜不到类时也先看它的第 2 节包结构速查，再全局搜索。
 
 ---
 
@@ -195,7 +193,7 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 | 查某个版本改了什么 | `docs/RELEASE-*.md` |
 | 看规划（当前 V4.0） | `docs/24-对话与工作模式设计.md` + `docs/25-V4.0批1施工记录.md` |
 | 查历史决策与待办 | `TODO.md`（流水，按主题搜） |
-| 多实例/高可用/备份 | `docs/13` / `docs/16` / `docs/09` |
+| 多实例 / 高可用 / 备份恢复 | `docs/13-部署与高可用.md`（含备份恢复与灾备演练）/ `docs/16-多实例与高可用演练.md` |
 | 全部文档索引 | `docs/README.md` |
 
 ---
