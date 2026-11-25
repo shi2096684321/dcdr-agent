@@ -17,7 +17,7 @@
 
 产品形态：对话即入口，背后是专家（Agent）/ 知识库 RAG / 工作流 DAG / 定时任务 / 多模态生成 /
 成本与链路治理。**V3.4 是最后一个已发版版本；V4.0 的 26 个施工项（批 1–5）均已实现但未发版**
-（状态表见 `docs/24-对话与工作模式设计.md` 的"施工状态总览"）—— 说"当前版本"时别把 pom 的
+（状态表见 `docs/24-V4.0规划文档.md` 的"施工状态总览"）—— 说"当前版本"时别把 pom 的
 4.0.0 当成已发布版本。
 
 ---
@@ -108,7 +108,7 @@ npm run build
 docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 8888 / opensandbox-server 18080
 ```
 
-首次 `docker compose up` 时会自动执行 `docs/sql/v2.0|v3.0|v3.1|v3.2|v3.3|v3.4_schema.sql`，
+首次 `docker compose up` 时会自动执行 `docs/sql/v2.0|v3.0|v3.1|v3.2|v3.3|v3.4|v4.0_schema.sql`，
 不要手工建表。
 
 ### 4.4 密钥与环境变量
@@ -159,12 +159,16 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 - 不擅自重写大文件或做无关重构；改哪里读哪里，用最小 diff。
 - 不硬编码版本号、单价、外部 URL —— 走配置项，并在 yml 里说明。
 - 不为了"更干净"而改动既有的包结构与命名。
-- 不在 `TODO.md` 里补进度表：它是按时间累积的施工流水（近 300KB，只适合按主题搜）；V4.0 的进度看
-  `docs/24-对话与工作模式设计.md` 的"施工状态总览"。
+- 不往 `TODO.md` 里写东西：它只剩一页指引。bug 与踩坑写 `BUGS.md`（按文件开头的模板）；
+  待优化项写 `docs/24-V4.0规划文档.md` 第 17 节；V4.0 进度看同一文件的"施工状态总览"。
+  2026-11-25 之前的施工流水在 `docs/archive/TODO-施工流水-至2026-11-25.md`，只读。
 
 ---
 
 ## 7. 已知坑（最常踩的 5 条）
+
+> **改某个模块前，先在 `BUGS.md` 里搜这个模块名。** 下面只列最常踩的 5 条，完整的现象 / 根因 / 修复都在 `BUGS.md`。
+
 
 - **Spring Boot 3.3 的 Zipkin 键名是 `management.zipkin.tracing.*`**，写成 3.4 的
   `management.tracing.export.zipkin.*` 会静默失效。
@@ -191,8 +195,10 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 | 知道产品做什么、边界在哪 | `docs/15-产品定位.md` |
 | 理解架构与选型理由 | `docs/02-设计说明书.md` |
 | 查某个版本改了什么 | `docs/RELEASE-*.md` |
-| 看规划（当前 V4.0） | `docs/24-对话与工作模式设计.md` + `docs/25-V4.0批1施工记录.md` |
-| 查历史决策与待办 | `TODO.md`（流水，按主题搜） |
+| 看规划（当前 V4.0） | `docs/24-V4.0规划文档.md`（第 18 节是批 1 交付记录） |
+| 查 bug 与踩坑 | `BUGS.md` |
+| 查待优化项 | `docs/24-V4.0规划文档.md` 第 17 节 |
+| 查 2026-11-25 之前的历史决策 | `docs/archive/TODO-施工流水-至2026-11-25.md`（按主题搜） |
 | 多实例 / 高可用 / 备份恢复 | `docs/13-部署与高可用.md`（含备份恢复与灾备演练）/ `docs/16-多实例与高可用演练.md` |
 | 全部文档索引 | `docs/README.md` |
 
