@@ -39,7 +39,9 @@ import java.util.UUID;
  *   <li>输入: 用户消息 + 当前用户可用的 Agent 列表 + 工作流列表 (名称+描述)</li>
  *   <li>输出: JSON {type, target, confidence, reason}</li>
  *   <li>置信度低于阈值时回退普通对话, 避免误路由</li>
- *   <li>{@code agent.v3.smart-routing.enabled=false} 时直接回退, 退化为 V2.3 行为</li>
+ *   <li>{@code agent.v3.smart-routing.enabled=false} 时直接回退, 退化为 V2.3 行为。
+ *       <b>V4.0 起该开关默认 false</b>: 工作模式会话已在入口跳过路由
+ *       ({@code ChatController#shouldSkipRouting}), 对话会话再猜意图收益有限</li>
  * </ul>
  * <p>
  * <b>线程模型</b>: {@link #route} 同步阻塞调用 LLM, 调用方须在 boundedElastic 线程执行。

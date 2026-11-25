@@ -135,8 +135,14 @@ public class V3Properties {
 
     @Data
     public static class SmartRouting {
-        /** 是否启用智能路由; 关闭时退化为 V2.3 行为(普通对话) */
-        private boolean enabled = true;
+        /**
+         * 是否启用智能路由; 关闭时退化为 V2.3 行为(普通对话)。
+         * <p>
+         * V4.0 起<b>默认关闭</b>: 工作模式会话已在 {@code ChatController#shouldSkipRouting}
+         * 跳过路由, 剩下的对话会话再猜一次意图收益有限, 代价却是首字节前多一次 LLM 调用。
+         * 默认关而不是删代码, 是为了"对话即触发工作流"需要时还能一键打开。
+         */
+        private boolean enabled = false;
         /** 置信度阈值, 低于此值回退到普通对话 (0~1) */
         private double confidenceThreshold = 0.6;
         /** 路由用的模型名称(可选, 留空则用系统默认对话模型, 建议用低成本模型) */

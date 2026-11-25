@@ -41,8 +41,8 @@ import java.util.function.Function;
  * 对话接口。
  * <p>
  * V3.0-alpha (F-30 智能路由层): 对话入口集成 IntentRouter, 用户正常说话即可自动命中
- * 工作流 / 单 Agent, 全程无感。可通过 {@code agent.v3.smart-routing.enabled=false} 关闭,
- * 退化为 V2.3 行为。
+ * 工作流 / 单 Agent, 全程无感。<b>V4.0 起 {@code agent.v3.smart-routing.enabled} 默认关闭</b>
+ * (对话/空间两个入口已显式表达用途), 需要时再打开; 关闭时退化为 V2.3 行为。
  * <p>
  * <b>线程模型</b>: 路由 + 工作流执行 + 同步对话均为阻塞 LLM 调用, 必须切到 boundedElastic
  * 线程池, 避免阻塞 reactor-http-nio (项目硬约束)。
@@ -275,7 +275,10 @@ public class ChatController {
     /**
      * 是否跳过智能路由。
      * <p>
-     * 三种情况跳过: 用户已显式选择 Agent 专家 / 消息为空 / <b>会话已是工作模式</b>。
+     * 四种情况跳过: <b>总开关关闭</b> / 用户已显式选择 Agent 专家 / 消息为空 / <b>会话已是工作模式</b>。
+     * <p>
+     * <b>为什么总开关关闭时先判</b>: V4.0 起默认关闭, 关闭后两条分支结果相同, 没必要再为
+     * "要不要路由"查一次会话用途 —— 对话是最高频路径, 一次多余查库没有理由留着。
      * <p>
      * <b>为什么工作模式要跳过</b>: 路由是一次完整的 LLM 调用(秒级, 且发生在首字节之前)。
      * 它的价值是让"普通对话"能对话即触发工作流/专家; 而用户已经手动把会话切到工作模式,
@@ -283,6 +286,8 @@ public class ChatController {
      * {@code getSessionMode} 只查一列, 代价比一次模型调用低两个数量级。
      */
     private boolean shouldSkipRouting(ChatRequest request) {
+        // 总开关关闭时直接跳过, 连会话用途都不必查库(两条分支结果相同)
+        if (!v3Properties.getSmartRouting().isEnabled()) return true;
         if (request.getAgentId() != null && !request.getAgentId().isBlank()) return true;
         if (request.getMessage() == null || request.getMessage().isBlank()) return true;
         return sessionManager.getSessionMode(request.getSessionId()) == SessionMode.AGENT;
