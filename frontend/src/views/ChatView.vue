@@ -312,7 +312,7 @@
               <span class="status-dot"></span>{{ statusHint }}
             </div>
             <!-- 等待首个内容块期间的思考动画: 覆盖准备阶段(记忆召回/知识库检索/图片识别/路由)与首 token 等待 -->
-            <div v-if="streamContent" class="msg-bubble streaming" v-html="renderStreamBubble(streamRenderContent)" @click="onCodeClick"></div>
+            <div v-if="streamContent" class="msg-bubble streaming" v-html="renderStreamBubble(streamRenderContent)" @click="onStreamClick"></div>
             <div v-else-if="!statusHint && !pipeline && !streamTrace.length" class="msg-thinking">
               <span class="think-dots"><i></i><i></i><i></i></span>
               <span class="think-label">思考中<template v-if="thinkSeconds > 0">（{{ thinkSeconds }}s）</template></span>
@@ -670,6 +670,12 @@ function openCodePreview({ code, lang }) {
   codePreview.value = { visible: true, code: code || '', lang: lang || '' }
 }
 const { handleCodeClick: onCodeClick } = useCodeBlock(openCodePreview)
+// 流式正文: 代码块按钮交给 useCodeBlock, 正文里的图片点击放大
+function onStreamClick(e) {
+  onCodeClick(e)
+  const img = e.target instanceof Element ? e.target.closest('.msg-bubble img') : null
+  if (img) previewImage(img.src)
+}
 const vFocus = { mounted: (el) => el.focus() }
 const props = defineProps({
   currentModel: String,
@@ -2967,8 +2973,13 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .msg-bubble.streaming { border-color: var(--dcdr-accent-wash); }
 .msg-bubble :deep(pre) { background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 16px; border-radius: 10px; overflow-x: auto; margin: 10px 0; }
 .msg-bubble :deep(code) { background: var(--dcdr-bg-subtle); padding: 3px 8px; border-radius: 5px; font-size: 13px; color: var(--dcdr-accent-2); }
+/* 代码块内的 <code> 让位给语法高亮(与 MessageBubble 一致) */
+.msg-bubble :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; font-size: 13px; }
 .msg-bubble :deep(p) { margin: 8px 0; }
-.msg-bubble :deep(img) { max-width: 100%; border-radius: 8px; margin: 8px 0; }
+.msg-bubble :deep(img) { max-width: 100%; border-radius: 8px; margin: 8px 0; cursor: zoom-in; }
+/* 宽表格横向滚动容器(与 MessageBubble 一致) */
+.msg-bubble :deep(.table-wrap) { overflow-x: auto; margin: 10px 0; }
+.msg-bubble :deep(.table-wrap table) { border-collapse: collapse; margin: 0; width: max-content; min-width: 100%; font-size: 13px; }
 /* 代码块: 语言标签 + 复制 / 运行预览 工具条(与 MessageBubble 内的历史消息保持一致) */
 .msg-bubble :deep(.code-block) { margin: 10px 0; border-radius: 11px; overflow: hidden; border: 1px solid var(--dcdr-code-border); }
 .msg-bubble :deep(.code-block pre) { margin: 0; border-radius: 0; }

@@ -19,6 +19,8 @@
  * （禁用图内 HTML 标签、click 绑定与内联脚本），不要为了「图更好看」改成 loose。
  */
 
+import { copyText } from './useCodeBlock'
+
 let mermaidPromise = null
 /** 渲染实例序号：mermaid 用 id 在内部建临时 DOM，id 撞车会拿到上一张图的残留 */
 let renderSeq = 0
@@ -79,9 +81,30 @@ function errorHtml(code, message) {
     + '</div>'
 }
 
+/**
+ * 图表块内真正的绘制容器。
+ * <p>占位节点外层现在还有工具条与源码页, SVG 只能画进 `.mmd-chart` ——
+ * 若整个块 innerHTML 被覆盖, 「图表/代码」切换与下载按钮会一起消失。
+ */
+function chartOf(el) {
+  return el.querySelector('.mmd-chart') || el
+}
+
 function renderFallback(el, message) {
   el.dataset.mermaidRendered = 'error'
-  el.innerHTML = errorHtml(safeDecode(el.dataset.mermaidSrc), message)
+  chartOf(el).innerHTML = errorHtml(safeDecode(el.dataset.mermaidSrc), message)
+}
+
+/**
+ * 清掉平移/缩放态。
+ * <p>交互态是挂在容器上的类: 一旦渲染失败、SVG 没了, `overflow:hidden` 与 grab 光标还留着,
+ * 错误原文就没法横向滚动阅读了(弹窗里尤其明显)。
+ */
+function clearPanZoom(el) {
+  if (!el || el.nodeType !== 1) return
+  el.classList.remove('is-panzoom', 'is-panning')
+  el.removeAttribute('title')
+  el.__panZoom = null
 }
 
 /**
@@ -93,6 +116,7 @@ export async function renderMermaidTo(el, code) {
   const src = String(code == null ? '' : code)
   if (!src.trim()) {
     el.innerHTML = ''
+    clearPanZoom(el)
     return
   }
   let mermaid
@@ -100,15 +124,31 @@ export async function renderMermaidTo(el, code) {
     mermaid = await loadMermaid()
   } catch (e) {
     el.innerHTML = errorHtml(src, '图表组件加载失败（' + (e && e.message ? e.message : e) + '）')
+    clearPanZoom(el)
     return
   }
   try {
     await mermaid.parse(src)
     const { svg } = await mermaid.render('mmd-' + (++renderSeq), src)
     el.innerHTML = svg
+    attachPanZoom(el)
   } catch (e) {
     el.innerHTML = errorHtml(src, e && e.message ? e.message : String(e))
+    clearPanZoom(el)
   }
+}
+
+/**
+ * 下载指定容器里的图表 SVG(供弹窗工具条复用)。
+ * @param {Element|null} container 图区容器或其内的 svg 元素
+ * @returns {boolean} 是否成功发起下载
+ */
+export function downloadMermaidSvg(container) {
+  if (!container) return false
+  const svg = container.tagName && container.tagName.toLowerCase() === 'svg'
+    ? container
+    : (container.querySelector ? container.querySelector('svg') : null)
+  return downloadSvg(svg)
 }
 
 /**
@@ -132,20 +172,253 @@ export async function renderMermaidBlocks(root) {
   for (const el of nodes) {
     // 异步加载期间节点可能已被父组件替换掉（消息删除/会话切换），跳过僵尸节点
     if (!el.isConnected) continue
+    // 同一节点可能被两次触发（onMounted 与内容变化）同时选中: 打标跳过, 避免重复 render
+    if (el.dataset.mermaidRendering === '1') continue
     const code = safeDecode(el.dataset.mermaidSrc)
     if (!code.trim()) {
       el.remove()
       continue
     }
+    el.dataset.mermaidRendering = '1'
     try {
       // 先 parse 再 render：render 抛错时 mermaid 会往 document.body 里留一个错误图，
       // parse 能把语法错误挡在前面，不污染页面
       await mermaid.parse(code)
       const { svg } = await mermaid.render('mmd-' + (++renderSeq), code)
-      el.innerHTML = svg
+      const chart = chartOf(el)
+      chart.innerHTML = svg
+      attachPanZoom(chart)
       el.dataset.mermaidRendered = 'ok'
     } catch (e) {
       renderFallback(el, e && e.message ? e.message : String(e))
+    } finally {
+      delete el.dataset.mermaidRendering
     }
   }
+}
+
+// ===== 工具条交互(图表 / 代码 / 复制 / 下载 / 全屏) =====
+// 与 useCodeBlock 同一思路: 按钮在 v-html 注入的静态 DOM 里, 只能走容器事件委托。
+
+/** 按钮文案临时反馈 */
+function flash(btn, text) {
+  if (!btn.dataset.originLabel) btn.dataset.originLabel = btn.textContent
+  btn.textContent = text
+  btn.classList.add('is-done')
+  clearTimeout(btn.__flashTimer)
+  btn.__flashTimer = setTimeout(() => {
+    btn.textContent = btn.dataset.originLabel
+    btn.classList.remove('is-done')
+  }, 1500)
+}
+
+/**
+ * 下载图表 SVG。
+ * <p>mermaid 的 `useMaxWidth` 会把 svg 写成 width/height=100%, 直接存下来在图片查看器里
+ * 尺寸会塌成 0; 这里按 viewBox 还原真实像素尺寸再序列化。
+ */
+function downloadSvg(svgEl) {
+  if (!svgEl) return false
+  const clone = svgEl.cloneNode(true)
+  const vb = String(clone.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number)
+  if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+    clone.setAttribute('width', String(Math.ceil(vb[2])))
+    clone.setAttribute('height', String(Math.ceil(vb[3])))
+  }
+  clone.removeAttribute('style')
+  if (!clone.getAttribute('xmlns')) clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+
+  const xml = new XMLSerializer().serializeToString(clone)
+  const blob = new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + xml], {
+    type: 'image/svg+xml;charset=utf-8'
+  })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'mermaid-' + Date.now() + '.svg'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  // 立刻 revoke 会让部分浏览器来不及读取 blob
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return true
+}
+
+// ===== 图区交互: 拖拽平移 / 滚轮缩放 / 双指捏合 / 双击重置 =====
+// 与 DeepSeek 图表块的手感对齐。状态挂在容器上而不是 SVG 上: 重新渲染只换 SVG,
+// 监听器与状态都留在容器上, 不会因为换图而失效。
+const PZ_MIN_SCALE = 0.4
+const PZ_MAX_SCALE = 6
+
+function pinchDistance(pointers) {
+  const [a, b] = Array.from(pointers.values())
+  return Math.hypot(a.x - b.x, a.y - b.y)
+}
+
+function pinchCenter(pointers) {
+  const [a, b] = Array.from(pointers.values())
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+}
+
+function applyView(chart) {
+  const st = chart.__panZoom
+  const svg = chart.querySelector('svg')
+  if (!st || !svg) return
+  svg.style.transformOrigin = '0 0'
+  svg.style.transform = 'translate(' + st.x + 'px, ' + st.y + 'px) scale(' + st.scale + ')'
+}
+
+/** 以光标位置为锚做缩放: 光标下的内容保持不动, 才符合直觉 */
+function zoomAt(chart, factor, clientX, clientY) {
+  const st = chart.__panZoom
+  const svg = chart.querySelector('svg')
+  if (!st || !svg || !(factor > 0)) return
+  const next = Math.min(PZ_MAX_SCALE, Math.max(PZ_MIN_SCALE, st.scale * factor))
+  if (next === st.scale) return
+  // 注意: SVG 元素没有 offsetLeft/offsetTop(那是 HTMLElement 的属性), 只能用
+  // getBoundingClientRect。它已包含当前 transform, 所以"光标相对当前视觉左上角的偏移"
+  // 乘以 (1 - k) 就是位移补偿量, 不需要再推导未变换时的基准点。
+  const rect = svg.getBoundingClientRect()
+  const k = next / st.scale
+  st.x += (clientX - rect.left) * (1 - k)
+  st.y += (clientY - rect.top) * (1 - k)
+  st.scale = next
+  applyView(chart)
+}
+
+function resetView(chart) {
+  chart.__panZoom = { scale: 1, x: 0, y: 0 }
+  applyView(chart)
+}
+
+/**
+ * 给图表容器挂上平移/缩放交互。幂等: 同一容器重复调用只重置视图, 不会重复绑事件。
+ * <p>容器里没有 SVG(渲染中/渲染失败)时直接返回, 失败提示仍可正常阅读。
+ */
+function attachPanZoom(chart) {
+  if (!chart || chart.nodeType !== 1 || !chart.querySelector('svg')) return
+  chart.classList.add('is-panzoom')
+  chart.setAttribute('title', '滚轮缩放 · 拖拽平移 · 双击重置')
+  if (chart.__panZoomBound) {
+    resetView(chart)
+    return
+  }
+  chart.__panZoomBound = true
+  resetView(chart)
+
+  const pointers = new Map()
+  let pinchDist = 0
+  let lastX = 0
+  let lastY = 0
+
+  chart.addEventListener('pointerdown', (e) => {
+    if (e.button != null && e.button !== 0) return
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (pointers.size === 1) {
+      lastX = e.clientX
+      lastY = e.clientY
+      chart.classList.add('is-panning')
+      // 合成事件/已释放的 pointer 调 setPointerCapture 会抛 NotFoundError,
+      // 捕获只是"拖出容器不断线"的优化, 失败不影响拖拽本身
+      try {
+        if (chart.setPointerCapture) chart.setPointerCapture(e.pointerId)
+      } catch (err) { /* 忽略 */ }
+    } else if (pointers.size === 2) {
+      pinchDist = pinchDistance(pointers)
+      chart.classList.remove('is-panning')
+    }
+  })
+
+  chart.addEventListener('pointermove', (e) => {
+    const p = pointers.get(e.pointerId)
+    if (!p) return
+    p.x = e.clientX
+    p.y = e.clientY
+    if (pointers.size >= 2) {
+      const d = pinchDistance(pointers)
+      if (pinchDist > 0 && d > 0) {
+        const c = pinchCenter(pointers)
+        zoomAt(chart, d / pinchDist, c.x, c.y)
+        pinchDist = d
+      }
+      return
+    }
+    const st = chart.__panZoom
+    if (!st) return
+    st.x += e.clientX - lastX
+    st.y += e.clientY - lastY
+    lastX = e.clientX
+    lastY = e.clientY
+    applyView(chart)
+  })
+
+  const endPointer = (e) => {
+    pointers.delete(e.pointerId)
+    if (pointers.size < 2) pinchDist = 0
+    if (!pointers.size) chart.classList.remove('is-panning')
+  }
+  chart.addEventListener('pointerup', endPointer)
+  chart.addEventListener('pointercancel', endPointer)
+  // 拖出容器后松手: 带捕获时 move 仍会派发过来, 只有按键全松开才收尾
+  chart.addEventListener('pointerleave', (e) => {
+    if (e.buttons === 0) endPointer(e)
+  })
+
+  chart.addEventListener('wheel', (e) => {
+    // 图区内滚轮用于缩放, 必须拦掉页面滚动
+    e.preventDefault()
+    // deltaMode=1(按行)时数值量级远小于像素, 先统一换算成像素
+    const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
+    zoomAt(chart, Math.exp(-px * 0.0015), e.clientX, e.clientY)
+  }, { passive: false })
+
+  chart.addEventListener('dblclick', () => resetView(chart))
+}
+
+/** 切换「图表 / 代码」页; 源码首次展示时才写入, 不在 DOM 里存两份 */
+function switchTab(block, btn) {
+  const toCode = btn.dataset.mmdTab === 'code'
+  block.querySelectorAll('.mmd-tab').forEach((b) => {
+    b.classList.toggle('is-active', b === btn)
+    // role="tab" 的选中态必须同步, 读屏软件只看 aria-selected
+    b.setAttribute('aria-selected', b === btn ? 'true' : 'false')
+  })
+  block.classList.toggle('is-code', toCode)
+  if (!toCode) return
+  const codeEl = block.querySelector('.mmd-code code')
+  if (codeEl && !codeEl.textContent) codeEl.textContent = safeDecode(block.dataset.mermaidSrc)
+}
+
+/**
+ * 图表工具条的事件委托处理器, 挂在渲染正文的容器上(与 `handleCodeClick` 并列)。
+ *
+ * @param {Event} e
+ * @param {(payload: {code: string, lang: string}) => void} [onFullscreen]
+ *        点击「全屏」时回调, 由宿主复用已有的代码/图表预览弹窗
+ * @returns {Promise<boolean>} 是否命中了图表工具条(供调用方决定是否继续处理同一次点击)
+ */
+export async function handleMermaidClick(e, onFullscreen) {
+  const target = e.target instanceof Element ? e.target : null
+  if (!target) return false
+  const btn = target.closest('.mmd-tab, .mmd-copy, .mmd-download, .mmd-fullscreen')
+  if (!btn) return false
+  const block = btn.closest('.mermaid-block')
+  if (!block) return false
+  e.stopPropagation()
+  e.preventDefault()
+
+  const code = safeDecode(block.dataset.mermaidSrc)
+
+  if (btn.classList.contains('mmd-tab')) {
+    switchTab(block, btn)
+  } else if (btn.classList.contains('mmd-copy')) {
+    const ok = await copyText(code)
+    flash(btn, ok ? '✓ 已复制' : '复制失败')
+  } else if (btn.classList.contains('mmd-download')) {
+    const ok = downloadSvg(block.querySelector('.mmd-chart svg'))
+    if (!ok) flash(btn, '暂无可下载图表')
+  } else if (btn.classList.contains('mmd-fullscreen')) {
+    if (typeof onFullscreen === 'function') onFullscreen({ code, lang: 'mermaid' })
+  }
+  return true
 }

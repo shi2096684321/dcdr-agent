@@ -237,6 +237,8 @@ watch(tail, () => {
 .tt-reason :deep(ul), .tt-reason :deep(ol) { margin: 4px 0; padding-left: 20px; }
 .tt-reason :deep(li) { margin: 2px 0; }
 .tt-reason :deep(code) { background: var(--dcdr-bg-subtle); padding: 1px 6px; border-radius: 4px; font-size: 12.5px; }
+/* 代码块内的 <code> 让位给语法高亮 */
+.tt-reason :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; }
 .tt-reason :deep(a) { color: var(--dcdr-accent); }
 .tt-note { font-size: 12.5px; color: var(--dcdr-text-3); padding: 4px 0 4px 12px; }
 

@@ -7,6 +7,7 @@
         <span class="cp-lang">{{ langLabel(lang) }}</span>
         <div class="cp-actions">
           <button class="cp-btn" @click="copy"><template v-if="copied"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>已复制</template><template v-else>复制代码</template></button>
+          <button v-if="isDiagram" class="cp-btn" @click="downloadDiagram">下载 SVG</button>
           <button v-if="!isDiagram" class="cp-btn" @click="openInNewTab">新窗口打开</button>
           <button class="cp-btn cp-close" @click="close">关闭</button>
         </div>
@@ -32,7 +33,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { buildPreviewDoc, isDiagramLang, langLabel, copyText } from '@/composables/useCodeBlock'
-import { renderMermaidTo } from '@/composables/useMermaid'
+import { renderMermaidTo, downloadMermaidSvg } from '@/composables/useMermaid'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -59,14 +60,19 @@ async function paintDiagram() {
 }
 
 // immediate: 挂载时就已经 visible 的调用方(测试页/将来别的入口)不会触发普通 watch,
-// 图表会一直停在空白区 —— iframe 那条路靠 srcdoc 自动生效, 图表这条路必须自己补一次
-watch(() => props.visible, (v) => {
+// 图表会一直停在空白区 —— iframe 那条路靠 srcdoc 自动生效, 图表这条路必须自己补一次。
+// code/lang 也要监听: 弹窗已打开时切到另一段图表/代码, visible 没变化, 只监听 visible 会一直显示上一张图。
+watch(() => [props.visible, props.code, props.lang], ([v]) => {
   if (v) {
     frameKey.value += 1
     copied.value = false
     paintDiagram()
   }
 }, { immediate: true })
+
+function downloadDiagram() {
+  downloadMermaidSvg(diagramEl.value)
+}
 
 function close() {
   emit('update:visible', false)
@@ -113,4 +119,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
    代价是深色模式下多一块亮区, 换成暗色主题则要重新 initialize 并重渲染所有图, 不值得。 */
 .cp-diagram { flex: 1; width: 100%; overflow: auto; padding: 24px; background: #ffffff; display: flex; align-items: center; justify-content: center; }
 .cp-diagram :deep(svg) { max-width: 100%; height: auto; }
+/* 与正文里的图表一致: 滚轮缩放 / 拖拽平移 / 双击重置 */
+.cp-diagram.is-panzoom { position: relative; overflow: hidden; touch-action: none; cursor: grab; user-select: none; }
+.cp-diagram.is-panzoom.is-panning { cursor: grabbing; }
 </style>

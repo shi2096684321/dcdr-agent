@@ -187,7 +187,8 @@ import { widgetsFromInvocations } from '@/utils/widget'
 import { isInterjection, stripInterjectMarker } from '@/utils/interject'
 import { useMarkdown } from '@/composables/useMarkdown'
 import { useCodeBlock } from '@/composables/useCodeBlock'
-import { renderMermaidBlocks } from '@/composables/useMermaid'
+import { renderMermaidBlocks, handleMermaidClick } from '@/composables/useMermaid'
+import { renderMathBlocks } from '@/composables/useMath'
 import { submitFeedback, withdrawFeedback, getFeedbackReasonTags, extractMessage } from '@/api'
 import { ElMessage } from 'element-plus'
 
@@ -364,17 +365,20 @@ function renderBubble(text) {
   return renderBubbleHtml(text, props.msg?.sources, { mermaid: true })
 }
 
-// ===== mermaid 图表 =====
-// 正文经 v-html 注入, 图表得等 DOM 真正挂上之后由 useMermaid 扫出来画
+// ===== 富内容(mermaid 图表 / 数学公式) =====
+// 正文经 v-html 注入, 图和公式都得等 DOM 真正挂上之后扫占位节点再画;
+// 两者都走懒加载, 没出现图表/公式时不会下载对应组件
 const bubbleEl = ref(null)
-async function paintMermaid() {
+async function paintRichContent() {
   await nextTick()
+  if (!bubbleEl.value) return
+  renderMathBlocks(bubbleEl.value)
   renderMermaidBlocks(bubbleEl.value)
 }
-onMounted(paintMermaid)
+onMounted(paintRichContent)
 // 内容变化(编辑后保存 / 重新生成 / 流式结束落到本组件)要重画;
-// 已画过的节点带着 data-mermaid-rendered, useMermaid 会跳过, 不会重复渲染
-watch(() => props.msg?.content, paintMermaid)
+// 已画过的节点带着 data-mermaid-rendered / data-math-rendered, 会被跳过, 不会重复渲染
+watch(() => props.msg?.content, paintRichContent)
 
 function renderInline(text) {
   if (!text) return ''
@@ -405,9 +409,19 @@ function toggleSource(idx) {
 // 点击正文内角标: 角标本身是 <a href> 已能跳转, 这里额外展开来源面板并高亮(便于用户回看)
 let citeTimer = null
 function onBubbleClick(e) {
+  // 图表工具条(图表/代码 切换、复制、下载、全屏)优先处理
+  if (e.target instanceof Element && e.target.closest('.mmd-tab, .mmd-copy, .mmd-download, .mmd-fullscreen')) {
+    handleMermaidClick(e, (payload) => emit('preview-code', payload))
+    return
+  }
   // 代码块上的「复制 / 运行预览」按钮优先处理(与角标互斥)
   if (e.target instanceof Element && e.target.closest('.code-copy, .code-preview')) {
     handleCodeClick(e)
+    return
+  }
+  // 正文里的 markdown 图片: 点击放大(与上传图片共用同一个预览弹窗)
+  if (e.target instanceof Element && e.target.closest('.msg-bubble img')) {
+    emit('preview-image', e.target.src)
     return
   }
   const el = e.target.closest('.cite')
@@ -593,8 +607,15 @@ async function withdraw() {
 .msg-bubble.streaming { border-color: var(--dcdr-accent-wash); }
 .msg-bubble :deep(pre) { background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 16px; border-radius: 10px; overflow-x: auto; margin: 10px 0; }
 .msg-bubble :deep(code) { background: var(--dcdr-bg-subtle); padding: 3px 8px; border-radius: 5px; font-size: 13px; color: var(--dcdr-accent-2); }
+/* 代码块内的 <code> 不能沿用行内代码样式: 语法高亮已经接管配色, 否则整段代码会被画成
+   一格一格的浅底小块, 高亮主题的背景色也会盖住气泡的深色代码底 */
+.msg-bubble :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; font-size: 13px; }
+/* 数学公式: KaTeX 自带 .katex 样式, 这里只管块级布局、横向滚动与加载失败降级 */
+.msg-bubble :deep(.math-block) { margin: 12px 0; overflow-x: auto; text-align: center; }
+.msg-bubble :deep(.math-block.is-rendered) { padding: 4px 0; }
+.msg-bubble :deep(.math-fallback) { font-family: var(--dcdr-font-mono, Consolas, Monaco, monospace); font-size: 13px; background: var(--dcdr-bg-subtle); color: var(--dcdr-text-2); padding: 2px 6px; border-radius: 5px; word-break: break-all; }
 .msg-bubble :deep(p) { margin: 8px 0; }
-.msg-bubble :deep(img) { max-width: 100%; border-radius: 8px; margin: 8px 0; }
+.msg-bubble :deep(img) { max-width: 100%; border-radius: 8px; margin: 8px 0; cursor: zoom-in; }
 /* 代码块: 语言标签 + 复制 / 运行预览 工具条(正文与思考共用) */
 .msg-bubble :deep(.code-block) { margin: 10px 0; border-radius: 11px; overflow: hidden; border: 1px solid var(--dcdr-code-border); }
 .msg-bubble :deep(.code-block pre) { margin: 0; border-radius: 0; }
@@ -604,13 +625,36 @@ async function withdraw() {
 .msg-bubble :deep(.code-action) { border: 1px solid var(--dcdr-code-border); background: transparent; color: var(--dcdr-code-dim); font-size: 11px; line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
 .msg-bubble :deep(.code-action:hover) { border-color: var(--dcdr-accent); color: #eaf2ff; background: rgba(46,167,255,0.18); }
 .msg-bubble :deep(.code-action.is-done) { border-color: var(--dcdr-success); color: var(--dcdr-code-ok); }
-/* mermaid 图表: 占位 -> SVG。宽图横向滚动而不是撑破气泡。
+/* mermaid 图表: 工具条(图表/代码 + 复制/下载/全屏) + 白底图区 + 源码区, 对齐 DeepSeek 的图表块。
    背景必须用浅色: mermaid 用 default(浅色)主题, 节点填充是浅色、但连线与边标签是 #333 深色,
    若沿用 --dcdr-code-bg(#0b101c) 深底, 连线在深色气泡里几乎看不见。
    固定浅底是通行做法, 代价是深色模式下多一块亮区 —— 换暗色主题要重新 initialize 并重渲染所有图。 */
-.msg-bubble :deep(.mermaid-block) { margin: 12px 0; padding: 12px; border-radius: 11px; border: 1px solid var(--dcdr-code-border); background: #ffffff; overflow-x: auto; text-align: center; }
-.msg-bubble :deep(.mermaid-block svg) { max-width: 100%; height: auto; display: inline-block; }
-.msg-bubble :deep(.mermaid-loading) { font-size: 12px; color: var(--dcdr-text-3); padding: 8px 0; }
+.msg-bubble :deep(.mermaid-block) { margin: 12px 0; border-radius: 11px; overflow: hidden; border: 1px solid var(--dcdr-code-border); background: #ffffff; }
+.msg-bubble :deep(.mmd-bar) { display: flex; align-items: center; gap: 8px; padding: 5px 8px; background: var(--dcdr-code-bar); border-bottom: 1px solid var(--dcdr-code-border); }
+.msg-bubble :deep(.mmd-tabs) { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(255,255,255,0.06); }
+.msg-bubble :deep(.mmd-tab) { border: none; background: transparent; color: var(--dcdr-code-dim); font-size: 12px; line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
+.msg-bubble :deep(.mmd-tab.is-active) { background: rgba(255,255,255,0.14); color: #eaf2ff; }
+.msg-bubble :deep(.mmd-actions) { margin-left: auto; display: flex; gap: 6px; }
+.msg-bubble :deep(.mmd-btn) { border: 1px solid var(--dcdr-code-border); background: transparent; color: var(--dcdr-code-dim); font-size: 11px; line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
+.msg-bubble :deep(.mmd-btn:hover) { border-color: var(--dcdr-accent); color: #eaf2ff; background: rgba(46,167,255,0.18); }
+.msg-bubble :deep(.mmd-btn.is-done) { border-color: var(--dcdr-success); color: var(--dcdr-code-ok); }
+/* 工具条是纯文本按钮, 不给焦点环的话键盘用户看不出停在哪 */
+.msg-bubble :deep(.mmd-tab:focus-visible), .msg-bubble :deep(.mmd-btn:focus-visible) { outline: 2px solid var(--dcdr-accent); outline-offset: 1px; }
+.msg-bubble :deep(.mmd-chart) { padding: 16px; overflow-x: auto; text-align: center; }
+.msg-bubble :deep(.mmd-chart svg) { max-width: 100%; height: auto; display: inline-block; }
+/* 平移/缩放态: 裁掉溢出的图, 触摸手势交给图表而不是页面滚动 */
+.msg-bubble :deep(.mmd-chart.is-panzoom) { position: relative; overflow: hidden; touch-action: none; cursor: grab; user-select: none; }
+.msg-bubble :deep(.mmd-chart.is-panzoom.is-panning) { cursor: grabbing; }
+/* 源码页: 首次切到「代码」时由 JS 填入, 默认不占位。
+   <code> 必须清掉正文行内代码的浅底/蓝字, 否则整段源码会被拆成一串小色块 */
+.msg-bubble :deep(.mmd-code) { display: none; margin: 0; border-radius: 0; background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 14px 16px; overflow-x: auto; text-align: left; font-size: 12.5px; }
+.msg-bubble :deep(.mmd-code code) { background: transparent; padding: 0; border-radius: 0; color: inherit; font-size: inherit; font-family: var(--dcdr-font-mono, Consolas, Monaco, monospace); white-space: pre; }
+.msg-bubble :deep(.mermaid-block.is-code .mmd-code) { display: block; }
+.msg-bubble :deep(.mermaid-block.is-code .mmd-chart) { display: none; }
+/* 失败降级里的源码同理 */
+.msg-bubble :deep(.mermaid-source code) { background: transparent; padding: 0; color: inherit; }
+/* loading/失败提示放在白底图区里, 不能用应用主题的浅灰文字 */
+.msg-bubble :deep(.mermaid-loading) { font-size: 12px; color: #8a94a6; padding: 8px 0; }
 /* 渲染失败: 保留源码, 用户至少能自己看懂内容或复制去别处画 */
 .msg-bubble :deep(.mermaid-error-tip) { font-size: 12px; color: var(--dcdr-danger, #e5534b); margin-bottom: 8px; text-align: left; }
 .msg-bubble :deep(.mermaid-source) { margin: 0; text-align: left; font-size: 12px; }
@@ -621,7 +665,9 @@ async function withdraw() {
 .msg-bubble :deep(li) { margin: 4px 0; }
 .msg-bubble :deep(blockquote) { border-left: 3px solid var(--dcdr-border); background: var(--dcdr-surface); margin: 10px 0; padding: 8px 14px; color: var(--dcdr-text-2); border-radius: 0 8px 8px 0; }
 .msg-bubble :deep(strong) { color: var(--dcdr-text-1); }
-.msg-bubble :deep(table) { border-collapse: collapse; margin: 10px 0; width: 100%; font-size: 13px; }
+/* 宽表格包一层滚动容器: 直接铺在气泡里会把单元格压成竖条 */
+.msg-bubble :deep(.table-wrap) { overflow-x: auto; margin: 10px 0; }
+.msg-bubble :deep(.table-wrap table) { border-collapse: collapse; margin: 0; width: max-content; min-width: 100%; font-size: 13px; }
 .msg-bubble :deep(th), .msg-bubble :deep(td) { border: 1px solid var(--dcdr-border); padding: 6px 10px; text-align: left; }
 .msg-bubble :deep(th) { background: var(--dcdr-bg-subtle); font-weight: 600; }
 
@@ -653,6 +699,10 @@ async function withdraw() {
 .source-snippet :deep(p) { margin: 4px 0; }
 .source-snippet :deep(strong) { color: var(--dcdr-text-1); }
 .source-snippet :deep(code) { background: var(--dcdr-bg-subtle); padding: 2px 6px; border-radius: 5px; font-size: 12.5px; color: var(--dcdr-accent-2); }
+/* 抓取到的正文里也可能有代码块: 语法高亮是深色主题, 深底必须跟上, 否则浅底白字看不清 */
+.source-snippet :deep(pre) { background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 10px 12px; border-radius: 8px; overflow-x: auto; margin: 6px 0; font-size: 12.5px; }
+.source-snippet :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; }
+.source-snippet :deep(.table-wrap) { overflow-x: auto; margin: 6px 0; }
 .source-snippet :deep(ul), .source-snippet :deep(ol) { margin: 4px 0; padding-left: 20px; }
 .source-snippet :deep(li) { margin: 2px 0; }
 .source-snippet :deep(a) { color: var(--dcdr-accent); }
