@@ -64,5 +64,11 @@ type = "sqlite"
 path = "/var/lib/opensandbox/opensandbox.db"
 
 [storage]
-# 安全默认: 拒绝所有宿主 bind mount; 本项目不挂载数据目录, 保持为空
+# 安全默认: 拒绝所有宿主 bind mount; code_interpreter 不挂载数据目录, 保持为空。
+#
+# 例外: agent.workspace.exec.backend = auto/container 时(V4.0 批 5④), 命令在容器内执行、
+# 空间根以 bind mount 挂到**容器内同一路径**, 必须在此放行空间根所在目录, 否则创建沙箱会
+# 被服务端拒绝(表现为"沙箱创建失败", 应用侧会如实上报而不是悄悄改跑宿主)。
+#   例: allowed_host_paths = ["/data/workspaces"]
+#   只在确实启用容器后端时才加, 且只放行到工作区根目录的父级 —— 不要填 "/"。
 allowed_host_paths = []

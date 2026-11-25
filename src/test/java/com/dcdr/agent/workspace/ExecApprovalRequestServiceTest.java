@@ -159,7 +159,8 @@ class ExecApprovalRequestServiceTest {
         when(repository.compareAndSetStatus(eq(11L), eq("pending"), eq("approved"), any(), eq(UID))).thenReturn(1);
         when(workspaceService.requireOwned("ws_1", UID, false)).thenReturn(workspace());
         when(execService.execute(any(), eq("npm run build"), eq(120)))
-                .thenReturn(new WorkspaceExecService.ExecResult("done", 0, false, false, 12, 120, null));
+                .thenReturn(new WorkspaceExecService.ExecResult("done", 0, false, false, 12, 120,
+                        null, "host", null));
         when(memory.load(SID)).thenReturn(List.of(toolMessage("call_11")));
 
         ExecApprovalRequestService.Resumed resumed = service.decide(SID, 11L, "allow", UID, false);

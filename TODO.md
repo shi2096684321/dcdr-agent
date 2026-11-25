@@ -3467,3 +3467,75 @@ R1「挂起后没有短路本轮」**是我看漏了**：`AgentOrchestrator` 已
 - 插话只能发生在归属会话内（流在后台跑、用户已切走时不允许），否则乐观渲染会落到别的会话列表里。
 - 组件内不能交互（无脚本），"可点的图表"不在本批；高度是固定值 + 手动纵向拖拽，不会自适应内容。
 - 容器级命令沙箱（批 5 剩余项）仍未开始。
+
+## V4.0 批 5 ④ 容器级命令沙箱：可插拔执行后端（2026-11-25）
+
+### 做了什么
+
+- 新增包 `workspace/sandbox`，把"命令在哪跑"从执行体里抽成接口：
+  - `SandboxExecutor`：`exec(cwd, command, timeout) → ExecOutcome`（原始字节 + 退出码 + 超时 + 耗时 + 执行位置 + 降级提示）；
+  - `HostProcessExecutor`：批 4 那套 `ProcessBuilder` 实现的**原文搬迁**（壳层 / 边跑边读 / `descendants()` 杀树 / 3MB 上限）；
+  - `ContainerExecutor`：容器内执行，并发闸 + `finally` 无条件销毁容器；
+  - `AutoSandboxExecutor`：`backend=auto` 的路由，容器不可用退回宿主并把原因放进结果首行；
+  - `SandboxSession` / `SandboxSessionFactory`：SDK 端口，让 ContainerExecutor 能脱离 SDK 单测；
+    `OpenSandboxSessionFactory` 是唯一 SDK 出口（复用 `OpenSandboxService` 的连接口径，不直连 docker.sock）。
+- `WorkspaceExecService` 只改了一处：原来"起进程"那段换成 `executor.exec(...)`；六道闸（授权 / cwd / 黑名单 /
+  凭证 / 超时 / 编码 / 审计）全部留在原地。`ExecResult` 增加 `venue`（进审计）与 `notice`（进结果首行）。
+- 装配：`SandboxExecutorConfiguration` 按 `agent.workspace.exec.backend` 条件装配，
+  默认 `host`（配置缺失也走 host）。
+- 配置：`application.yml` 增加 `agent.workspace.exec.backend` 与 `exec.container.*`，`docs/11` 已登记；
+  `docs/24` 第 7.4 节补"容器后端已可插拔，但默认仍是宿主"；`sandbox/sandbox.toml` 补 `allowed_host_paths`
+  说明；新增 `sandbox/tools/Dockerfile`（工具链镜像，**未构建验证**）。
+
+### 关键设计决策
+
+- **接口先于实现**：抽 `HostProcessExecutor` 才是这一项真正有价值的部分 —— 它把"换沙箱"变成换一个 bean，
+  而不是重写执行体。代价是 host 逻辑搬家，必须逐字保持（编码 / 截断 / 杀树的语义都由原有测试锁住）。
+- **默认 host**：升级不能让存量部署突然变成"需要 Docker"。`matchIfMissing=true` 保证配置缺失也不炸。
+- **`container` 不降级、`auto` 才降级**：显式要求强隔离却悄悄跑在宿主上，比直接失败糟得多 —— 前者没人会发现。
+  所以 `container` 探测失败抛 503 并提示改回 host/auto；只有 `auto` 退回宿主，且**结果首行**写明
+  「宿主执行（容器不可用：原因）」（放日志里等于没写，模型与用户都看不到）。
+- **只有"没跑起来"才允许降级**：`SandboxUnavailableException` 专用于创建前失败。执行中/执行后失败一律上报 ——
+  否则同一条 `npm run build` 会在容器和宿主各跑一遍，文件改两次。
+- **bind mount 到同一路径，不复制**：复制进/出会让 `npm install`/增量编译每次全量拷贝，且产物必须由容器
+  直接写回宿主；同路径让 cwd 与报错里的文件名两边对得上。
+- **Windows 判不可用而不是硬撑**：宿主 `D:\…` 与容器内路径不可能同名（Docker Desktop 的文件共享会改语义与
+  权限）。`auto` 退回宿主并明示、`container` 报错、日志留痕 —— 这正是 `docs/24` 15.2 ② 的结论。
+- **超时连容器一起销毁**：`finally` 里 `Sandbox#kill()`（删沙箱实例 = 删容器）。`close()` 不能替代 ——
+  它只放本地句柄，`OpenSandboxService` 注释里已踩过。外层再加沙箱级 `timeout` 兜底（JVM 崩溃/断网）。
+- **审批门不因沙箱而取消**：容器降低的是"误伤宿主"，不是"命令做错事"。`require-approval` 仍默认 true。
+- **容器内不以 nobody 跑**（与 code_interpreter 不同）：要向 bind mount 的空间根写产物，65534 在多数宿主目录上
+  直接 Permission denied；代价是 POSIX 宿主上新文件属主是容器用户（镜像默认 root）。
+
+### 验证
+
+**真跑过（宿主路径，本机 Windows / JDK 17）**
+- `mvn -o compile` 通过。
+- 受影响单测 40 个用例全绿：`WorkspaceExecServiceTest`(16，含"降级提示必须在首行"与"宿主结果不多前缀")、
+  `ExecApprovalRequestServiceTest`(10)、`ContainerExecutorTest`(6)、`AutoSandboxExecutorTest`(5)、
+  `OpenSandboxSessionFactoryTest`(3)。
+- 后端全量回归：**1060 运行 / 0 失败 / 0 错误 / 2 跳过**（上一轮 1044 + 新增 16），`mvn -o test` BUILD SUCCESS ——
+  `backend=host` 的宿主行为与批 4 一致，回归没降。
+
+**只到单测 / 完全没跑过（必须分开看）**
+- **容器路径一行都没真跑过**：本机没有可用容器运行时 —— Docker Desktop 4.1.1 已安装但引擎未启动
+  （WSL `docker-desktop` 为 Stopped，`//./pipe/docker_engine` 不存在），无 podman，
+  `localhost:18080` 的 opensandbox-server 不可达。因此以下均**未验证**：
+  ① 沙箱创建 + `Volume.host(path).mountPath(path)` 是否真被服务端接受（还取决于 `allowed_host_paths`）；
+  ② `RunCommandRequest#command` 是否经 shell 执行（`&&` / 管道依赖它）；
+  ③ 容器内 cwd 生效、产物写回宿主；
+  ④ `NetworkPolicy DENY` 在 `networkMode=bridge` 下是否真断网；
+  ⑤ 超时后 `kill()` 是否把容器真的删掉（`docker ps` 无残留）；
+  ⑥ 镜像 `dcdr-agent-sandbox-tools:1` 能否构建（Dockerfile 未 build 过）。
+- `OpenSandboxSessionFactory#available` 的失败分支是本机实测（Windows 直接判不可用），成功分支没有。
+
+### 遗留 / 首次启用容器后端时的验收清单
+
+1. 起运行时与服务端：Docker Desktop → `docker compose up -d opensandbox-server` → build 工具链镜像。
+2. `sandbox/sandbox.toml` 的 `[storage] allowed_host_paths` 放行空间根父目录，重启服务端。
+3. 先跑 `echo a && echo b`（验 shell）、`git --version && node -v && python3 -V`（验工具链）。
+4. 跑一次产物验证：`touch out.txt` 后在宿主空间根看到文件、属主可接受。
+5. 超时验收：`sleep 120` + timeout 5s → 结果标超时，且 `docker ps` 无残留沙箱容器。
+6. 未做（有意）：容器端口映射 / 对外暴露服务（另一类需求）；copy 挂载模式；`auto` 下的多后端打分/择优。
+7. 需要装依赖的部署要显式开 `agent.workspace.exec.container.network-enabled`（默认关）。
+

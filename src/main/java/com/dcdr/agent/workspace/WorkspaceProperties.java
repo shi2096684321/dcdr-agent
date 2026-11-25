@@ -204,9 +204,12 @@ public class WorkspaceProperties {
      * <p>
      * <b>默认全关</b>: 升级不会让任何存量空间获得命令能力, 要部署方与用户各开一次。
      * <p>
-     * <b>这不是沙箱</b>: 工作目录锁定 + 黑名单 + 超时 + 审计只能降低误伤概率,
-     * 命令里写绝对路径、起子进程、访问网络都不在覆盖范围内。真要强隔离应走容器方案,
-     * 不要把这里的规则越堆越厚当成隔离。
+     * <b>宿主后端不是沙箱</b>: 工作目录锁定 + 黑名单 + 超时 + 审计只能降低误伤概率,
+     * 命令里写绝对路径、起子进程、访问网络都不在覆盖范围内。
+     * <p>
+     * 强隔离走 {@link #backend} = {@code container}(V4.0 批 5④): 命令跑在容器里、空间根 bind mount
+     * 到同一路径、网络默认关闭。<b>但它不替代审批门</b> —— 容器降低的是"误伤宿主"的风险,
+     * 不是"命令做错事"的风险。也不要在宿主后端上把规则越堆越厚当成隔离。
      */
     @Data
     public static class ExecConfig {
@@ -266,5 +269,82 @@ public class WorkspaceProperties {
          * 这一列留给部署方追加自己环境里"绝对不许跑"的命令。
          */
         private List<String> denyPatterns = List.of();
+
+        /**
+         * 执行后端(V4.0 批 5④): {@code host} / {@code auto} / {@code container}。
+         * <p>
+         * <b>默认 host</b>: 升级不能让所有人的执行环境突然变成"需要 Docker" ——
+         * 桌面形态下容器方案本来就不成立(见 {@link ContainerConfig})。
+         * <ul>
+         *   <li>{@code host}: 宿主进程, 行为与批 4 完全一致;</li>
+         *   <li>{@code auto}: 探测到容器就用容器(禁网 + 挂载空间根), 探测失败退回宿主,
+         *       <b>并在工具结果首行写明"宿主执行（容器不可用）"</b>;</li>
+         *   <li>{@code container}: 只准容器。不可用直接报错 —— 显式要求强隔离却悄悄跑在宿主上,
+         *       是这一项最不能接受的失败方式。</li>
+         * </ul>
+         * <p>
+         * <b>无论选哪个, 审批门都不取消</b>: 容器降低的是"误伤宿主"的风险, 不是"命令做错事"的风险。
+         */
+        private String backend = "host";
+
+        /** 容器后端配置(仅 backend=auto/container 时生效) */
+        private ContainerConfig container = new ContainerConfig();
+    }
+
+    /**
+     * 容器级命令沙箱(V4.0 批 5④)。
+     * <p>
+     * <b>挂载方式: bind mount 到容器内同一路径, 不复制。</b> 三个理由:
+     * ① 复制进/出会让 {@code npm install} / 增量编译每次全量拷贝;
+     * ② 产物由容器直接写回宿主目录, 复制模式下超时崩溃就丢;
+     * ③ cwd 两边一致, 报错里的路径不用心算前缀替换。
+     * <p>
+     * <b>代价</b>: 宿主必须能把空间根按同名路径挂进容器 —— 这正是 Windows 桌面形态下不成立的原因
+     * ({@code D:\x} 与容器内不存在同名路径)。故 Windows 上容器后端判为不可用, 代码在探测失败时
+     * 诚实降级并留日志, 不假装支持。
+     * <p>
+     * <b>部署前提</b>: opensandbox-server 的 {@code sandbox.toml} 里 {@code [storage] allowed_host_paths}
+     * 默认是空(拒绝一切宿主挂载), 用它做容器后端必须放行空间根所在目录, 否则创建沙箱即被拒。
+     */
+    @Data
+    public static class ContainerConfig {
+
+        /**
+         * 沙箱镜像, 需自带 git / node / python / build-essential。
+         * <p>默认值对应 {@code sandbox/tools/Dockerfile} 构建出的镜像; 换镜像时工具链要自己保证,
+         * 否则命令会在"找不到 npm"这一步失败, 而用户会以为是沙箱坏了。
+         */
+        private String image = "dcdr-agent-sandbox-tools:1";
+
+        /** CPU 限额。构建/测试比 code_interpreter 吃得多, 故默认 2 而不是 1 */
+        private String cpus = "2";
+
+        /** 内存限额 */
+        private String memory = "2Gi";
+
+        /**
+         * 是否允许容器出网, <b>默认 false</b>。
+         * <p>
+         * 关掉时 {@code npm install} / {@code mvn} 拉依赖会失败 —— 这是有意的取舍:
+         * 默认开网等于把"命令能做的事"从"改本空间"扩大到"访问任意地址"。
+         * 需要装依赖的部署显式打开, 并在部署文档里接受这个风险。
+         */
+        private boolean networkEnabled = false;
+
+        /** 等待沙箱就绪(镜像拉取 + 容器启动 + execd 健康检查)的超时(秒) */
+        private int readyTimeoutSeconds = 60;
+
+        /**
+         * 沙箱存活超时在命令超时之上加的余量(秒)。
+         * <p>它是最后一道兜底: JVM 崩了、网络断了、{@code kill()} 没发出去时, 服务端到点自己收掉容器。
+         * 上限受 opensandbox-server 的 {@code max_sandbox_timeout_seconds} 约束(默认 600)。
+         */
+        private int lifetimeMarginSeconds = 120;
+
+        /** 容器后端并发上限: 每个沙箱是一个容器, 不设闸会让一次对话把宿主内存打满 */
+        private int maxConcurrent = 2;
+
+        /** 探测 opensandbox-server 可达性的超时(秒); 探测在主链路里, 不能等太久 */
+        private int probeTimeoutSeconds = 2;
     }
 }

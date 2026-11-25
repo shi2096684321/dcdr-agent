@@ -3,6 +3,7 @@ package com.dcdr.agent.workspace;
 import com.dcdr.agent.audit.AuditService;
 import com.dcdr.agent.common.exception.BusinessException;
 import com.dcdr.agent.entity.WorkspaceEntity;
+import com.dcdr.agent.workspace.sandbox.HostProcessExecutor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -56,8 +57,12 @@ class WorkspaceExecServiceTest {
     /** 留存服务在本类里只做旁路: 输出留存的正确性由 ExecOutputServiceTest 覆盖 */
     private final ExecOutputService outputService = mock(ExecOutputService.class);
 
+    /**
+     * 默认注入宿主后端 —— 这一批把"起进程"从执行体搬到了 {@link HostProcessExecutor},
+     * 下面所有用例仍然是在锁"搬完之后行为没变"(编码/截断/杀树/审计逐条不动)。
+     */
     private WorkspaceExecService service() {
-        return new WorkspaceExecService(properties, auditService, outputService);
+        return new WorkspaceExecService(properties, auditService, outputService, new HostProcessExecutor());
     }
 
     private WorkspaceEntity workspace(WorkspaceAccess access, boolean execEnabled) {
@@ -242,6 +247,28 @@ class WorkspaceExecServiceTest {
         assertNotNull(e.getMessage());
         assertTrue(e.getMessage().contains("命令"), e.getMessage());
         verify(auditService, org.mockito.Mockito.never()).record(anyString(), anyString(), anyString(), any(), any());
+    }
+
+    @Test
+    @DisplayName("降级提示必须在结果首行: 否则用户会以为命令跑在容器里")
+    void noticeGoesFirst() {
+        String notice = "宿主执行（容器不可用：opensandbox-server 不可达(localhost:18080)）";
+        WorkspaceExecService.ExecResult result = new WorkspaceExecService.ExecResult(
+                "ok", 0, false, false, 5, 60, null, "host", notice);
+
+        String text = WorkspaceExecService.renderResult("npm run build", result);
+
+        assertEquals(notice, text.substring(0, text.indexOf('\n')), "提示必须独占首行");
+        assertTrue(text.contains("命令: npm run build"), text);
+    }
+
+    @Test
+    @DisplayName("宿主后端(默认)不多任何前缀: 与批 4 文案逐字一致")
+    void hostResultHasNoBanner() {
+        WorkspaceExecService.ExecResult result = new WorkspaceExecService.ExecResult(
+                "ok", 0, false, false, 5, 60, null, "host", null);
+
+        assertTrue(WorkspaceExecService.renderResult("echo hi", result).startsWith("命令: echo hi"));
     }
 
     private static boolean isWindows() {

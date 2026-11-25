@@ -125,6 +125,12 @@ agent:
     #   命令里写绝对路径、起子进程、访问网络都不在覆盖范围内。强隔离要走容器方案（见 docs/24 第 7.4 节）。
     exec:
       enabled: ${AGENT_WORKSPACE_EXEC_ENABLED:false}
+      # 执行后端（V4.0 批 5④）：host = 宿主进程（默认，行为与批 4 完全一致）
+      #   auto = 探测到容器就用容器，否则退回宿主并在工具结果首行写明"宿主执行（容器不可用）"
+      #   container = 只准容器；不可用直接报错（显式要求强隔离却悄悄跑在宿主上，比失败更糟）
+      # 注意：Windows 桌面形态下容器后端恒为不可用（宿主路径无法与容器内路径一致），
+      #   这是 docs/24 第 15.2 节 ② 的结论，不是配置问题。无论哪个后端，审批门都不取消。
+      backend: ${AGENT_WORKSPACE_EXEC_BACKEND:host}
       # 执行前是否必须先经用户确认（V4.0 批 2 审批门）。默认 true，建议一直保持：
       #   黑名单只能拦已知的坏命令（rm -rf 可以写成 find -delete），只有"问人"能覆盖未知。
       #   关掉等于退回批 1 的体验版：命令直接执行，只能对完全信任的目录使用。
@@ -151,6 +157,27 @@ agent:
       max-saved-chars: 65536
       # 0 / 负数 = 不清理（不建议：一直涨）
       output-retention-days: 30
+      # ── 容器后端（V4.0 批 5④，仅 backend=auto/container 生效）──────────────────
+      # 空间根以 bind mount 挂到容器内**同一路径**（不复制）：产物由容器直接写回宿主，
+      #   cwd 两边一致，报错里的路径不用换算。代价是宿主要能按同名路径挂载，见 docs/24 第 7.4 节。
+      # 部署前提：opensandbox-server 的 sandbox/sandbox.toml 里 [storage] allowed_host_paths
+      #   默认是空（拒绝一切宿主挂载），启用本后端必须放行空间根所在目录，否则创建沙箱即被拒。
+      # 连接口径（domain / api-key / use-server-proxy）复用 agent.tools.sandbox，不另起一份。
+      container:
+        # 需自带 git / node / python / build-essential；对应 sandbox/tools/Dockerfile
+        image: ${AGENT_WORKSPACE_EXEC_CONTAINER_IMAGE:dcdr-agent-sandbox-tools:1}
+        # 构建/测试比 code_interpreter 吃得多
+        cpus: "2"
+        memory: 2Gi
+        # 默认禁网：打开后 npm install / mvn 才能拉依赖，但命令也能访问任意地址 —— 属显式取舍
+        network-enabled: ${AGENT_WORKSPACE_EXEC_CONTAINER_NETWORK:false}
+        # 镜像拉取 + 容器启动 + execd 就绪
+        ready-timeout-seconds: 60
+        # 沙箱存活超时在命令超时之上的余量（最后一道兜底，受服务端 max_sandbox_timeout_seconds 约束）
+        lifetime-margin-seconds: 120
+        # 每个沙箱是一个容器，不设闸会把宿主内存打满
+        max-concurrent: 2
+        probe-timeout-seconds: 2
 
   # ── 命令审批通道（V4.0 批 3）──────────────────────────────────────
   # inline（默认）= 批 2 的 A 形态：拦截 → 本轮结束 → 用户答复 → 模型下一轮凭凭证重发同一条命令。

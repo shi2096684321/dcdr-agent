@@ -3,13 +3,12 @@ package com.dcdr.agent.workspace;
 import com.dcdr.agent.audit.AuditService;
 import com.dcdr.agent.common.exception.BusinessException;
 import com.dcdr.agent.entity.WorkspaceEntity;
+import com.dcdr.agent.workspace.sandbox.SandboxExecutor;
+import com.dcdr.agent.workspace.sandbox.SandboxUnavailableException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -21,7 +20,6 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 空间内命令执行(V4.0, 第 7 节) —— {@code workspace_exec} 的执行体。
@@ -46,10 +44,17 @@ import java.util.concurrent.TimeUnit;
  * 命令本来就是用户在已授权目录里允许模型发的。对应的提示词约束是另一边 ——
  * <b>模型不要自己再套一层</b> {@code cmd /c} 或 {@code powershell -Command}。
  *
+ * <h2>命令在哪跑(V4.0 批 5④)</h2>
+ * 上面六道闸之后, 真正的"起进程"交给 {@link SandboxExecutor}:
+ * 默认宿主进程({@code backend=host}, 与批 4 逐字一致); 可切成容器({@code container})
+ * 或"有容器就用容器、没有就退回宿主"( {@code auto}, 退回时结果首行会写明)。
+ * <b>抽这层不是为了弱化任何一道闸</b> —— 闸全部留在这里, 后端只负责"跑"。
+ *
  * <h2>边界(必须说清)</h2>
- * <b>这不是沙箱</b>: 命令里写绝对路径、起子进程、访问网络都不在覆盖范围内。
- * 因此它默认关闭、要求至少 WRITE 档、且<b>命令造成的改动不进回收区、无法撤回</b> ——
- * 这点与文件工具有本质区别, 界面与提示词都必须写明。
+ * <b>宿主后端不是沙箱</b>: 命令里写绝对路径、起子进程、访问网络都不在覆盖范围内。
+ * 容器后端降低的是"误伤宿主"的风险, <b>不是</b>"命令做错事"的风险 —— 挂进来的空间根被
+ * {@code rm -rf} 一样没救, 所以审批门不因容器而取消。
+ * 无论如何, <b>命令造成的改动都不进回收区、无法撤回</b>, 界面与提示词都必须写明。
  */
 @Slf4j
 @Service
@@ -63,25 +68,26 @@ public class WorkspaceExecService {
     private static final int SNIPPET_MAX_LEN = 200;
     private static final int HASH_MAX_LEN = 16;
 
-    /**
-     * 输出读取的字节上界。
-     * <p>不设上限的话, 一条 {@code npm install} 或 {@code cat 大文件} 就能把堆吃满;
-     * 3MB 足够覆盖 8000 字符的输出上限(中文按 UTF-8 3 字节/字算也还有两个数量级余量)。
-     */
-    private static final int MAX_READ_BYTES = 3 * 1024 * 1024;
+    /** 输出读取的字节上界(与执行后端同源: 触顶即视为截断) */
+    private static final int MAX_READ_BYTES = SandboxExecutor.MAX_OUTPUT_BYTES;
 
     private final WorkspaceProperties properties;
     private final AuditService auditService;
     /** 命令输出留存(V4.0 批 2): 给用户事后查, 口径比回灌给模型的那份更长 */
     private final ExecOutputService outputService;
+    /** 执行后端(V4.0 批 5④): host / container / auto, 由配置决定注入哪个实现 */
+    private final SandboxExecutor executor;
 
     /**
      * 一次命令执行的结果; {@code timedOut} 与 {@code truncated} 都要如实回给模型。
      * <p>{@code outputId} 是留存记录的 ID(未开启留存或保存失败时为 null), 工具结果里会带上,
      * 用户据此在「命令」面板里查完整输出。
+     * <p>{@code venue} 是实际执行位置(host/container), 只进审计; {@code notice} 非空时作为工具结果首行 ——
+     * 用于"你以为是容器, 其实是宿主"这种必须当面说清的情况。
      */
     public record ExecResult(String output, int exitCode, boolean timedOut, boolean truncated,
-                             long durationMs, int timeoutSeconds, Long outputId) {
+                             long durationMs, int timeoutSeconds, Long outputId,
+                             String venue, String notice) {
     }
 
     /**
@@ -133,57 +139,36 @@ public class WorkspaceExecService {
             }
         }
 
-        long startNanos = System.nanoTime();
-        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-        int exitCode;
-        boolean timedOut = false;
-        Process process = null;
+        SandboxExecutor.ExecOutcome outcome;
         try {
-            ProcessBuilder builder = new ProcessBuilder(shellCommand(cmd));
-            builder.directory(cwd.toFile());
-            // 合并 stderr: 构建失败的结论多数写在 stderr, 分开读会让模型只看到一行进度
-            builder.redirectErrorStream(true);
-            process = builder.start();
-
-            // 必须边跑边读: 只 waitFor 再读, 子进程写满管道缓冲区后会永久阻塞, 表现为"莫名超时"
-            final Process running = process;
-            Thread reader = new Thread(() -> drain(running, buffer), "workspace-exec-reader");
-            reader.setDaemon(true);
-            reader.start();
-
-            boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
-            if (!finished) {
-                timedOut = true;
-                killTree(process);
-                process.waitFor(5, TimeUnit.SECONDS);
-            }
-            reader.join(2000);
-            exitCode = timedOut ? -1 : process.exitValue();
-        } catch (IOException e) {
-            throw new BusinessException(500, "命令启动失败: " + e.getMessage());
-        } catch (InterruptedException e) {
-            // 中断是"用户点了停止"这类信号: 杀掉子进程再把中断还回去, 吞掉它会让上层以为正常结束
-            if (process != null) killTree(process);
-            Thread.currentThread().interrupt();
-            throw new BusinessException(500, "命令执行被中断");
+            outcome = executor.exec(cwd, cmd, timeoutSeconds);
+        } catch (SandboxUnavailableException e) {
+            // 只有 backend=container 会走到这里(auto 已在 AutoSandboxExecutor 里降级)。
+            // 此时命令一个字都没跑过。不静默改跑宿主 —— 部署方显式要求了强隔离, 悄悄降级比失败更糟。
+            log.error("空间 {} 的命令未执行: 容器后端不可用({})", workspace.getId(), e.getMessage());
+            audit(workspace, cmd, null, "容器后端不可用: " + e.getMessage(), timeoutSeconds);
+            throw new BusinessException(503, "容器执行后端不可用: " + e.getMessage()
+                    + "。请先启动 opensandbox-server, 或把 agent.workspace.exec.backend 改回 host / auto");
         }
 
-        long durationMs = (System.nanoTime() - startNanos) / 1_000_000;
-        String raw = decode(buffer.toByteArray(), resolveCharset(config));
+        long durationMs = outcome.durationMs();
+        byte[] rawBytes = outcome.output() == null ? new byte[0] : outcome.output();
+        String raw = decode(rawBytes, resolveCharset(config));
         // 截断判定按"字符"而不是字节: max-output-chars 的单位是字符, 拿字节数比会误报(中文 3 字节/字)。
         // 读缓冲触顶也算截断 —— 那说明真实输出比我们能读到的更长。
-        boolean truncated = buffer.size() >= MAX_READ_BYTES
+        boolean truncated = rawBytes.length >= MAX_READ_BYTES
                 || (config.getMaxOutputChars() > 0 && raw.strip().length() > config.getMaxOutputChars());
         String output = truncate(raw, config.getMaxOutputChars(), config.getKeepTailRatio());
 
         // 留存"给用户查"的那份: 用截断前的完整文本, 口径与回灌给模型的不同(见 ExecOutputService)
         Long outputId = outputService.save(WorkspaceContextHolder.sessionId(), workspace.getId(),
-                cmd, exitCode, timedOut, durationMs, raw);
-        ExecResult result = new ExecResult(output, exitCode, timedOut, truncated, durationMs,
-                timeoutSeconds, outputId);
+                cmd, outcome.exitCode(), outcome.timedOut(), durationMs, raw);
+        ExecResult result = new ExecResult(output, outcome.exitCode(), outcome.timedOut(), truncated,
+                durationMs, timeoutSeconds, outputId, outcome.venue(), outcome.notice());
         // 闸6: 审计(只留摘要)
         audit(workspace, cmd, result, null, timeoutSeconds);
-        log.info("空间 {} 执行命令完成: exit={}, {}ms", workspace.getId(), exitCode, durationMs);
+        log.info("空间 {} 执行命令完成: backend={}, exit={}, {}ms",
+                workspace.getId(), outcome.venue(), outcome.exitCode(), durationMs);
         return result;
     }
 
@@ -197,9 +182,15 @@ public class WorkspaceExecService {
      *
      * <p>为什么要把"不可撤回"再写一遍: 工具描述只在决策前可见, 结果这里才是模型写总结时读到的内容 ——
      * 它决定最终回复里会不会提醒用户"这些是命令改的, 撤不回"。
+     *
+     * <p><b>首行留给"在哪跑的"</b>({@link ExecResult#notice()}): 只有降级发生时才有这一行 ——
+     * {@code backend=host} 的输出与批 4 逐字一致, 不会凭空多出一行。
      */
     public static String renderResult(String command, ExecResult result) {
         StringBuilder sb = new StringBuilder(512);
+        if (result.notice() != null && !result.notice().isBlank()) {
+            sb.append(result.notice()).append('\n');
+        }
         sb.append("命令: ").append(command == null ? "" : command.strip()).append('\n');
         if (result.timedOut()) {
             sb.append("状态: 超时(").append(result.timeoutSeconds()).append(" 秒)已强制终止, 输出可能不完整\n");
@@ -255,35 +246,6 @@ public class WorkspaceExecService {
         int value = requested == null ? config.getTimeoutSeconds() : requested;
         if (value <= 0) value = config.getTimeoutSeconds();
         return Math.min(Math.max(1, value), max);
-    }
-
-    /**
-     * 杀整棵进程树。
-     * <p>
-     * 只 {@code destroyForcibly} 壳层是不够的: Windows 上 {@code cmd /c ping} 里的 ping 是壳层的
-     * 子进程, 杀掉 cmd 之后孙进程还在跑 —— 它继续占着工作目录、继续写文件, 于是"超时已终止"
-     * 只是对模型说了一句假话。{@code ProcessHandle.descendants()} 能把子进程一起收掉。
-     */
-    private static void killTree(Process process) {
-        process.descendants().forEach(handle -> {
-            try {
-                handle.destroyForcibly();
-            } catch (Exception ignored) {
-                // 进程可能刚好自己退出了, 忽略
-            }
-        });
-        process.destroyForcibly();
-    }
-
-    /**
-     * 平台壳层: Windows 用 {@code cmd.exe /c}, 其余用 {@code /bin/sh -c}。
-     * 理由见类注释 —— 不是"多给一层权力", 而是 Windows 上的 npm/git 本身就是 .cmd。
-     */
-    private static java.util.List<String> shellCommand(String command) {
-        if (isWindows()) {
-            return java.util.List.of("cmd.exe", "/c", command);
-        }
-        return java.util.List.of("/bin/sh", "-c", command);
     }
 
     // ===== 闸5: 输出编码 =====
@@ -352,25 +314,6 @@ public class WorkspaceExecService {
                 + body.substring(body.length() - tail);
     }
 
-    // ===== 输出读取 =====
-
-    /** 持续读取子进程输出直到 EOF; 超过上限后继续读但丢弃, 避免子进程因管道写满而卡死 */
-    private static void drain(Process process, ByteArrayOutputStream buffer) {
-        byte[] chunk = new byte[8192];
-        try (InputStream in = process.getInputStream()) {
-            int read;
-            int total = 0;
-            while ((read = in.read(chunk)) != -1) {
-                if (total >= MAX_READ_BYTES) continue;
-                int take = Math.min(read, MAX_READ_BYTES - total);
-                buffer.write(chunk, 0, take);
-                total += take;
-            }
-        } catch (IOException e) {
-            log.debug("读取命令输出结束: {}", e.getMessage());
-        }
-    }
-
     // ===== 闸6: 审计 =====
 
     /**
@@ -390,6 +333,8 @@ public class WorkspaceExecService {
                 detail.put("reason", rejectReason);
             }
             if (result != null) {
+                // 在哪跑的必须进审计: 换了后端之后, "这条命令是宿主执行的" 只能靠这里回答
+                detail.put("backend", result.venue());
                 detail.put("exitCode", result.exitCode());
                 detail.put("timedOut", result.timedOut());
                 detail.put("truncated", result.truncated());
