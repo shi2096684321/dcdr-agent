@@ -286,6 +286,7 @@ Adding a tool: implement the `Tool` interface and annotate with `@Component`; it
 
 ## 📚 Documentation
 
+- [`AGENTS.md`](AGENTS.md) (AI assistant entry point: project overview, build commands, coding conventions, known pitfalls)
 - [`docs/01-需求文档.md`](docs/01-需求文档.md)
 - [`docs/02-设计说明书.md`](docs/02-设计说明书.md)
 - [`docs/18-本地运行与部署教程.md`](docs/18-本地运行与部署教程.md) (local run & deployment tutorial)
