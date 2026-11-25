@@ -3568,3 +3568,15 @@ $env:AGENT_WORKSPACE_EXEC_BACKEND = "auto"   # 或 container：不可用直接 5
 - 镜像构建后做端到端验证：容器内 `pwd` 与空间根一致、`sleep 999` 超时后 `docker ps` 无残留容器。
 - 顺带查 `AutoSandboxExecutor` 的"不可达"判定：健康探测 200 时它仍可能因 API key/业务 401 判为不可用，
   错误归因会让人以为是网络问题（日志里就这么写的）。
+
+### 2026-11-25 实测（本机 Windows）
+
+- 已构建 `dcdr-agent-sandbox-tools:1`（1.35GB）。自检：
+  `git 2.39.5` / `node v20.20.2` / `Python 3.11.2` / `echo A && echo B` 正常（execd 走 shell，`&&` 与管道可用）。
+- 挂载实测：`docker run -v E:\...:/work -w /work` → `pwd` 为 `/work`、仓库文件可见。
+  **挂载语义成立，但容器内路径与宿主路径不同名** —— 这正是 `ContainerExecutor` 注释里
+  "Windows 恒判不可用"的原因（它要求 bind mount 到同一路径，产物与报错里的文件名两边对得上）。
+- 结论：**Windows 下容器执行无法验证，按设计就是降级到宿主**（`auto`）或直接报错（`container`）。
+  要验"容器执行"需要 Linux 部署。
+- 另一条部署前提：`sandbox/sandbox.toml` 的 `[storage] allowed_host_paths = []`。
+  **Linux 上也必须把空间根加进去**，否则服务端拒绝挂载；这条只写在 yml 注释里，没进部署清单。
