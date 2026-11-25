@@ -60,7 +60,24 @@
           </div>
         </div>
 
+        <!-- V4.0 批 5 中途插话: 这条 user 消息是"等待期间补充"的。
+             标记在正文里(见 utils/interject.js), 展示时剥掉并在这里标一下来源 ——
+             否则用户回看时会困惑"我什么时候发的这句"。 -->
+        <div v-if="isInterject && !hideBody" class="msg-interject-tag">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 6.5h16M4 12h10M4 17.5h7" />
+          </svg>
+          等待期间补充
+        </div>
+
         <div v-if="displayContent && !hideBody" ref="bubbleEl" class="msg-bubble" v-html="renderBubble(displayContent)" @click="onBubbleClick"></div>
+
+        <!-- V4.0 批 5 可视化组件: 一律走 sandbox iframe 渲染(见 WidgetFrame 的注释),
+             绝不把模型输出的 HTML 交给本页面的 v-html -->
+        <div v-if="widgets.length && !hideBody" class="msg-widgets">
+          <WidgetFrame v-for="(w, i) in widgets" :key="'widget-' + i" :html="w" />
+        </div>
 
         <!-- 正文下方精简 favicon 汇总(二次强化"有来源"的感知) -->
         <div v-if="hasSources && !hideBody" class="search-summary-bottom">
@@ -164,7 +181,10 @@
 import { ref, computed, onBeforeUpdate, onMounted, nextTick, watch } from 'vue'
 import logoUrl from '@/assets/dcdr-logo.png'
 import ThinkingTrace from '@/components/ThinkingTrace.vue'
+import WidgetFrame from '@/components/WidgetFrame.vue'
 import { buildTraceSegments } from '@/utils/toolTrace'
+import { widgetsFromInvocations } from '@/utils/widget'
+import { isInterjection, stripInterjectMarker } from '@/utils/interject'
 import { useMarkdown } from '@/composables/useMarkdown'
 import { useCodeBlock } from '@/composables/useCodeBlock'
 import { renderMermaidBlocks } from '@/composables/useMermaid'
@@ -237,11 +257,32 @@ function stripToolDump(text) {
   return m ? text.slice(0, m.index).trimEnd() : text
 }
 
-/** 实际用于渲染的正文(可能已裁掉历史遗留的工具结果转储) */
+/**
+ * V4.0 批 5 插话: 是不是"等待期间补充"的那条 user 消息。
+ * <p>两条来源合一: 流式期间乐观渲染的本地消息带 {@code interjected} 标记;
+ * 刷新后从库里回来的那条带正文前缀标记(见 utils/interject.js)。
+ */
+const isInterject = computed(() => props.msg?.role === 'user'
+  && (props.msg?.interjected === true || isInterjection(props.msg?.content)))
+
+/** 实际用于渲染的正文(可能已裁掉历史遗留的工具结果转储 / 插话标记) */
 const displayContent = computed(() => {
-  const content = props.msg?.content || ''
+  let content = props.msg?.content || ''
+  // 插话标记是给模型的运行时说明, 不是用户写的话 —— 展示时剥掉
+  if (props.msg?.role === 'user') content = stripInterjectMarker(content)
   if (!content || !hasSources.value) return content
   return stripToolDump(content)
+})
+
+/**
+ * 本条消息里要渲染的可视化组件(V4.0 批 5)。
+ * <p>流式刚落库的那条带 {@code widgets}(后端 widget 块); 刷新后从工具调用参数重建 ——
+ * 工具结果文本里只有"已渲染 N 字符", 真正的内容在 {@code arguments.html} 里。
+ * 两条路径都过同一个清洗器, 不会出现"刷新后换了一份内容"。
+ */
+const widgets = computed(() => {
+  if (Array.isArray(props.msg?.widgets) && props.msg.widgets.length) return props.msg.widgets
+  return widgetsFromInvocations(props.msg?.toolInvocations)
 })
 // 是否全部为知识库片段来源(RAG): 决定汇总行文案与是否显示网页 favicon
 const allKbSources = computed(() => hasSources.value
@@ -620,6 +661,11 @@ async function withdraw() {
 .source-toggle:hover { text-decoration: underline; }
 .msg-interrupted { margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dcdr-warning); background: color-mix(in srgb, var(--dcdr-warning) 10%, transparent); border: 1px solid color-mix(in srgb, var(--dcdr-warning) 32%, transparent); border-radius: 8px; padding: 4px 10px; }
 .msg-interrupted svg { width: 13px; height: 13px; flex: none; }
+
+/* V4.0 批 5: 插话标签与可视化组件 */
+.msg-interject-tag { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 6px; font-size: 11.5px; color: var(--dcdr-text-3); background: var(--dcdr-bg-subtle); border: 1px dashed var(--dcdr-border); border-radius: 8px; padding: 2px 8px; }
+.msg-interject-tag svg { width: 12px; height: 12px; flex: none; }
+.msg-widgets { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 
 
 /* 光标动画 */

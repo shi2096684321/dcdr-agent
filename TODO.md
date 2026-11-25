@@ -3403,3 +3403,67 @@ R1「挂起后没有短路本轮」**是我看漏了**：`AgentOrchestrator` 已
 - 导出没有"进度/取消"：500MB 级打包期间只有等待，取消靠浏览器断开（服务端 `doFinally` 会删临时文件）。
 - 命令执行产生的文件仍不在 journal 里（批 1 已声明），因此也不会出现在产物与改动汇总中。
 - activity 的会话分组上限 50、每组 100 条：单空间正常量级远达不到，超了是截断不是分页。
+
+## V4.0 批 5 ③⑤ 长任务中途插话 + 受限可视化组件（2026-11-25）
+
+### 做了什么
+
+**③ 长任务中途插话（`agent.interject.enabled`，默认 false）**
+- 新增 `agent/interject/InterjectionQueue`：保序（先说的在前）、合并（一轮只看到一条）、
+  单条 2000 字 / 队列 10 条 / 合并后 4000 字三道上限，超限如实回 `false` 不假装成功。
+- 队列挂在 `ActiveChatRegistry.ChatHandle` **内部**（不是独立 map）：句柄就是回合对象，
+  四个出口（完成 / 出错 / 停止 / 断开）都会 `unregister`，新回合 `register` 顶掉旧的 ——
+  "回合结束队列必须清空"由对象生命周期保证，不需要第二条清理路径。
+- 编排层在两个轮次边界取队列：① 工具往返写完、下一轮模型调用之前；
+  ② 模型这一轮已经想收尾时（为它多跑一轮，且**计入轮次预算**，否则连点插话能放大模型调用次数）。
+  额度不够时不取队列，残留随句柄作废（不落库、不静默截断）。
+- 历史形态：纯 user 消息 + 正文首行标记（`[等待期间补充·任务仍在进行…]`）。
+  不另起 system —— 中段 system 会被 `MessageNormalizer` 折进前一条 user 并套上
+  "由系统注入，**不是用户输入**"的 `<context>` 头，语义正好说反。
+- 落库：插入历史的那一步**同步写**（`seq` 是 `max+1` 现算的，异步补写会抢同一个序号）。
+  顺带把"本轮工具往返落库"从发后不管收成"写完再发起下一轮"，落库失败只记日志不断流。
+- 接口：`POST /api/chat/interject` + `GET /api/chat/interject-capability`。
+  `accepted=false` 只表示这一轮刚好收尾，前端**退化成普通发送**（用户那句话不能丢）。
+- 前端：流式期间发送键不置灰、文案变「插话」；「停止」拆成独立的中性方键
+  （终止与继续必须一眼分得开）。插话后乐观渲染立刻上屏，标记在同一轮里由
+  `utils/interject.js` 解析后剥掉展示，并打一个「等待期间补充」小标。
+
+**⑤ `show_widget`（`agent.widget.enabled`，默认 false）**
+- `tool/widget/ShowWidgetTool`：参数 `{html}`，`@ConditionalOnProperty` 决定是否注册（关掉 = 批 4）。
+  返回 `ToolInfo#getWidget()` 走独立通道 → `ChatChunk(type=widget)`；content 只留一句"已渲染"，
+  否则 100KB 的 SVG 会随工具结果回灌模型，下一轮还会被复述一遍。
+- `tool/widget/WidgetSanitizer`（后端，权威）：标签/属性白名单、整块删
+  `<script>/<style>/<iframe>/<form>/<meta>`、剥 `on*`、`src/href` 只认 `#锚点` 与 `data:image/*`、
+  `style` 出现 `url()` 整个属性丢掉、> `agent.widget.max-bytes`（默认 100KB）直接拒。
+  自己写而不用 jsoup `Safelist`：它会把属性名小写成 `viewbox`，SVG 直接不画。
+- 前端 `utils/widget.js` + `components/WidgetFrame.vue`（第二道）：
+  `<iframe sandbox srcdoc>` 不给 `allow-scripts` / `allow-same-origin` / `allow-top-navigation`，
+  srcdoc 里再加 `default-src 'none'` 的 CSP；清洗不通过显示「图表无法渲染」，绝不把原始 HTML 塞 DOM。
+- 回放：刷新后从 `toolInvocations[].arguments` 重建（结果文本里只有"已渲染 N 字符"），
+  走同一个前端清洗器，不出现"刷新后换了一份内容"。
+
+### 关键设计决策
+- **插话不做成"打断再重发"**：那等于把已完成的工具重跑一遍 —— 文件重复写、命令重复执行、
+  清单从头再来，用户看到的是"它怎么又开始了"，成本还是双份。
+- **插话不直接往 history 里写**：`history` 正被流式链路读，跨线程 add 会让模型读到半截；
+  队列 + 轮次边界是唯一安全的切入点。
+- **widget 用 iframe 而不是 v-html**：`v-html` 在 Vue 里等价于把模型输出当代码执行，
+  一次提示注入就能拿到整页上下文。
+- **sandbox 不给 `allow-same-origin`**：给了它就等于同源，隔离只剩一个标签名。
+- **清洗两层都做**：后端覆盖"下发 / 落库 / 回放"，但前端回放路径根本不经过后端 chunk，
+  而 `srcdoc` 是把字符串直接交给浏览器解析器 —— 任何一层漏掉都等于零。
+
+### 验证
+- 新增后端 4 个测试类共 **24 个用例**：`InterjectionQueueTest`(6，保序 / 合并 / 清空 / 截断 / 条数上限)、
+  `ActiveChatRegistryInterjectionTest`(5，无回合排不上 / 结束清空 / 停止作废 / 新回合不串)、
+  `WidgetSanitizerTest`(8，脚本 / on* / 外链 / url() / 超限 / 清空 / SVG 大小写 / 未知标签)、
+  `ShowWidgetToolTest`(5，两条通道 / 超限 / 洗空 / 纯文本路径 / 开关注解默认关）。
+- 后端全量：**1044 运行 / 0 失败 / 0 错误 / 2 跳过**（上一轮 1020 + 24）。
+- 前端 `npm run test` 17 全通过（新增 11 条：清洗 8 + srcdoc / 回放 / 标记 3）；
+  `npm run build` 通过（仅既有 chunk 体积警告）。
+
+### 遗留
+- 插话只支持文字：附件要走上传 + 多模态链路，本批明确拦截并提示（不静默丢用户选的文件）。
+- 插话只能发生在归属会话内（流在后台跑、用户已切走时不允许），否则乐观渲染会落到别的会话列表里。
+- 组件内不能交互（无脚本），"可点的图表"不在本批；高度是固定值 + 手动纵向拖拽，不会自适应内容。
+- 容器级命令沙箱（批 5 剩余项）仍未开始。

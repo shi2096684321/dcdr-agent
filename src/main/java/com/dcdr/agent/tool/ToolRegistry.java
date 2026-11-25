@@ -56,6 +56,10 @@ public class ToolRegistry {
      *       ("要不要把这件事关进另一个上下文"是编排层的判断), 不是某个 Agent 的业务能力。
      *       若不豁免, 存量 Agent 的定义里都没有这个名字, 这个能力对它们等于不存在;
      *       而要求用户逐个去编辑 Agent 白名单, 就是把机制正确性寄托在配置纪律上。</li>
+     *   <li>{@code show_widget}(V4.0 批 5): 同理, 它是<b>呈现机制</b>(把一张图交给前端画),
+     *       不是一个 Agent 的业务能力。它不扩大任何权限 —— 内容受白名单与体积上限约束,
+     *       渲染在无脚本的 sandbox iframe 里。不豁免的后果同上: 存量 Agent 永远画不出图。
+     *       关闭开关时它压根不注册(见 {@code ShowWidgetTool} 上的 {@code @ConditionalOnProperty})。</li>
      * </ul>
      * 安全上可接受: 三者都不扩大权限 —— 前两个是<b>只读</b>且读取范围受会话/用户约束
      * (skill_load 按归属过滤, tool_result_read 按会话目录 + 路径穿越校验);
@@ -66,7 +70,8 @@ public class ToolRegistry {
      * 都要记得带上它们, 属于把机制正确性寄托在配置纪律上。
      */
     private static final Set<String> PLATFORM_TOOLS =
-            Set.of(SkillLoadTool.NAME, ToolResultReadTool.NAME, AskUserTool.NAME, TaskTool.NAME);
+            Set.of(SkillLoadTool.NAME, ToolResultReadTool.NAME, AskUserTool.NAME, TaskTool.NAME,
+                    com.dcdr.agent.tool.widget.ShowWidgetTool.NAME);
 
     /** 平台机制工具的只读视图(供启动期自检复用, 避免第二份真值源) */
     public static Set<String> platformToolNames() {

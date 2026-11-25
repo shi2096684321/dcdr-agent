@@ -88,6 +88,21 @@ export const streamChatImage = (request, onChunk, onDone, onError) =>
 /** 中断当前会话(停止生成) */
 export { stopChat }
 
+// ===== V4.0 批 5: 长任务中途插话 =====
+/**
+ * 本部署是否启用「中途插话」。关着时不显示插话入口 ——
+ * 否则用户会看到一个点了就 400 的按钮。
+ */
+export const getInterjectCapability = () => unwrap(api.get('/api/chat/interject-capability'))
+
+/**
+ * 流式中途插话: 把这句话排进当前回合的队列，**不中断**模型调用。
+ * @returns {Promise<{accepted:boolean}>} accepted=false 表示这一轮刚好已经收尾，
+ *          调用方应退化为普通发送（用户那句话不能丢）
+ */
+export const interjectChat = (sessionId, message) =>
+  unwrap(api.post('/api/chat/interject', { sessionId, message }))
+
 // ===== Plan 模式 (V4.0 批 3) =====
 
 /**

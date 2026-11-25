@@ -282,6 +282,10 @@
                      @click="previewImage(img)" loading="lazy" />
               </div>
             </div>
+            <!-- V4.0 批 5 可视化组件: 边流边出现在回答里(sandbox iframe, 不执行脚本) -->
+            <div v-if="streamWidgets.length" class="msg-widgets">
+              <WidgetFrame v-for="(w, i) in streamWidgets" :key="'sw-' + i" :html="w" />
+            </div>
             <div v-if="pipeline" class="search-pipeline">
               <div class="pipeline-head">
                 <svg class="pipeline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.4"/><path d="M3.6 12h16.8M12 3.6c2.3 2.4 3.5 5.3 3.5 8.4s-1.2 6-3.5 8.4c-2.3-2.4-3.5-5.3-3.5-8.4s1.2-6 3.5-8.4z"/></svg>
@@ -389,8 +393,11 @@
             <!-- 命令输出留存(V4.0 批 2): 回灌给模型的输出是截断的, 完整版在这里查 -->
             <ExecOutputPanel ref="execOutputRef" :session-id="currentSessionId || ''" />
           </div>
-          <textarea ref="inputEl" v-model="input" placeholder="输入消息，Enter 发送，Shift + Enter 换行"
-                    @keydown.enter.exact.prevent="send" rows="1"
+          <textarea ref="inputEl" v-model="input"
+                    :placeholder="streaming && interjectEnabled
+                      ? '回答生成中，可直接补充（Enter 插话，不打断它）'
+                      : '输入消息，Enter 发送，Shift + Enter 换行'"
+                    @keydown.enter.exact.prevent="onSendClick" rows="1"
                     :class="{ 'has-files': selectedFiles.length > 0 }"></textarea>
           <!-- 已选上下文: 加号面板收起后必须还看得见 —— 否则用户会忘记这轮带了哪几个库/技能,
                要么重复添加, 要么以为没生效 -->
@@ -437,17 +444,26 @@
           </div>
             <!-- 只留条数与发送提示: 知识库/技能已在 chips 里可见, 这里再报一遍"N 库"就是重复 -->
             <div class="input-meta mono">
-              {{ turns }} 轮 · Enter 发送
+              {{ turns }} 轮 · {{ streaming && interjectEnabled ? 'Enter 插话' : 'Enter 发送' }}
             </div>
             <!-- 上下文占用圆环(V3.4): 常驻显示本轮已用 / 总上下文, 点击展开五段明细并调整分母。
                  放在 meta 与发送键之间 —— input-meta 的 margin-left:auto 会把它俩一起推到右侧 -->
             <ContextUsageRing :usage="contextUsage" :limit-view="contextLimitView"
                               :session-total="sessionTotalTokens" :saving="contextLimitSaving"
                               @update-limit="onUpdateContextLimit" />
-            <button class="send-btn gradient-bg" @click="streaming ? stop() : send()"
-                    :disabled="(!input.trim() && !selectedFiles.length) && !streaming">
-              <svg v-if="!streaming" class="ic-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19.4V5"/><path d="M5.6 11.4L12 5L18.4 11.4"/></svg>
-            <svg v-else class="ic-send" viewBox="0 0 24 24" fill="currentColor"><rect x="7.2" y="7.2" width="9.6" height="9.6" rx="1.6"/></svg>
+            <!-- V4.0 批 5 中途插话: 流式期间「插话」与「停止」是两个不同动作,
+                 必须长得不一样 —— 停止是终止(已完成的步骤就此定格), 插话是继续(下一轮边界并入)。
+                 同一个按钮兼两种语义时, 把"继续"点成"终止"只是时间问题。 -->
+            <button v-if="streaming && interjectEnabled" class="stop-btn" type="button"
+                    @click="stop()" title="停止生成（终止本轮，已完成的步骤保留）">
+              <svg viewBox="0 0 24 24" fill="currentColor"><rect x="7.2" y="7.2" width="9.6" height="9.6" rx="1.6"/></svg>
+            </button>
+            <button class="send-btn" :class="{ 'with-label': streaming && interjectEnabled }"
+                    @click="onSendClick" :disabled="sendDisabled"
+                    :title="streaming && interjectEnabled ? '插话：不打断当前回答，等它到下一个轮次边界时并入' : ''">
+              <span v-if="streaming && interjectEnabled" class="send-label">插话</span>
+              <svg v-if="streaming && !interjectEnabled" class="ic-send" viewBox="0 0 24 24" fill="currentColor"><rect x="7.2" y="7.2" width="9.6" height="9.6" rx="1.6"/></svg>
+              <svg v-else class="ic-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19.4V5"/><path d="M5.6 11.4L12 5L18.4 11.4"/></svg>
             </button>
           </div>
         </div>
@@ -612,12 +628,14 @@ import {
   buildExportUrl, getKnowledgeBases, getAgents, getSkills, rewindSession, undoOperation,
   getContextUsage, getContextLimit, updateContextLimit,
   getSessionSummary, updateSessionSummary, clearSessionSummary,
-  getContextCompactions
+  getContextCompactions,
+  getInterjectCapability, interjectChat
 } from '@/api'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import logoUrl from '@/assets/dcdr-logo.png'
 import MessageBubble from '@/components/MessageBubble.vue'
 import ThinkingTrace from '@/components/ThinkingTrace.vue'
+import WidgetFrame from '@/components/WidgetFrame.vue'
 import AskUserCard from '@/components/AskUserCard.vue'
 import ExecApprovalCard from '@/components/ExecApprovalCard.vue'
 import TodoProgress from '@/components/TodoProgress.vue'
@@ -705,6 +723,13 @@ const {
 } = useExecApproval(currentSessionId)
 /** 本部署是否启用 Plan 模式（V4.0 批 3）：关着时不显示「新建计划」入口 */
 const planEnabled = ref(false)
+/**
+ * 本部署是否启用「中途插话」（V4.0 批 5）：关着时流式期间仍只有「停止」一个按钮。
+ * 前端不自己猜 —— 开关关闭时后端接口直接 400，猜错的代价是用户点一次就挨一次报错。
+ */
+const interjectEnabled = ref(false)
+/** 插话请求在途（防连点：连点会往队列里塞两条一模一样的话） */
+const interjecting = ref(false)
 /** 空间主页（只读）的开关状态：同上，抽到 useSpaceHome 后这里只解构 */
 const { spaceHomeVisible, currentWorkspaceId, openSpaceHome, onOpenSessionFromHome } =
   useSpaceHome(switchSession, sessions, currentSessionId)
@@ -762,6 +787,13 @@ watch(streamContent, (v) => {
 onUnmounted(() => { if (streamRenderTimer) clearTimeout(streamRenderTimer) })
 const reasoningContent = ref('')
 const streamImages = ref([])
+/**
+ * 本轮收到的可视化组件（V4.0 批 5，后端已清洗）。
+ * <p>凭什么单独存一份：{@code widget} 块不属于正文也不属于工具面板 ——
+ * 它要长在回答里，且刷新后由 MessageBubble 从 toolInvocations 重建（见 utils/widget.js）。
+ * 这条 ref 只在"这一刻"有用，收尾时随消息落到本地 messages 上。
+ */
+const streamWidgets = ref([])
 const statusHint = ref('')
 // 思考中计时(秒): 等待首个内容块期间显示。准备阶段(记忆召回/知识库检索/图片识别/路由)可能持续十几秒,
 // 实测路由单次可达 17~22s —— 有秒数用户才能确认"仍在工作"而不是卡死。
@@ -1605,6 +1637,7 @@ async function runContinuation(sid, hint, start, failText) {
   streamContent.value = ''
   reasoningContent.value = ''
   streamImages.value = []
+  streamWidgets.value = []
   streamSources.value = []
   streamTrace.value = []
   statusHint.value = hint
@@ -1647,6 +1680,7 @@ async function runContinuation(sid, hint, start, failText) {
       streamContent.value = ''
       reasoningContent.value = ''
       streamImages.value = []
+      streamWidgets.value = []
       streamTrace.value = []
       statusHint.value = ''
       pipeline.value = null
@@ -2109,14 +2143,103 @@ function ensureChatModel() {
   return false
 }
 
+/**
+ * 发送键的禁用条件。
+ * <p>流式期间（且开了插话）不置灰 —— 能插话的前提是"输入框还能用"，
+ * 灰掉的按钮等于告诉用户"这轮结束前你什么都做不了"，而那正是插话要解决的问题。
+ */
+const sendDisabled = computed(() => {
+  if (streaming.value && interjectEnabled.value) return !input.value.trim() || interjecting.value
+  return (!input.value.trim() && !selectedFiles.value.length) && !streaming.value
+})
+
+/** 发送键点击: 流式期 → 插话; 流式期但没开插话 → 停止(旧行为); 空闲 → 普通发送 */
+function onSendClick() {
+  if (streaming.value && interjectEnabled.value) { interject(input.value); return }
+  if (streaming.value) { stop(); return }
+  send()
+}
+
+/** 等这一轮真正结束（插话没排上时用来退化成普通发送；超时返回，不无限等） */
+function waitStreamingEnd(timeoutMs = 5000) {
+  if (!streaming.value) return Promise.resolve()
+  return new Promise((resolve) => {
+    const timer = setTimeout(done, timeoutMs)
+    const stopWatch = watch(streaming, (v) => { if (!v) done() })
+    function done() { clearTimeout(timer); stopWatch(); resolve() }
+  })
+}
+
+/**
+ * 流式中途插话（V4.0 批 5）。
+ *
+ * <p><b>不是"打断再重发"</b>：那等于把已经跑完的工具全部重跑一遍 ——
+ * 文件被重复写、命令被重复执行、清单从头再来，用户看到的是"它怎么又开始了"。
+ * 这里只把这句话排进当前回合的队列，后端在下一个轮次边界并入上下文。
+ *
+ * <p>插话后立刻乐观渲染到对话里：等 HTTP 回来再显示，用户会以为"没发出去"，
+ * 然后按回车再发一遍 —— 队列里就有两句一样的话了。
+ */
+async function interject(text) {
+  const content = (text || '').trim()
+  if (!content || interjecting.value || !streaming.value) return
+  // 插话只能补充文字: 附件要走上传 + 多模态那条链路, 不在本批范围内 ——
+  // 静默丢掉用户选的文件比直接说"不行"更糟
+  if (selectedFiles.value.length) {
+    ElMessage.warning('插话只能补充文字；附件请等这一轮结束后再发')
+    return
+  }
+  // 流可能属于另一个会话(方案 B: 切走不显示但仍在跑)。往那个回合排话没问题,
+  // 但乐观渲染会落到当前这个会话的列表里 —— 所以只允许在归属会话内插话
+  if (streamSessionId.value && streamSessionId.value !== currentSessionId.value) {
+    ElMessage.warning('当前对话正在后台生成，请先切回它再插话')
+    return
+  }
+  const sid = currentSessionId.value
+  if (!sid) return
+
+  const optimistic = { id: Date.now(), role: 'user', content, interjected: true }
+  messages.value.push(optimistic)
+  input.value = ''
+  forceScrollBottom()
+  interjecting.value = true
+  try {
+    const res = await interjectChat(sid, content)
+    if (res && res.accepted === false) {
+      // 这一轮刚好收尾了: 这句话还没进任何上下文 —— 退化成普通发送, 不能丢
+      messages.value = messages.value.filter((m) => m !== optimistic)
+      await waitStreamingEnd()
+      input.value = content
+      await send()
+    }
+  } catch (e) {
+    messages.value = messages.value.filter((m) => m !== optimistic)
+    input.value = content
+    ElMessage.error('插话失败：' + (e?.message || '网络异常'))
+  } finally {
+    interjecting.value = false
+  }
+}
+
 async function send(opts = {}) {
   const overrideImages = opts.images || null
   // opts.text: 点选项/跳过时由卡片直接给出文案, 不必先塞进输入框再读回来(会闪一下)
   const text = (opts.text != null ? String(opts.text) : input.value).trim()
   const hasFiles = selectedFiles.value.length > 0
 
+  // V4.0 批 5: 流式期间"再发一句"就是插话, 不是第二条收发路径 ——
+  // 两条路径共用本函数, 差别只在"排队"还是"新起一轮"。
+  // 带结构化载荷的(提问卡答复 / 命令审批 / 图片重试)不走插话: 那些必须作为独立请求进来
+  // 才能与上一轮的 tool_call 配对, 排进队列只会让配对永远补不上。
+  const structured = !!(opts.questionAnswer || opts.execApprovals || opts.execDenials
+    || overrideImages || (opts.text != null))
+  if (streaming.value) {
+    if (!structured) await interject(text)
+    return
+  }
+
   // 只点了选项没打字也允许发送: questionAnswer 本身就是一条完整的回答
-  if ((!text && !hasFiles && !overrideImages && !opts.questionAnswer) || streaming.value) return
+  if (!text && !hasFiles && !overrideImages && !opts.questionAnswer) return
   if (!ensureChatModel()) return
   contextWarning.value = null
   lastTokenUsage.value = null
@@ -2164,6 +2287,7 @@ async function send(opts = {}) {
   streamContent.value = ''
   reasoningContent.value = ''
   streamImages.value = []
+  streamWidgets.value = []
   streamSources.value = []
   streamTrace.value = []
   statusHint.value = ''
@@ -2241,6 +2365,12 @@ async function send(opts = {}) {
         scrollBottom(); return
       }
       if (chunk.type === 'image') { statusHint.value = ''; streamImages.value.push(chunk.imageUrl); scrollBottom(); return }
+      if (chunk.type === 'widget') {
+        // V4.0 批 5: 后端已白名单清洗; 渲染侧(WidgetFrame)还会再洗一遍并套 sandbox iframe
+        statusHint.value = ''
+        if (chunk.widgetHtml) { streamWidgets.value.push(chunk.widgetHtml); scrollBottom() }
+        return
+      }
       if (chunk.type === 'user_input_request') {
         // 模型需要确认: 本轮到此结束(紧随其后的只有 done)。先记下来, 卡片在 onDone 里挂到消息上 ——
         // 挂在临时状态里刷新就没了, 挂在消息上才能回看。
@@ -2287,13 +2417,16 @@ async function send(opts = {}) {
       const askToolCalls = asked
         ? [{ id: asked.id, name: 'ask_user', arguments: JSON.stringify({ questions: asked.questions }) }]
         : undefined
-      if (stillOnOwnerSession && (streamContent.value || reasoningContent.value || streamImages.value.length || asked)) {
+      // 只看组件也要落一条: 模型可能一句话不说直接调 show_widget, 不落消息它刷新就没了
+      if (stillOnOwnerSession && (streamContent.value || reasoningContent.value
+        || streamImages.value.length || streamWidgets.value.length || asked)) {
         messages.value.push({
           id: Date.now(),
           role: 'assistant',
           content: streamContent.value,
           reasoningContent: reasoningContent.value,
           images: streamImages.value.length ? streamImages.value.map(u => ({ url: u, name: '' })) : undefined,
+          widgets: streamWidgets.value.length ? streamWidgets.value.slice() : undefined,
           sources: streamSources.value.length ? streamSources.value.slice() : undefined,
           toolInvocations: roundInvocations.length ? roundInvocations : undefined,
           toolCalls: askToolCalls,
@@ -2311,6 +2444,7 @@ async function send(opts = {}) {
       streamContent.value = ''
       reasoningContent.value = ''
       streamImages.value = []
+      streamWidgets.value = []
       streamTrace.value = []
       statusHint.value = ''
       pipeline.value = null
@@ -2386,6 +2520,7 @@ async function sendImage() {
   streamContent.value = ''
   reasoningContent.value = ''
   streamImages.value = []
+  streamWidgets.value = []
   streamTrace.value = []
   statusHint.value = '正在生成图片，请稍候…'
   interruptedRef.value = false
@@ -2593,6 +2728,8 @@ onMounted(() => {
   loadTodos()
   // Plan 模式开关随部署配置: 拿不到就当作关闭(不显示入口比显示一个必错的入口好)
   getPlanCapability().then((r) => { planEnabled.value = !!r?.enabled }).catch(() => { planEnabled.value = false })
+  // 中途插话开关同上: 关着时流式中仍只有「停止」一个按钮(行为等于批 4)
+  getInterjectCapability().then((r) => { interjectEnabled.value = !!r?.enabled }).catch(() => { interjectEnabled.value = false })
 })
 
 // 会话切换(含首次自动选中)都重新拉一次挂起中的命令: 它挂在会话上, 与消息列表同生命周期。
@@ -2820,6 +2957,8 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .msg-content { flex: 1; min-width: 0; }
 .msg-role { font-size: 13px; color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: 500; }
 .msg-images { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+/* V4.0 批 5: 可视化组件容器(组件本体是 WidgetFrame 里的 sandbox iframe) */
+.msg-widgets { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
 .msg-image-wrapper { position: relative; }
 .msg-image { max-width: 280px; max-height: 240px; border-radius: 12px; object-fit: cover; cursor: pointer; transition: all 0.25s ease; box-shadow: 0 4px 12px rgba(0,0,0,0.1); border: 1px solid var(--dcdr-border); }
 .msg-image:hover { transform: scale(1.02); box-shadow: 0 6px 20px rgba(0,0,0,0.15); }
@@ -2953,6 +3092,18 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .send-btn { flex: none; width: 34px; height: 34px; border: none; border-radius: var(--dcdr-radius-pill); color: #fff; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; transition: all 0.25s ease; background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); box-shadow: var(--dcdr-glow-accent); }
 .send-btn:hover:not(:disabled) { filter: brightness(1.08); }
 .send-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+/* V4.0 批 5: 流式期间的「插话」是继续, 「停止」是终止 —— 两个动作必须一眼分得开:
+   插话保留强调色 + 文字, 停止用中性方框(不带发光、不带渐变) */
+.send-btn.with-label { width: auto; padding: 0 13px; gap: 5px; }
+.send-label { font-size: 12px; font-weight: 600; letter-spacing: 0.5px; }
+.stop-btn {
+  flex: none; width: 34px; height: 34px; border: 1px solid var(--dcdr-border);
+  border-radius: var(--dcdr-radius-pill); background: var(--dcdr-bg-subtle);
+  color: var(--dcdr-text-2); cursor: pointer; display: flex; align-items: center;
+  justify-content: center; transition: all 0.2s ease;
+}
+.stop-btn svg { width: 13px; height: 13px; }
+.stop-btn:hover { border-color: var(--dcdr-warning); color: var(--dcdr-warning); background: color-mix(in srgb, var(--dcdr-warning) 12%, transparent); }
 
 .input-hint { text-align: center; font-size: 12px; color: var(--dcdr-text-3); margin-top: 8px; }
 

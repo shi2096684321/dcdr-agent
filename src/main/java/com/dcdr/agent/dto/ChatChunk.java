@@ -16,7 +16,7 @@ public class ChatChunk {
     @Schema(description = "块类型",
             allowableValues = {"chunk", "tool_call", "tool_result", "done", "error", "interrupted",
                     "context_warning", "context_usage", "status", "image", "trace_step",
-                    "user_input_request", "exec_approval_request"},
+                    "user_input_request", "exec_approval_request", "widget"},
             example = "chunk")
     private String type;
     /** 文本内容(type=chunk时) */
@@ -58,6 +58,16 @@ public class ChatChunk {
     /** 图片 URL(type=image 时, 文生图内联结果) */
     @Schema(description = "图片 URL（type=image 时，文生图内联结果）")
     private String imageUrl;
+
+    /**
+     * 受限可视化组件的 HTML/SVG(type=widget 时, V4.0 批 5)。
+     * <p>
+     * 已在后端过白名单清洗（{@code WidgetSanitizer}）。前端仍必须用
+     * {@code <iframe sandbox srcdoc>} 渲染并<b>再洗一遍</b> —— 这是"不要 v-html"这件事的
+     * 唯一可接受写法: v-html 等于把模型输出当代码执行, 一次提示注入就能拿到整页上下文。
+     */
+    @Schema(description = "受限可视化组件 HTML/SVG（type=widget 时，已后端清洗）")
+    private String widgetHtml;
 
     /**
      * 待审批的命令列表(type=exec_approval_request 时, V4.0 批 2)。
@@ -169,6 +179,22 @@ public class ChatChunk {
         ChatChunk c = new ChatChunk();
         c.setType("image");
         c.setImageUrl(imageUrl);
+        return c;
+    }
+
+    /**
+     * 受限可视化组件块(V4.0 批 5): type=widget, 携带<b>已清洗</b>的受限 HTML/SVG。
+     * <p>
+     * 与 tool_result 分开的原因: 前者是"给用户看的一张图", 后者是"给模型看的一段结果"。
+     * 混在 tool_result 里前端只能靠工具名再猜一次, 而且那段结果会进工具面板的正文 ——
+     * 一张 SVG 被塞进折叠面板的 <pre> 里, 用户看到的是一堆坐标。
+     *
+     * @param html 已过 {@code WidgetSanitizer} 的 HTML；为 null/空白时不产生本块
+     */
+    public static ChatChunk widget(String html) {
+        ChatChunk c = new ChatChunk();
+        c.setType("widget");
+        c.setWidgetHtml(html);
         return c;
     }
 

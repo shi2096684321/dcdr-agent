@@ -92,6 +92,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -270,6 +271,14 @@ public class AgentOrchestrator {
      */
     private static final String ASK_PENDING_PLACEHOLDER = "我需要先向你确认几个问题。";
 
+    /**
+     * 插话已被并入上下文时的即时提示(V4.0 批 5)。
+     * <p>
+     * 必须发这一条: 用户的话在界面上是"乐观渲染"的, 但乐观渲染不等于后端收到了 ——
+     * 没有这条确认, 用户无法区分"它记下了"和"我打字时它刚好收尾了"。
+     */
+    private static final String INTERJECTION_APPLIED = "已收到你的补充，正并入当前任务继续…";
+
     private static final String LOOP_STOP_MESSAGE = """
             [工具调用被系统拦截] 同一个工具已连续 %d 次以上使用完全相同的参数调用，本次调用未执行。
             立即停止调用工具。基于已经拿到的结果回答用户；若确实没有可用信息，如实说明"未能获取到需要的内容"，
@@ -332,6 +341,16 @@ public class AgentOrchestrator {
      */
     @org.springframework.beans.factory.annotation.Value("${agent.plan.enabled:false}")
     private boolean planEnabled;
+
+    /**
+     * 长任务中途插话总开关(V4.0 批 5), 默认 false。
+     * <p>
+     * 关掉时行为必须等于批 4: 模型链路一次都不去取队列(接口也直接 400), 前端流式中仍是"停止"一个按钮。
+     * 为什么默认关: 它改变的是"一个回合里用户能说几次话"这条基本假设, 属于体验增强而非安全设施;
+     * 打开后模型会在工具往返中间收到新的 user 消息, 需要模型有能力把它理解为"补充"而不是"新任务"。
+     */
+    @org.springframework.beans.factory.annotation.Value("${agent.interject.enabled:false}")
+    private boolean interjectEnabled;
 
     /**
      * 允许把工具结果原样并入 assistant 正文的白名单。
@@ -912,7 +931,13 @@ public class AgentOrchestrator {
                                 // 模型看不到工具结果导致重复发起相同调用(如反复生图)。
                                 // 注意用 concatWith 而非 thenMany: thenMany 会丢弃 executeTools 发出的
                                 // image/tool_result 分块, 导致生图结果不实时下发、刷新才能看到
-                                Flux<ChatChunk> next = nextTool.concatWith(Flux.defer(() -> {
+                                // V4.0 批 3 审批 B 形态: 本轮有命令在等确认 → 不派生下一轮, 直接收尾。
+                                // 这是与 A 形态的唯一区别: A 形态把"待确认"回灌给模型、让它在下一轮
+                                // 原样重发; B 形态到此为止, 用户的允许由恢复接口直接执行。
+                                // 判定提前到落库之前: 待确认时这一轮已经结束, 插话不能再往里并(并了也没人答)
+                                final boolean halting = execApprovalRequests.mode().isResume()
+                                        && !ExecApprovalGate.pendingOf(resultsById).isEmpty();
+                                Flux<ChatChunk> next = nextTool.concatWith(Mono.fromCallable(() -> {
                                     List<Message> roundMsgs = new ArrayList<>();
                                     roundMsgs.add(assistMsg);
                                     for (ChatChunk tc : currentRound) {
@@ -927,34 +952,57 @@ public class AgentOrchestrator {
                                         history.add(toolMsg);
                                         roundMsgs.add(toolMsg);
                                     }
-                                    // 异步持久化本轮工具往返(assistant(tool_calls) + 真实 tool 结果),
-                                    // 刷新后可恢复完整 agentic 上下文
-                                    final String sessForSave = sessId;
-                                    Mono.fromCallable(() -> {
-                                        for (Message m : roundMsgs) {
-                                            memory.save(sessForSave, m);
-                                        }
-                                        return null;
-                                    }).subscribeOn(Schedulers.boundedElastic()).subscribe();
-                                    // V4.0 批 3 审批 B 形态: 本轮有命令在等确认 → 不派生下一轮, 直接收尾。
-                                    // 这是与 A 形态的唯一区别: A 形态把"待确认"回灌给模型、让它在下一轮
-                                    // 原样重发; B 形态到此为止, 用户的允许由恢复接口直接执行。
-                                    // suppressAssistantSave: 本轮 assistant(tool_calls) 已随 roundMsgs 落库,
-                                    // 再补一条只有正文的 assistant, 会让同一次工具尝试在历史里出现两遍。
-                                    if (execApprovalRequests.mode().isResume()
-                                            && !ExecApprovalGate.pendingOf(resultsById).isEmpty()) {
-                                        suppressAssistantSave[0] = true;
-                                        haltToolLoop[0] = true;
-                                        log.info("会话 {} 命令待确认, 本轮结束等待用户恢复", sessId);
-                                        return finish;
+                                    // 持久化本轮工具往返(assistant(tool_calls) + 真实 tool 结果),
+                                    // 刷新后可恢复完整 agentic 上下文。
+                                    //
+                                    // V4.0 批 5 起这段**串行等到写完**再发起下一轮, 两个原因:
+                                    //   ① 插话必须和它前面的工具往返落在同一次写入里 —— seq 是 max(seq)+1
+                                    //      现算的, 两次并发写会拿到同一个序号(或顺序颠倒), 刷新后整段对话错位;
+                                    //   ② 原来"发后不管"的写法下, 落库失败是静默的(onErrorDropped)。
+                                    // 代价是每轮多等一次库写(毫秒级), 换来刷新前后顺序一致。
+                                    for (Message m : roundMsgs) {
+                                        memory.save(sessId, m);
                                     }
-                                    // 下一轮: 不再追加当前 user 消息(user 消息已注入 history)
-                                    // 清空上一轮实测值, 保证收尾校准时 usage 一定属于最后一轮(见首轮注释)
-                                    usageHolder[0] = null;
-                                    return tracedRound(
-                                            provider.stream(request, history, false).doOnNext(collector),
-                                            t, "round-" + (toolRound[0] + 1), provider, usageHolder, request, history);
-                                }));
+                                    String interject = halting ? null : drainInterjection(handleHolder[0]);
+                                    if (interject != null) {
+                                        // 插入历史的那一刻同步落库: 晚一步异步补写就会和下一轮的写抢序号
+                                        memory.save(sessId, Message.user(interject));
+                                    }
+                                    return Optional.ofNullable(interject);
+                                })
+                                        .subscribeOn(Schedulers.boundedElastic())
+                                        // 落库失败不打断整条流: 丢的是刷新后能看到的中间几步,
+                                        // 而流断了是用户这一轮直接白等
+                                        .onErrorResume(e -> {
+                                            log.error("会话 {} 工具往返落库失败", sessId, e);
+                                            return Mono.just(Optional.empty());
+                                        })
+                                        .flatMapMany(opt -> {
+                                            String interject = opt.orElse(null);
+                                            if (interject != null) {
+                                                history.add(Message.user(interject));
+                                                log.info("会话 {} 工具往返后并入插话({} 字), 继续推进", sessId, interject.length());
+                                            }
+                                            if (halting) {
+                                                // suppressAssistantSave: 本轮 assistant(tool_calls) 已随 roundMsgs 落库,
+                                                // 再补一条只有正文的 assistant, 会让同一次工具尝试在历史里出现两遍。
+                                                suppressAssistantSave[0] = true;
+                                                haltToolLoop[0] = true;
+                                                log.info("会话 {} 命令待确认, 本轮结束等待用户恢复", sessId);
+                                                return finish;
+                                            }
+                                            // 下一轮: 不再追加当前 user 消息(user 消息已注入 history)
+                                            // 清空上一轮实测值, 保证收尾校准时 usage 一定属于最后一轮(见首轮注释)
+                                            usageHolder[0] = null;
+                                            Flux<ChatChunk> round = tracedRound(
+                                                    provider.stream(request, history, false).doOnNext(collector),
+                                                    t, "round-" + (toolRound[0] + 1), provider, usageHolder, request, history);
+                                            // 确认块先出: 用户的话是乐观渲染的, 没有这条他分不清
+                                            // "它记下了"和"我打字时它刚好收尾了"
+                                            return interject == null
+                                                    ? round
+                                                    : Flux.just(ChatChunk.status(INTERJECTION_APPLIED)).concatWith(round);
+                                        }));
                                 // 待确认而收尾时不再接下一轮: 否则 tailFlux 被再订阅一次, 多出一个 done
                                 return next.concatWith(Flux.defer(() ->
                                         haltToolLoop[0] ? Flux.empty() : tailRef.get()));
@@ -962,6 +1010,19 @@ public class AgentOrchestrator {
                             // 无需工具: 收尾并保存(提问分支已在上面短路)
                             // 模型本来就不需要工具(或没给它工具): 直接收尾
                             if (!blockedByLimit || !provider.supportsFunctionCalling() || toolDefs.isEmpty()) {
+                                // V4.0 批 5 中途插话: 模型这一轮已经想收尾, 而用户在等待期间补了一句 ——
+                                // 直接 finish 等于把这句话吞掉(界面上它明明已经发出去了)。
+                                // 还有额度就为它多跑一轮; 没额度就不取队列, 让残留随句柄作废(不落库、不静默截断)。
+                                boolean roomForOneMore = !blockedByLimit
+                                        && toolRound[0] < maxRounds
+                                        && (taskMaxTokens <= 0 || taskTokens.get() < taskMaxTokens)
+                                        && !SessionTokenBudget.exceeded(maxTokensPerSession,
+                                                ctx.sessionTokensBefore(), taskTokens.get());
+                                if (interjectEnabled && roomForOneMore
+                                        && handleHolder[0] != null && handleHolder[0].hasInterjection()) {
+                                    return interjectionRound(sessId, handleHolder[0], history, provider,
+                                            request, collector, t, usageHolder, toolRound, tailRef, finish);
+                                }
                                 return finish;
                             }
                             // 被上限拦下: 此刻最后一轮模型只产出了 tool_calls、几乎没有正文, 直接收尾等于把一条
@@ -1862,6 +1923,11 @@ public class AgentOrchestrator {
                         return Flux.just(ChatChunk.error("图片生成失败: " + result, "IMAGE_GEN_ERROR"));
                     }
                 } else {
+                    // V4.0 批 5: 工具产出了可视化组件 —— 它有独立的块类型(给前端画),
+                    // 不进 tool_result 正文(那段是给模型看的执行结果)
+                    if (toolInfo.getWidget() != null) {
+                        chunks.add(ChatChunk.widget(toolInfo.getWidget()));
+                    }
                     List<Map<String, Object>> srcs = toolInfo.getSources();
                     ExtractStat ext = ExtractStat.EMPTY;
                     // 必须在串联抓取**之前**快照搜索结果: enrichWithExtract 抓到正文后会把 source 的
@@ -1987,6 +2053,73 @@ public class AgentOrchestrator {
                 MemoryContextHolder.clear();
             }
         }));
+    }
+
+    /**
+     * 取本回合排队中的插话(V4.0 批 5)。
+     * <p>开关关闭 / 没有句柄 / 队列为空都返回 {@code null} —— 调用方据此"什么都不做",
+     * 语义与"用户没插话"完全一致, 这样关掉开关时行为就等于批 4。
+     */
+    private String drainInterjection(ActiveChatRegistry.ChatHandle handle) {
+        if (!interjectEnabled || handle == null) {
+            return null;
+        }
+        return handle.drainInterjections();
+    }
+
+    /**
+     * 轮次边界: 把排队中的插话并入 history, 并为它多跑一轮模型(V4.0 批 5)。
+     *
+     * <h2>为什么需要"多跑一轮"</h2>
+     * 只有一种情况会走到这里: 模型这一轮<b>已经想收尾</b>(没有工具调用), 而用户在等待期间补了一句。
+     * 此时没有"下一轮"可以搭载这句话, 直接 finish 等于把用户刚发出去的消息吞掉 ——
+     * 界面上它明明在对话里。多跑一轮是唯一既不丢话、也不重跑已完成步骤的做法。
+     *
+     * <h2>为什么要计入轮次预算</h2>
+     * 否则用户连续插话就能把模型调用次数放大任意倍, 而轮次上限正是防这个的闸。
+     * 调用方只在"还有额度"时才进来(见 {@code roomForOneMore})。
+     *
+     * @param whenNothing 队列在取用时已经空了(并发), 或落库失败时的退路 —— 必须是普通收尾
+     */
+    private Flux<ChatChunk> interjectionRound(String sessId, ActiveChatRegistry.ChatHandle handle,
+                                              List<Message> history, ChatModelProvider provider,
+                                              ChatRequest request, Consumer<ChatChunk> collector,
+                                              com.dcdr.agent.common.log.LlmCallTrace t,
+                                              ChatResponse.TokenUsage[] usageHolder, int[] toolRound,
+                                              AtomicReference<Flux<ChatChunk>> tailRef,
+                                              Flux<ChatChunk> whenNothing) {
+        return Mono.fromCallable(() -> {
+                    String text = handle.drainInterjections();
+                    if (text != null) {
+                        // 插入历史的那一刻同步落库(而不是流里异步补): seq 是 max(seq)+1 现算的,
+                        // 异步补写会和收尾的那条 assistant 抢同一个序号, 刷新后整段对话错位
+                        memory.save(sessId, Message.user(text));
+                    }
+                    return Optional.ofNullable(text);
+                })
+                .subscribeOn(Schedulers.boundedElastic())
+                .onErrorResume(e -> {
+                    log.error("会话 {} 插话落库失败, 本轮按普通收尾处理", sessId, e);
+                    return Mono.just(Optional.empty());
+                })
+                .flatMapMany(opt -> {
+                    String text = opt.orElse(null);
+                    if (text == null) {
+                        return whenNothing;
+                    }
+                    history.add(Message.user(text));
+                    toolRound[0]++;
+                    // 新的一轮模型调用, usage 必须重置(收尾校准只认最后一轮)
+                    usageHolder[0] = null;
+                    log.info("会话 {} 轮次边界并入插话({} 字), 为它多跑一轮", sessId, text.length());
+                    return Flux.just(ChatChunk.status(INTERJECTION_APPLIED))
+                            .concatWith(tracedRound(
+                                    provider.stream(request, history, false).doOnNext(collector),
+                                    t, "round-" + (toolRound[0] + 1) + "-interject", provider, usageHolder,
+                                    request, history))
+                            // 接回主循环: 这一轮若又发起工具调用, 工具链照常继续
+                            .concatWith(Flux.defer(() -> tailRef.get()));
+                });
     }
 
     /**

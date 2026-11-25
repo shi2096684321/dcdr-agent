@@ -23,6 +23,15 @@ public class ToolInfo {
      */
     private final WebStat webStat;
 
+    /**
+     * 扩展信息: 待前端渲染的可视化组件(V4.0 批 5, 已白名单清洗的受限 HTML/SVG)。
+     * <p>
+     * 为什么不塞进 {@link #content}: 那段文本是<b>回灌给模型</b>的, 一张 100KB 的 SVG 进去
+     * 就是几十 k token, 而且下一轮模型还会照着复述一遍。这里把它作为独立通道交给前端,
+     * content 只留一句"已渲染"。
+     */
+    private final String widget;
+
     public ToolInfo(String content) {
         this(content, null, null);
     }
@@ -32,14 +41,24 @@ public class ToolInfo {
     }
 
     public ToolInfo(String content, List<Map<String, Object>> sources, WebStat webStat) {
+        this(content, sources, webStat, null);
+    }
+
+    public ToolInfo(String content, List<Map<String, Object>> sources, WebStat webStat, String widget) {
         this.content = content;
         this.sources = sources;
         this.webStat = webStat;
+        this.widget = widget;
     }
 
     /** 便捷构造纯文本结果 */
     public static ToolInfo text(String content) {
         return new ToolInfo(content, null, null);
+    }
+
+    /** 构造"带一个可视化组件"的结果: content 给模型看, widget 给前端画 */
+    public static ToolInfo widget(String content, String widgetHtml) {
+        return new ToolInfo(content, null, null, widgetHtml);
     }
 
     /**
@@ -48,7 +67,7 @@ public class ToolInfo {
      * 但"为什么失败"恰恰是最该被统计的部分。
      */
     public ToolInfo withStat(WebStat stat) {
-        return new ToolInfo(content, sources, stat);
+        return new ToolInfo(content, sources, stat, widget);
     }
 
     public String getContent() {
@@ -62,5 +81,10 @@ public class ToolInfo {
     /** 执行质量统计; 非联网工具为 {@code null} */
     public WebStat getWebStat() {
         return webStat;
+    }
+
+    /** 待前端渲染的受限 HTML/SVG; 无组件时为 {@code null} */
+    public String getWidget() {
+        return widget;
     }
 }

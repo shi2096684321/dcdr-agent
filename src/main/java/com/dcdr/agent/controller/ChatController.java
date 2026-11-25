@@ -34,6 +34,7 @@ import reactor.core.scheduler.Schedulers;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 /**
@@ -66,6 +67,10 @@ public class ChatController {
     private final OwnershipGuard ownershipGuard;
     /** V3.4: 「总上下文大小」的用户级设置(占用百分比的分母) */
     private final ContextLimitPreference contextLimitPreference;
+
+    /** V4.0 批 5: 中途插话开关(部署级), 前端据此决定流式期间是否出现「插话」入口 */
+    @org.springframework.beans.factory.annotation.Value("${agent.interject.enabled:false}")
+    private boolean interjectEnabled;
 
     private static final Function<ChatChunk, ServerSentEvent<ChatChunk>> TO_SSE =
             chunk -> ServerSentEvent.<ChatChunk>builder().data(chunk).build();
@@ -349,6 +354,54 @@ public class ChatController {
         log.info("中断会话请求: session={}", sessionId);
         boolean stopped = activeChatRegistry.stop(sessionId);
         return Result.success(stopped);
+    }
+
+    // ===== V4.0 批 5: 长任务中途插话 =====
+
+    /**
+     * 本部署是否启用「中途插话」。前端据此决定流式期间按钮是"停止"一个, 还是"停止 + 插话"两个。
+     * <p>与 Plan 模式的 {@code /sessions/plan-capability} 同一口径: 不返回该标志的话,
+     * 开关关闭时用户会看到一个点了就 400 的按钮。
+     */
+    @Operation(summary = "本部署是否启用中途插话 (V4.0 批 5)",
+            description = "前端据此决定流式期间是否显示「插话」入口")
+    @GetMapping("/interject-capability")
+    public Mono<Result<Map<String, Boolean>>> interjectCapability() {
+        return Mono.just(Result.success(Map.of("enabled", interjectEnabled)));
+    }
+
+    /**
+     * 流式中途插话(V4.0 批 5): 把这句话排进当前回合的队列,<b>不中断</b>正在跑的模型调用。
+     * <p>
+     * <b>与 /stop 的区别是本质的</b>: stop 是终止(已完成的工具与清单就此定格),
+     * 插话是继续(在下一个轮次边界并入上下文, 工具链条不断)。
+     * <p>
+     * 返回 {@code accepted=false} 而不是 4xx 的场景只有一种: 这个回合刚好已经结束 ——
+     * 前端据此退化成普通发送(用户的那句话不会丢)。用例上它和"点了发送"完全等价,
+     * 所以不当作错误。
+     */
+    @Operation(summary = "流式中途插话 (V4.0 批 5)",
+            description = "在流式进行中补充一句话; 不中断当前模型调用, 由父循环在轮次边界并入上下文。"
+                    + " accepted=false 表示本回合已结束, 前端应退化为普通发送。")
+    @PostMapping("/interject")
+    public Result<Map<String, Object>> interject(@RequestBody ChatInterjectRequest req) {
+        if (!interjectEnabled) {
+            return Result.error(400, "当前部署未启用中途插话");
+        }
+        if (req == null || req.getSessionId() == null || req.getSessionId().isBlank()) {
+            return Result.error(400, "缺少 sessionId");
+        }
+        String text = req.getMessage() == null ? "" : req.getMessage().trim();
+        if (text.isEmpty()) {
+            return Result.error(400, "插话内容不能为空");
+        }
+        if (text.length() > com.dcdr.agent.agent.interject.InterjectionQueue.MAX_ENTRY_CHARS) {
+            return Result.error(400, "插话内容过长（上限 "
+                    + com.dcdr.agent.agent.interject.InterjectionQueue.MAX_ENTRY_CHARS + " 字）");
+        }
+        boolean accepted = activeChatRegistry.interject(req.getSessionId(), text);
+        log.info("插话请求: session={}, {} 字, accepted={}", req.getSessionId(), text.length(), accepted);
+        return Result.success(Map.of("accepted", accepted));
     }
 
     /**

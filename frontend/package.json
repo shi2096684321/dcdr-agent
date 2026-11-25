@@ -12,7 +12,7 @@
     "prebuild": "node scripts/check-node.mjs",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/utils/toolTrace.test.js"
+    "test": "node --test src/utils/toolTrace.test.js src/utils/widget.test.js"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",
