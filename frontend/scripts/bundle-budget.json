@@ -1,0 +1,14 @@
+{
+  "_comment": "第 21 项的包体积预算(gzip KB)。数值 = 2026-11-26 实测值 + 约 10% 余量，改大之前先想清楚是哪个 chunk 涨的。用 `npm run size` 校验，需先 `npm run build`。",
+  "_measured_at": "2026-11-26",
+  "entryJs": 100,
+  "entryCss": 26,
+  "chunks": {
+    "element-plus": 325,
+    "markdown": 60,
+    "vue-vendor": 42,
+    "axios": 22
+  },
+  "totalJs": 1930,
+  "totalCss": 115
+}

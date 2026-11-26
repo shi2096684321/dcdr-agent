@@ -4,12 +4,15 @@
     <aside class="sidebar" :class="{collapsed: sidebarCollapsed}">
       <div class="sidebar-header">
         <button class="new-btn" @click="openCreateDialog">+ 新建知识库</button>
-        <button class="collapse-btn" @click="sidebarCollapsed = true" title="收起">«</button>
+        <button class="collapse-btn" @click="sidebarCollapsed = true" title="收起" aria-label="收起">«</button>
       </div>
       <div class="kb-list">
+        <!-- 可键盘操作(第 20 项): Tab 聚焦, Enter / 空格选择; .self 让内层「删除」按钮自己处理按键 -->
         <div v-for="kb in knowledgeBases" :key="kb.id"
              class="kb-item" :class="{active: kb.id === currentKbId}"
-             @click="selectKb(kb.id)">
+             role="button" tabindex="0" :aria-current="kb.id === currentKbId ? 'true' : undefined"
+             @click="selectKb(kb.id)"
+             @keydown.enter.self.prevent="selectKb(kb.id)" @keydown.space.self.prevent="selectKb(kb.id)">
           <div class="kb-info">
             <div class="kb-name">
               {{ kb.name }}
@@ -24,7 +27,7 @@
             </div>
             <div class="kb-desc" v-if="kb.description" :title="kb.description">{{ kb.description }}</div>
           </div>
-          <button v-if="canEditKb(kb)" class="kb-delete-btn" @click.stop="removeKb(kb)" title="删除"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 7.2H19.4"/><path d="M9.4 7.2V5.4C9.4 4.8 9.8 4.4 10.4 4.4H13.6C14.2 4.4 14.6 4.8 14.6 5.4V7.2"/><path d="M6.6 7.2L7.4 19C7.4 19.6 7.9 20 8.5 20H15.5C16.1 20 16.6 19.6 16.6 19L17.4 7.2"/></svg></button>
+          <button v-if="canEditKb(kb)" class="kb-delete-btn" @click.stop="removeKb(kb)" title="删除" aria-label="删除"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 7.2H19.4"/><path d="M9.4 7.2V5.4C9.4 4.8 9.8 4.4 10.4 4.4H13.6C14.2 4.4 14.6 4.8 14.6 5.4V7.2"/><path d="M6.6 7.2L7.4 19C7.4 19.6 7.9 20 8.5 20H15.5C16.1 20 16.6 19.6 16.6 19L17.4 7.2"/></svg></button>
         </div>
         <div v-if="!knowledgeBases.length && !loading" class="empty-tip">
           暂无知识库<br/>点击上方按钮创建
@@ -93,10 +96,10 @@
                   </button>
                   <template v-if="canEditKb(currentKb)">
                     <button class="doc-action-btn" @click="reprocessDoc(doc)" title="重新入库"
-                            :disabled="doc.status === 'indexing'">
+                            :disabled="doc.status === 'indexing'" aria-label="重新入库">
                       <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12A8 8 0 1 1 17.2 6.1"/><path d="M20 4.6V9.4H15.2"/></svg>
                     </button>
-                    <button class="doc-action-btn danger" @click="removeDoc(doc)" title="删除">
+                    <button class="doc-action-btn danger" @click="removeDoc(doc)" title="删除" aria-label="删除">
                       <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 7.2H19.4"/><path d="M9.4 7.2V5.4C9.4 4.8 9.8 4.4 10.4 4.4H13.6C14.2 4.4 14.6 4.8 14.6 5.4V7.2"/><path d="M6.6 7.2L7.4 19C7.4 19.6 7.9 20 8.5 20H15.5C16.1 20 16.6 19.6 16.6 19L17.4 7.2"/></svg>
                     </button>
                   </template>
@@ -810,7 +813,7 @@ onMounted(() => {
 .kb-list { flex: 1; overflow-y: auto; padding: 12px 10px; }
 .kb-list::-webkit-scrollbar { width: 4px; }
 .kb-list::-webkit-scrollbar-thumb { background: var(--dcdr-bg); border-radius: 4px; }
-.kb-item { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px; cursor: pointer; margin-bottom: 6px; transition: all 0.2s ease; }
+.kb-item { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px; cursor: pointer; margin-bottom: 6px; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); }
 .kb-item:hover { background: var(--dcdr-bg-subtle); }
 .kb-item.active { background: linear-gradient(135deg, var(--dcdr-accent-wash) 0%, var(--dcdr-accent-wash) 100%); border: 1px solid var(--dcdr-accent-wash); }
 .kb-icon { font-size: 20px; flex-shrink: 0; }
@@ -821,7 +824,7 @@ onMounted(() => {
 .kb-meta { font-size: 11px; color: var(--dcdr-text-3); margin-top: 2px; display: flex; gap: 4px; }
 .kb-desc { font-size: 12px; color: var(--dcdr-text-2); margin-top: 4px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .kb-delete-btn .ic { width: 14px; height: 14px; }
-.kb-delete-btn { border: none; background: transparent; cursor: pointer; color: var(--dcdr-text-3); opacity: 0; padding: 4px 6px; border-radius: 6px; font-size: 13px; flex-shrink: 0; transition: all 0.2s; }
+.kb-delete-btn { border: none; background: transparent; cursor: pointer; color: var(--dcdr-text-3); opacity: 0; padding: 4px 6px; border-radius: 6px; font-size: 13px; flex-shrink: 0; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .kb-item:hover .kb-delete-btn { opacity: 1; }
 .kb-delete-btn:hover { color: var(--dcdr-danger); background: rgba(245,108,108,0.1); }
 .empty-tip { text-align: center; color: var(--dcdr-text-3); font-size: 13px; line-height: 1.8; padding: 40px 10px; }
@@ -835,13 +838,13 @@ onMounted(() => {
 .kb-title { font-size: 18px; font-weight: 600; color: var(--dcdr-text-1); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }
 .kb-desc-full { flex: 1; min-width: 0; font-size: 12px; color: var(--dcdr-text-3); margin-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upload-btn .ic { width: 15px; height: 15px; }
-.upload-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 10px; color: #fff; font-size: 13px; cursor: pointer; user-select: none; transition: all 0.25s; box-shadow: 0 3px 10px var(--dcdr-accent-line); }
+.upload-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 10px; color: #fff; font-size: 13px; cursor: pointer; user-select: none; transition: 0.25s; transition-property: var(--dcdr-transition-props); box-shadow: 0 3px 10px var(--dcdr-accent-line); }
 .upload-btn:hover:not(.disabled) { transform: translateY(-1px); box-shadow: 0 5px 14px var(--dcdr-accent-line); }
 .upload-btn.disabled { opacity: 0.5; cursor: not-allowed; }
 .refresh-btn {
   display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px;
   border: 1px solid var(--dcdr-border); border-radius: 10px; background: var(--dcdr-surface); color: var(--dcdr-text-2);
-  font-size: 13px; cursor: pointer; user-select: none; transition: all 0.2s;
+  font-size: 13px; cursor: pointer; user-select: none; transition: 0.2s; transition-property: var(--dcdr-transition-props);
 }
 .refresh-btn:hover:not(:disabled) { border-color: var(--dcdr-accent); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 .refresh-btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -852,7 +855,7 @@ onMounted(() => {
   border: 1px solid var(--dcdr-border); border-radius: 8px;
   background: var(--dcdr-bg-subtle); color: var(--dcdr-text-2);
   font-family: inherit; font-size: 11px; cursor: pointer; white-space: nowrap;
-  transition: all 0.2s;
+  transition: 0.2s; transition-property: var(--dcdr-transition-props);
 }
 .chunk-cfg-btn:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 
@@ -898,7 +901,7 @@ onMounted(() => {
 .doc-action-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 26px; height: 26px; border: none; border-radius: 7px; background: transparent;
-  cursor: pointer; color: var(--dcdr-text-3); transition: all 0.15s;
+  cursor: pointer; color: var(--dcdr-text-3); transition: 0.15s; transition-property: var(--dcdr-transition-props);
 }
 .doc-action-btn .ic { width: 15px; height: 15px; }
 .doc-action-btn:hover { background: var(--dcdr-accent-wash); color: var(--dcdr-accent); }
@@ -931,7 +934,7 @@ onMounted(() => {
 .sp-run {
   height: 32px; border: 1px solid var(--dcdr-accent-line); border-radius: 999px;
   background: var(--dcdr-accent-wash); color: var(--dcdr-accent-soft);
-  font-family: inherit; font-size: 12px; cursor: pointer; transition: all 0.15s;
+  font-family: inherit; font-size: 12px; cursor: pointer; transition: 0.15s; transition-property: var(--dcdr-transition-props);
 }
 .sp-run:hover:not(:disabled) { background: var(--dcdr-active); }
 .sp-run:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -949,7 +952,7 @@ onMounted(() => {
 .empty-results { padding: 16px 4px; font-size: 10.5px; line-height: 1.7; color: var(--dcdr-text-3); }
 
 .search-results { display: flex; flex-direction: column; gap: 10px; }
-.result-item { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px; padding: 14px 16px; transition: all 0.2s; }
+.result-item { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px; padding: 14px 16px; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .result-item:hover { border-color: var(--dcdr-accent-wash); box-shadow: 0 2px 8px var(--dcdr-accent-wash); }
 .result-header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
 .result-rank { font-size: 13px; font-weight: 700; color: var(--dcdr-accent); background: var(--dcdr-accent-wash); padding: 2px 10px; border-radius: 12px; }

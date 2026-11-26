@@ -26,7 +26,7 @@
               <template v-else>{{ activeCount }} 个文件待撤销 · 共 {{ files.length }} 个文件被改过</template>
             </p>
           </div>
-          <button class="wc-close" title="关闭" @click="close">×</button>
+          <button class="wc-close" title="关闭" @click="close" aria-label="关闭">×</button>
         </header>
 
         <div v-if="files.length" class="wc-actions">
@@ -500,7 +500,7 @@ defineExpose({ refresh: load })
 }
 
 /* 遮罩 + 右侧抽屉：diff 是宽内容，横着比竖着更难受，所以面板给到 760 */
-.wc-mask { position: fixed; inset: 0; background: rgba(3, 5, 12, .5); z-index: 3000; }
+.wc-mask { position: fixed; inset: 0; background: var(--dcdr-mask); z-index: var(--dcdr-z-modal); }
 .wc-panel {
   position: absolute; top: 0; right: 0; bottom: 0; width: 760px; max-width: 94vw;
   display: flex; flex-direction: column;

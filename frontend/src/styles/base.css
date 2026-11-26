@@ -76,6 +76,19 @@ img {
   outline-offset: 2px;
 }
 
+/* 只给读屏软件看、视觉上隐藏(第 20 项)。不能用 display:none, 那样读屏也读不到 */
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* 滚动条：细、半透明、不抢视线 */
 * {
   scrollbar-width: thin;
@@ -122,5 +135,15 @@ html.theme-switching * {
   html.theme-switching,
   html.theme-switching * {
     transition: none !important;
+  }
+}
+
+/* 毛玻璃降级：系统要求减少透明度，或窄屏（多为移动端 / 低端 GPU）时关掉实时模糊。
+   各组件的玻璃底色本身是半透明的，去掉 blur 后仍可读。
+   用 !important 是因为组件 scoped 选择器优先级更高（见 docs/frontend-optimization.md 第 2 项） */
+@media (prefers-reduced-transparency: reduce), (max-width: 768px) {
+  *, *::before, *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
   }
 }

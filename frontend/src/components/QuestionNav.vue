@@ -129,8 +129,7 @@ onUnmounted(() => { if (closeTimer) clearTimeout(closeTimer) })
   overflow-y: auto;
   padding: 10px 10px 10px 8px;
   background: var(--dcdr-surface-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
   border: 1px solid var(--dcdr-border);
   border-radius: 12px;
   box-shadow: var(--dcdr-shadow-card);
@@ -162,4 +161,9 @@ onUnmounted(() => { if (closeTimer) clearTimeout(closeTimer) })
 
 .qnav-enter-active, .qnav-leave-active { transition: opacity 0.15s ease, transform 0.15s ease; }
 .qnav-enter-from, .qnav-leave-to { opacity: 0; transform: translateY(-50%) translateX(8px); }
+
+/* 窄屏没有空间放浮动导航(第 8 项) */
+@media (max-width: 768px) {
+  .qnav-dock { display: none; }
+}
 </style>

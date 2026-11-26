@@ -94,7 +94,7 @@
         <div v-for="s in items" :key="s.canonicalName || s.slug" class="card">
           <div class="card-head">
             <!-- 外链图标可能失效(上游 CDN 轮换/防盗链): 失败时回落到首字母, 而不是留一个破图/空白 -->
-            <img v-if="s.iconUrl && !s.iconBroken" :src="s.iconUrl" class="icon" alt="" @error="s.iconBroken = true" />
+            <img v-if="s.iconUrl && !s.iconBroken" :src="s.iconUrl" class="icon" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" @error="s.iconBroken = true" />
             <div v-else class="icon icon-ph">{{ (s.name || s.slug || '?').charAt(0).toUpperCase() }}</div>
             <div class="head-main">
               <div class="title-row">

@@ -32,6 +32,16 @@
 
   --dcdr-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dcdr-dur: 180ms;
+  /* 过渡只动颜色/投影/透明度/位移。不要写 transition: all —— 会把 width/padding 也带进来,
+     hover 时触发重排(见 docs/frontend-optimization.md 第 1 项) */
+  --dcdr-transition-props: color, background-color, border-color, box-shadow, opacity, transform, filter;
+
+  /* 层级: 新浮层从这里取, 别再手写数字(见 docs/frontend-optimization.md 第 6 项)。
+     Element Plus 弹层(ElDialog / ElMessage 等)自 2000 起递增, 普通抽屉/遮罩放在它之上 */
+  --dcdr-z-viewer: 200;    /* 生成结果查看器 GenerationDetailDialog */
+  --dcdr-z-modal: 3000;    /* 抽屉 / 遮罩: ExecOutputPanel、WorkspaceChangePanel、WorkspaceSelector */
+  --dcdr-z-palette: 3200;  /* 命令面板: 永远压在普通弹层之上 */
+  --dcdr-z-preview: 9999;  /* 图片 / 代码全屏预览 */
 
   /* 代码块：两套主题下都保持深色（浅色主题里的浅色代码块反而更难读） */
   --dcdr-code-bg: #0b101c;
@@ -95,6 +105,34 @@
   --dcdr-grid: rgba(255, 255, 255, 0.035);
   /* 辉光强度：深色下是氛围主光源 */
   --dcdr-glow-opacity: 0.9;
+
+  /* 小阴影 / 遮罩(第 5 项): 原来各组件写死 rgba(0,0,0,.1) 一类, 浅色值放在深色下几乎看不见 */
+  --dcdr-shadow-xs: 0 2px 8px rgba(0, 0, 0, 0.18);
+  --dcdr-shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.3);
+  --dcdr-shadow-sm-hover: 0 6px 20px rgba(0, 0, 0, 0.4);
+  --dcdr-mask: rgba(3, 5, 12, 0.5);
+  --dcdr-mask-strong: rgba(3, 5, 12, 0.55);
+
+  /* 生成结果查看器 GenerationDetailDialog(第 5 项): 深色取值 = 原硬编码值, 外观不变 */
+  --dcdr-viewer-backdrop: rgba(8, 9, 14, 0.82);
+  --dcdr-viewer-panel: rgba(38, 41, 56, 0.97);
+  --dcdr-viewer-line: rgba(255, 255, 255, 0.14);
+  --dcdr-viewer-line-soft: rgba(255, 255, 255, 0.12);
+  --dcdr-viewer-line-strong: rgba(255, 255, 255, 0.25);
+  --dcdr-viewer-well: rgba(0, 0, 0, 0.28);
+  --dcdr-viewer-cell: rgba(0, 0, 0, 0.22);
+  --dcdr-viewer-cell-hover: rgba(0, 0, 0, 0.32);
+  --dcdr-viewer-btn: rgba(255, 255, 255, 0.08);
+  --dcdr-viewer-btn-hover: rgba(255, 255, 255, 0.2);
+  --dcdr-viewer-text: #f4f6fb;
+  --dcdr-viewer-text-2: #e8ebf3;
+  --dcdr-viewer-text-3: #c2c8d6;
+  --dcdr-viewer-text-4: #aeb4c4;
+  --dcdr-viewer-violet: #8b7ff5;
+  --dcdr-viewer-violet-fg: #b8aef9;
+  --dcdr-viewer-ok-fg: #6ee7b7;
+  --dcdr-viewer-shadow: -20px 0 60px rgba(0, 0, 0, 0.4);
+  --dcdr-viewer-img-shadow: 0 24px 80px rgba(0, 0, 0, 0.7);
 }
 
 /* ---------------------------------- 浅色 ---------------------------------- */
@@ -148,6 +186,34 @@
   --dcdr-grid: rgba(11, 18, 32, 0.05);
   /* 浅色下只留一成：再高就成灰雾，压住正文 */
   --dcdr-glow-opacity: 0.1;
+
+  /* 取值 = 各组件原先写死的值, 浅色下外观不变 */
+  --dcdr-shadow-xs: 0 2px 8px rgba(0, 0, 0, 0.04);
+  --dcdr-shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.1);
+  --dcdr-shadow-sm-hover: 0 6px 20px rgba(0, 0, 0, 0.15);
+  --dcdr-mask: rgba(15, 23, 42, 0.35);
+  --dcdr-mask-strong: rgba(15, 23, 42, 0.45);
+
+  /* 查看器浅色: 图片舞台保持偏暗(看图需要对比), 右侧信息面板跟随浅色 */
+  --dcdr-viewer-backdrop: rgba(15, 23, 42, 0.72);
+  --dcdr-viewer-panel: rgba(255, 255, 255, 0.97);
+  --dcdr-viewer-line: rgba(11, 18, 32, 0.12);
+  --dcdr-viewer-line-soft: rgba(11, 18, 32, 0.1);
+  --dcdr-viewer-line-strong: rgba(11, 18, 32, 0.22);
+  --dcdr-viewer-well: #f2f5fa;
+  --dcdr-viewer-cell: #f6f8fc;
+  --dcdr-viewer-cell-hover: #eef2f8;
+  --dcdr-viewer-btn: rgba(11, 18, 32, 0.04);
+  --dcdr-viewer-btn-hover: rgba(11, 18, 32, 0.08);
+  --dcdr-viewer-text: #10131c;
+  --dcdr-viewer-text-2: #2a3142;
+  --dcdr-viewer-text-3: #454e61;
+  --dcdr-viewer-text-4: #5f6a80;
+  --dcdr-viewer-violet: #5b45cf;
+  --dcdr-viewer-violet-fg: #4a36b8;
+  --dcdr-viewer-ok-fg: #067a55;
+  --dcdr-viewer-shadow: -20px 0 60px rgba(16, 24, 40, 0.18);
+  --dcdr-viewer-img-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
 }
 
 /* ==========================================================================

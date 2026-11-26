@@ -11,8 +11,13 @@
     "dev": "vite",
     "prebuild": "node scripts/check-node.mjs",
     "build": "vite build",
+    "build:analyze": "vite build --mode analyze",
     "preview": "vite preview",
-    "test": "node --test src/utils/toolTrace.test.js src/utils/widget.test.js"
+    "lint:js": "eslint \"src/**/*.{js,vue}\"",
+    "lint:css": "stylelint \"src/**/*.{vue,css}\"",
+    "lint": "npm run lint:js && npm run lint:css",
+    "size": "node scripts/check-bundle-size.mjs",
+    "test": "node --test src/utils/toolTrace.test.js src/utils/widget.test.js src/utils/streamMarkdown.test.js"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",
@@ -27,7 +32,16 @@
     "vue": "^3.4.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@vitejs/plugin-vue": "^5.0.0",
+    "eslint": "^9.39.4",
+    "eslint-plugin-vue": "^10.12.1",
+    "globals": "^17.14.0",
+    "postcss-html": "^2.0.1",
+    "rollup-plugin-visualizer": "^5.12.0",
+    "stylelint": "^18.1.0",
+    "stylelint-config-standard": "^41.1.0",
+    "unplugin-vue-components": "^0.27.4",
     "vite": "^5.3.0"
   }
 }

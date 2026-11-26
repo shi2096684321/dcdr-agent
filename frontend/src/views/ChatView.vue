@@ -9,12 +9,12 @@
         <!-- 空间主页(V4.0 批 3): 只读目录与产物。刻意不做成第四个一级导航 ——
              它回答的是"这个目录里有什么", 属于「空间」内部的一个视图 -->
         <button v-if="isAgent" class="collapse-btn home-btn" @click="openSpaceHome"
-                title="空间主页（只读：目录 / 产物）">
+                title="空间主页（只读：目录 / 产物）" aria-label="空间主页（只读：目录 / 产物）">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 9.5 12 4l8 5.5V19H4z"/><path d="M9.5 19v-5h5v5"/>
           </svg>
         </button>
-        <button class="collapse-btn" @click="sidebarCollapsed = true" title="收起侧边栏">«</button>
+        <button class="collapse-btn" @click="sidebarCollapsed = true" title="收起侧边栏" aria-label="收起侧边栏">«</button>
       </div>
       <div class="sidebar-nav">
         <button class="new-btn" @click="newSession">
@@ -34,13 +34,16 @@
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="M16 16l4 4"/></svg>
           <input v-model="sessionQuery" type="text" placeholder="搜索会话" aria-label="搜索会话"
                  @keydown.esc="sessionQuery = ''" />
-          <button v-if="sessionQuery" type="button" class="search-clear" title="清除" @click.prevent="sessionQuery = ''">×</button>
+          <button v-if="sessionQuery" type="button" class="search-clear" title="清除" @click.prevent="sessionQuery = ''" aria-label="清除">×</button>
         </label>
       </div>
       <div class="session-list">
         <template v-for="g in sessionGroups" :key="g.key">
           <div class="session-group">{{ g.label }}</div>
-        <div v-for="s in g.items" :key="s.id" class="session-item" :class="{active: s.id===currentSessionId}" @click="switchSession(s.id)">
+        <!-- 可键盘操作(第 20 项): Tab 聚焦, Enter / 空格切换; 编辑标题时让给输入框 -->
+        <div v-for="s in g.items" :key="s.id" class="session-item" :class="{active: s.id===currentSessionId}"
+             role="button" :tabindex="editingId === s.id ? -1 : 0" :aria-current="s.id===currentSessionId ? 'true' : undefined"
+             @click="switchSession(s.id)" @keydown.enter.self.prevent="switchSession(s.id)" @keydown.space.self.prevent="switchSession(s.id)">
           <template v-if="editingId === s.id">
             <input class="rename-input" v-model="editText" v-focus
                    @click.stop @keyup.enter="saveRename(s.id)" @keyup.esc="cancelRename" @blur="saveRename(s.id)" />
@@ -51,11 +54,11 @@
                  侧边栏只有 150px 左右，标题因此被压成"生产级回..."。悬停才浮出，
                  不参与布局，标题可以占到整行宽度。 -->
             <div class="session-actions">
-            <button class="rename-btn" @click.stop="startRename(s)" title="重命名">
+            <button class="rename-btn" @click.stop="startRename(s)" title="重命名" aria-label="重命名">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l9.5-9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/></svg>
             </button>
             <el-dropdown class="export-dropdown" trigger="click" @command="fmt => exportSession(s, fmt)" @click.stop>
-              <button class="export-btn" @click.stop title="导出对话">
+              <button class="export-btn" @click.stop title="导出对话" aria-label="导出对话">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10M8.5 11l3.5 3.5L15.5 11M5 18.5h14"/></svg>
               </button>
               <template #dropdown>
@@ -65,7 +68,7 @@
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
-            <button class="delete-btn" @click.stop="removeSession(s)" title="删除">
+            <button class="delete-btn" @click.stop="removeSession(s)" title="删除" aria-label="删除">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M9.5 7V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2V7M7 7l.8 11.3c0 .9.8 1.7 1.7 1.7h5c.9 0 1.7-.8 1.7-1.7L17 7"/></svg>
             </button>
             </div>
@@ -78,7 +81,7 @@
         </div>
       </div>
     </aside>
-    <button v-if="sidebarCollapsed" class="sidebar-expand" @click="sidebarCollapsed = false" title="展开侧边栏">»</button>
+    <button v-if="sidebarCollapsed" class="sidebar-expand" @click="sidebarCollapsed = false" title="展开侧边栏" aria-label="展开侧边栏">»</button>
 
     <!-- 空间主页: 不绑会话也能看目录, 因此独立于当前会话; 只是"从当前会话的空间打开"省一步选择 -->
     <SpaceHomePanel
@@ -94,7 +97,7 @@
         <svg class="cw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5l8.2 14.5H3.8L12 4.5z"/><path d="M12 10v4M12 17h.01"/></svg>
         <span class="cw-text">{{ contextWarning }}</span>
         <button class="cw-new" @click="newSession">{{ isAgent ? '新建工作' : '开启新对话' }}</button>
-        <button class="cw-close" @click="contextWarning = null" title="忽略">
+        <button class="cw-close" @click="contextWarning = null" title="忽略" aria-label="忽略">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </div>
@@ -102,6 +105,9 @@
       <!-- 消息列表 -->
       <!-- 外层只负责给右侧问题导航提供一个定位基准: 导航要贴在消息区(而不是整个对话区)的垂直中线上 -->
       <div class="messages-wrap" ref="msgWrap">
+      <!-- 读屏播报(第 20 项): 只在回答开始 / 结束时说一句, 不把流式正文逐字读出来。
+           live 区域只播报"变化", 页面初次渲染与切换会话时文本不变, 不会误报 -->
+      <div class="sr-only" role="status" aria-live="polite">{{ streaming ? 'DCDR 正在回答' : (streamFailed ? '回答失败，请查看提示' : (messages.length ? '回答完成' : '')) }}</div>
       <div class="messages" ref="msgBox" @scroll.passive="onMessagesScroll">
         <div v-if="messages.length === 0 && !streaming" class="welcome">
           <div class="welcome-badge">
@@ -279,7 +285,7 @@
             <div v-if="streamImages.length" class="msg-images">
               <div v-for="(img, idx) in streamImages" :key="idx" class="msg-image-wrapper">
                 <img :src="img" :alt="'生成的图片'" class="msg-image"
-                     @click="previewImage(img)" loading="lazy" />
+                     @click="previewImage(img)" loading="lazy" decoding="async" />
               </div>
             </div>
             <!-- V4.0 批 5 可视化组件: 边流边出现在回答里(sandbox iframe, 不执行脚本) -->
@@ -312,7 +318,7 @@
               <span class="status-dot"></span>{{ statusHint }}
             </div>
             <!-- 等待首个内容块期间的思考动画: 覆盖准备阶段(记忆召回/知识库检索/图片识别/路由)与首 token 等待 -->
-            <div v-if="streamContent" class="msg-bubble streaming" v-html="renderStreamBubble(streamRenderContent)" @click="onStreamClick"></div>
+            <div v-if="streamContent" class="msg-bubble streaming" v-html="streamHtml" @click="onStreamClick"></div>
             <div v-else-if="!statusHint && !pipeline && !streamTrace.length" class="msg-thinking">
               <span class="think-dots"><i></i><i></i><i></i></span>
               <span class="think-label">思考中<template v-if="thinkSeconds > 0">（{{ thinkSeconds }}s）</template></span>
@@ -345,225 +351,78 @@
       </transition>
       </div>
 
-      <!-- 输入区域 -->
-      <div class="input-area">
-        <!-- 已选图片预览 -->
-        <div v-if="selectedFiles.length" class="selected-files">
-          <div v-for="(file, idx) in selectedFiles" :key="idx" class="selected-file">
-            <div class="file-preview">
-              <img v-if="isImage(file)" :src="file.preview" alt="preview" />
-              <svg v-else class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 3.8H7.2c-.9 0-1.6.7-1.6 1.6v13.2c0 .9.7 1.6 1.6 1.6h9.6c.9 0 1.6-.7 1.6-1.6V8.6l-4.9-4.8z"/><path d="M13.4 3.9v4.7h5"/></svg>
-              <button class="remove-file" @click="removeFile(idx)" title="移除">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-              </button>
-            </div>
-            <span class="file-name">{{ file.file.name }}</span>
-          </div>
-        </div>
-
-        <!-- 任务清单进度(V4.0 批 2): 回答"还剩几步"。只在空间模式显示 ——
-             对话页输入区已经有知识库/技能 chips, 再加一条进度只会更挤 -->
-        <div v-if="isAgent && todos.total" class="todo-line">
-          <TodoProgress :items="todos.items" :done="todos.done" :total="todos.total" />
-        </div>
-
-        <!-- 模型不支持工具调用时, 空间模式就是"看起来能干活、实际只能聊天" —— 必须当场说明,
-             否则用户只会觉得工作模式变傻了 -->
-        <div v-if="isAgent && !toolCapable" class="mode-warning">
-          当前模型不支持工具调用，无法读写文件或执行命令。请在上方切换到支持 function calling 的模型。
-        </div>
-
-        <div class="input-box">
-          <!-- V3.3 F-49 工作区: 绑定在会话上, 徽标常驻显示当前授权目录与档位。
-               V3.4 起放进输入框内部 —— 它和"这轮带什么上下文"是同一类信息(知识库/技能/工作区),
-               摆在框外会让人以为它是页面级设置, 而不是本会话的授权状态 -->
-          <!-- Plan 模式(V4.0 批 3): 计划待确认时, 输入框上方常驻确认条 ——
-               确认门必须一直在视野里, 否则用户会以为模型卡住了(它只是被禁止动手) -->
-          <div v-if="isAgent && currentPlanState === 'planned'" class="plan-bar">
-            <span class="plan-tag">计划待确认</span>
-            <span class="plan-text">模型已给出计划。确认后它才会修改文件、执行命令。</span>
-            <button class="plan-approve" type="button" :disabled="approvalBusy" @click="approvePlanNow">
-              {{ approvalBusy ? '提交中…' : '确认计划并开始执行' }}
-            </button>
-          </div>
-          <div v-if="isAgent" class="ws-toolbar">
-            <WorkspaceSelector :session-id="currentSessionId || ''" @need-session="ensureSession" />
-            <!-- 变更面板: 模型改完文件后, 用户必须能看清"改了什么"并一键退回 -->
-            <WorkspaceChangePanel ref="changePanelRef" :session-id="currentSessionId || ''" @changed="onChangesReverted" />
-            <!-- 命令输出留存(V4.0 批 2): 回灌给模型的输出是截断的, 完整版在这里查 -->
-            <ExecOutputPanel ref="execOutputRef" :session-id="currentSessionId || ''" />
-          </div>
-          <textarea ref="inputEl" v-model="input"
-                    :placeholder="streaming && interjectEnabled
-                      ? '回答生成中，可直接补充（Enter 插话，不打断它）'
-                      : '输入消息，Enter 发送，Shift + Enter 换行'"
-                    @keydown.enter.exact.prevent="onSendClick" rows="1"
-                    :class="{ 'has-files': selectedFiles.length > 0 }"></textarea>
-          <!-- 已选上下文: 加号面板收起后必须还看得见 —— 否则用户会忘记这轮带了哪几个库/技能,
-               要么重复添加, 要么以为没生效 -->
-          <div v-if="pickedCount" class="picked-chips">
-            <span v-if="currentAgentName" class="pchip expert">
-              <span class="pchip-k">专家</span>{{ currentAgentName }}
-              <button class="pchip-x" title="取消选择专家" @click="selectedAgentId = ''">×</button>
-            </span>
-            <span v-for="kb in pickedKbs" :key="kb.id" class="pchip">
-              <span class="pchip-k">库</span>{{ kb.name }}
-              <button class="pchip-x" title="移出本轮" @click="removeKb(kb.id)">×</button>
-            </span>
-            <span v-for="s in pickedSkills" :key="s.name" class="pchip">
-              <span class="pchip-k">技能</span>{{ s.displayName || s.name }}
-              <button class="pchip-x" title="移出本轮" @click="removeSkill(s.name)">×</button>
-            </span>
-          </div>
-          <div class="input-foot">
-            <div class="input-actions">
-            <!-- V3.4 统一「+」入口: 专家 / 知识库 / 技能收在一个面板里, 取代原先并排的三个下拉
-                 (三者本就是同一件事"这轮带什么", 并排会吃掉 300+px, 窄屏时动作按钮被挤成两行) -->
-            <AgentContextPicker
-              v-model:agent-id="selectedAgentId"
-              v-model:kb-ids="selectedKbIds"
-              v-model:skill-names="selectedSkillNames"
-              :agents="agents" :knowledge-bases="selectableKnowledgeBases" :skills="availableSkills"
-              :loading="kbLoading || skillLoading || agentLoading"
-              :disabled="streaming" :logged-in="authStore.isLoggedIn"
-              @open="onPickerOpen" />
-            <!-- 文生图按钮 -->
-            <button class="action-btn" title="文生图（AI 绘图）：请先在输入框填写图片描述" @click="sendImage"
-                    :disabled="streaming"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6L13.7 9.2L19.3 10.9L13.7 12.6L12 18.2L10.3 12.6L4.7 10.9L10.3 9.2L12 3.6Z"/><path d="M18.6 16.2L19.3 18.3L21.4 19L19.3 19.7L18.6 21.8L17.9 19.7L15.8 19L17.9 18.3L18.6 16.2Z"/></svg></button>
-            <!-- 联网搜索开关 -->
-            <button class="action-btn" :class="{active: webSearch}" title="联网搜索：开启后优先调用联网检索获取实时/权威信息"
-                    @click="$emit('update:webSearch', !webSearch)" :disabled="streaming"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.2"/><path d="M3.8 12H20.2"/><path d="M12 3.8C14.6 6.3 16.2 9 16.2 12C16.2 15 14.6 17.7 12 20.2C9.4 17.7 7.8 15 7.8 12C7.8 9 9.4 6.3 12 3.8Z"/></svg></button>
-            <!-- 深度思考开关(仅思考型模型生效): 关闭时跳过思考直接作答, 更快更省 -->
-            <button class="action-btn" :class="{active: thinkingEnabled}" title="深度思考：开启后模型先思考再作答（仅思考型模型生效），关闭更快更省"
-                    @click="$emit('update:thinkingEnabled', !thinkingEnabled)" :disabled="streaming"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.6 4.4C7 4.4 5 6.4 5 9C5 9.7 5.2 10.4 5.4 11C4.5 11.7 4 12.8 4 14C4 15.9 5.5 17.4 7.4 17.4H8.4V19.6"/><path d="M14.4 4.4C17 4.4 19 6.4 19 9C19 9.7 18.8 10.4 18.6 11C19.5 11.7 20 12.8 20 14C20 15.9 18.5 17.4 16.6 17.4H15.6V19.6"/><path d="M9.6 4.4V8M14.4 4.4V8"/></svg></button>
-            <!-- 图片上传按钮 -->
-            <label class="action-btn" title="上传图片/视频">
-              <input type="file" ref="fileInput" @change="handleFileSelect" accept="image/*,video/*" multiple hidden />
-              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16.4 8.2L9.2 15.4C8 16.6 6.1 16.6 4.9 15.4C3.7 14.2 3.7 12.3 4.9 11.1L12.1 3.9C13.7 2.3 16.3 2.3 17.9 3.9C19.5 5.5 19.5 8.1 17.9 9.7L10.7 16.9C9.7 17.9 8.1 17.9 7.1 16.9C6.1 15.9 6.1 14.3 7.1 13.3L13.7 6.7"/></svg>
-            </label>
-          </div>
-            <!-- 只留条数与发送提示: 知识库/技能已在 chips 里可见, 这里再报一遍"N 库"就是重复 -->
-            <div class="input-meta mono">
-              {{ turns }} 轮 · {{ streaming && interjectEnabled ? 'Enter 插话' : 'Enter 发送' }}
-            </div>
-            <!-- 上下文占用圆环(V3.4): 常驻显示本轮已用 / 总上下文, 点击展开五段明细并调整分母。
-                 放在 meta 与发送键之间 —— input-meta 的 margin-left:auto 会把它俩一起推到右侧 -->
-            <ContextUsageRing :usage="contextUsage" :limit-view="contextLimitView"
-                              :session-total="sessionTotalTokens" :saving="contextLimitSaving"
-                              @update-limit="onUpdateContextLimit" />
-            <!-- V4.0 批 5 中途插话: 流式期间「插话」与「停止」是两个不同动作,
-                 必须长得不一样 —— 停止是终止(已完成的步骤就此定格), 插话是继续(下一轮边界并入)。
-                 同一个按钮兼两种语义时, 把"继续"点成"终止"只是时间问题。 -->
-            <button v-if="streaming && interjectEnabled" class="stop-btn" type="button"
-                    @click="stop()" title="停止生成（终止本轮，已完成的步骤保留）">
-              <svg viewBox="0 0 24 24" fill="currentColor"><rect x="7.2" y="7.2" width="9.6" height="9.6" rx="1.6"/></svg>
-            </button>
-            <button class="send-btn" :class="{ 'with-label': streaming && interjectEnabled }"
-                    @click="onSendClick" :disabled="sendDisabled"
-                    :title="streaming && interjectEnabled ? '插话：不打断当前回答，等它到下一个轮次边界时并入' : ''">
-              <span v-if="streaming && interjectEnabled" class="send-label">插话</span>
-              <svg v-if="streaming && !interjectEnabled" class="ic-send" viewBox="0 0 24 24" fill="currentColor"><rect x="7.2" y="7.2" width="9.6" height="9.6" rx="1.6"/></svg>
-              <svg v-else class="ic-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19.4V5"/><path d="M5.6 11.4L12 5L18.4 11.4"/></svg>
-            </button>
-          </div>
-        </div>
-        <div class="input-hint">支持上传图片、视频进行对话分析</div>
-      </div>
+      <!-- 输入区域(第 15 项拆到 ChatInputBox): 打字只重渲染这一层, 不再带着整棵消息列表 -->
+      <ChatInputBox
+        ref="inputBoxRef"
+        :model="currentModel"
+        :models="models"
+        @update:model="$emit('update:currentModel', $event)"
+        v-model:agent-id="selectedAgentId"
+        v-model:kb-ids="selectedKbIds"
+        v-model:skill-names="selectedSkillNames"
+        :web-search="webSearch"
+        :thinking-enabled="thinkingEnabled"
+        @update:web-search="$emit('update:webSearch', $event)"
+        @update:thinking-enabled="$emit('update:thinkingEnabled', $event)"
+        :selected-files="selectedFiles"
+        :is-agent="isAgent"
+        :tool-capable="toolCapable"
+        :current-plan-state="currentPlanState"
+        :approval-busy="approvalBusy"
+        :session-id="currentSessionId || ''"
+        :todos="todos"
+        :streaming="streaming"
+        :interject-enabled="interjectEnabled"
+        :interjecting="interjecting"
+        :agents="agents"
+        :knowledge-bases="selectableKnowledgeBases"
+        :skills="availableSkills"
+        :context-loading="kbLoading || skillLoading || agentLoading"
+        :logged-in="authStore.isLoggedIn"
+        :picked-count="pickedCount"
+        :current-agent-name="currentAgentName"
+        :picked-kbs="pickedKbs"
+        :picked-skills="pickedSkills"
+        :turns="turns"
+        :context-usage="contextUsage"
+        :context-limit-view="contextLimitView"
+        :session-total-tokens="sessionTotalTokens"
+        :context-limit-saving="contextLimitSaving"
+        @send="onSendClick"
+        @stop="stop()"
+        @send-image="sendImage"
+        @remove-file="removeFile"
+        @files-selected="handleFileSelect"
+        @approve-plan="approvePlanNow"
+        @ensure-session="ensureSession"
+        @changed="onChangesReverted"
+        @picker-open="onPickerOpen"
+        @remove-kb="removeKb"
+        @remove-skill="removeSkill"
+        @update-limit="onUpdateContextLimit"
+      />
     </div>
 
-    <!-- 右侧上下文面板：只呈现真实状态，不放占位内容。
-         「工具 / 链路追踪」需要接 ToolRegistry 与 trace 数据，属下一阶段（B），
-         这里不做假 tab。 -->
-    <aside v-if="panelOpen" class="context-panel">
-      <div class="ctx-head">
-        <span class="ctx-title">上下文</span>
-        <button class="ctx-collapse" @click="panelOpen = false" title="收起面板">»</button>
-      </div>
-
-      <div class="ctx-card">
-        <div class="ctx-card-title">运行参数</div>
-        <div class="ctx-row">
-          <span class="ctx-k">模型</span>
-          <span class="ctx-v mono">{{ currentModel || '未选择' }}</span>
-        </div>
-        <div class="ctx-row">
-          <span class="ctx-k">联网搜索</span>
-          <span class="ctx-v" :class="{ on: webSearch }">{{ webSearch ? '已开启' : '关闭' }}</span>
-        </div>
-        <div class="ctx-row">
-          <span class="ctx-k">深度思考</span>
-          <span class="ctx-v" :class="{ on: thinkingEnabled }">{{ thinkingEnabled ? '已开启' : '关闭' }}</span>
-        </div>
-        <div class="ctx-row">
-          <span class="ctx-k">对话消息</span>
-          <span class="ctx-v mono">{{ turns }} 轮</span>
-        </div>
-      </div>
-
-      <div class="ctx-card">
-        <div class="ctx-card-title">本轮增强</div>
-        <div class="ctx-row">
-          <span class="ctx-k">专家</span>
-          <span class="ctx-v">{{ currentAgentName || '默认' }}</span>
-        </div>
-        <div class="ctx-row">
-          <span class="ctx-k">知识库</span>
-          <span class="ctx-v mono">{{ selectedKbIds.length ? selectedKbIds.length + ' 库' : '未选择' }}</span>
-        </div>
-        <div v-if="selectedKbNames.length" class="ctx-list">
-          <span v-for="n in selectedKbNames" :key="n" class="ctx-chip">{{ n }}</span>
-        </div>
-        <div class="ctx-row">
-          <span class="ctx-k">技能</span>
-          <span class="ctx-v mono">{{ selectedSkillNames.length ? selectedSkillNames.length + ' 个' : '未选择' }}</span>
-        </div>
-        <div v-if="selectedSkillNames.length" class="ctx-list">
-          <span v-for="n in selectedSkillNames" :key="n" class="ctx-chip">{{ n }}</span>
-        </div>
-      </div>
-
-      <!-- 历史摘要(V3.4): 压缩掉的旧对话变成了这一段, 必须能看见 ——
-           否则会话突然"忘事"时, 用户没有任何地方能查到它当前记住的是哪一版 -->
-      <div v-if="summaryView?.available" class="ctx-card">
-        <div class="ctx-card-title">历史摘要</div>
-        <details class="ctx-summary">
-          <summary>
-            <span class="summary-snippet">{{ summarySnippet }}</span>
-            <span class="summary-count mono">{{ summaryView.chars }} 字</span>
-          </summary>
-          <div class="summary-body">{{ summaryView.text }}</div>
-        </details>
-        <div class="ctx-row">
-          <span class="ctx-k">已压缩</span>
-          <span class="ctx-v mono">{{ summaryView.coveredMessages }} 条</span>
-        </div>
-        <div v-if="!summaryView.applied" class="summary-tip">
-          当前上下文策略未使用摘要，这段内容不会发给模型。
-        </div>
-        <div class="ctx-actions">
-          <button v-if="summaryView.applied" class="ctx-act" @click="openSummaryEditor">编辑</button>
-          <button class="ctx-act danger" @click="onClearSummary">清除</button>
-        </div>
-      </div>
-
-      <!-- 压缩记录(V4.0): 摘要卡片只说"现在记得什么", 表达不了"什么时候压过、哪次没压成"。
-           入口放在面板里而不是弹提示: 压缩是背景事件, 不该每轮打断对话 -->
-      <div v-if="currentSessionId" class="ctx-card">
-        <div class="ctx-card-title">压缩记录</div>
-        <div class="ctx-row">
-          <span class="ctx-k">范围</span>
-          <span class="ctx-v">本会话的压缩 / 降级 / 作废</span>
-        </div>
-        <div class="ctx-actions">
-          <button class="ctx-act" @click="openCompactions">查看记录</button>
-        </div>
-      </div>
-
-      <div class="ctx-foot mono">
-        {{ currentSessionId ? '会话 #' + currentSessionId : '新会话 · 尚未保存' }}
-      </div>
-    </aside>
-    <button v-else class="panel-expand" @click="panelOpen = true" title="展开上下文面板">«</button>
+    <!-- 右侧上下文面板(第 15 项从本组件拆出): 只呈现真实状态，不放占位内容。
+         「工具 / 链路追踪」需要接 ToolRegistry 与 trace 数据，属下一阶段（B），不做假 tab。
+         状态全部留在本组件，子组件只负责画 + 抛事件。 -->
+    <ChatContextPanel
+      v-model:open="panelOpen"
+      :model="currentModel"
+      :web-search="webSearch"
+      :thinking-enabled="thinkingEnabled"
+      :turns="turns"
+      :agent-name="currentAgentName"
+      :kb-ids="selectedKbIds"
+      :kb-names="selectedKbNames"
+      :skill-names="selectedSkillNames"
+      :summary-view="summaryView"
+      :summary-snippet="summarySnippet"
+      :session-id="currentSessionId || ''"
+      @edit-summary="openSummaryEditor"
+      @clear-summary="onClearSummary"
+      @open-compactions="openCompactions"
+    />
 
     <!-- 摘要编辑弹窗(V3.4): 模型漏记约束时由用户直接补上 -->
     <el-dialog v-model="summaryEditing" title="编辑历史摘要" width="620px" append-to-body>
@@ -634,17 +493,15 @@ import {
 import { ElMessageBox, ElMessage } from 'element-plus'
 import logoUrl from '@/assets/dcdr-logo.png'
 import MessageBubble from '@/components/MessageBubble.vue'
+import ChatContextPanel from '@/components/ChatContextPanel.vue'
+import ChatInputBox from '@/components/ChatInputBox.vue'
 import ThinkingTrace from '@/components/ThinkingTrace.vue'
 import WidgetFrame from '@/components/WidgetFrame.vue'
 import AskUserCard from '@/components/AskUserCard.vue'
 import ExecApprovalCard from '@/components/ExecApprovalCard.vue'
-import TodoProgress from '@/components/TodoProgress.vue'
 import { pendingApprovalsOf } from '@/utils/execApproval'
 import { resumeExecApproval } from '@/api/execApprovals'
 import { getPlanCapability, approvePlanStream } from '@/api/chat'
-import WorkspaceSelector from '@/components/WorkspaceSelector.vue'
-import WorkspaceChangePanel from '@/components/WorkspaceChangePanel.vue'
-import ExecOutputPanel from '@/components/ExecOutputPanel.vue'
 import SpaceHomePanel from '@/components/SpaceHomePanel.vue'
 import { listWorkspaces } from '@/api/workspaces'
 import { useExecApproval } from '@/composables/useExecApproval'
@@ -652,10 +509,9 @@ import { useTodoList } from '@/composables/useTodoList'
 import { useSpaceHome } from '@/composables/useSpaceHome'
 import ImagePreviewModal from '@/components/ImagePreviewModal.vue'
 import CodePreviewModal from '@/components/CodePreviewModal.vue'
-import ContextUsageRing from '@/components/ContextUsageRing.vue'
-import AgentContextPicker from '@/components/AgentContextPicker.vue'
 import QuestionNav from '@/components/QuestionNav.vue'
 import { buildTraceSegments } from '@/utils/toolTrace'
+import { stablePrefixLength } from '@/utils/streamMarkdown'
 import { useMarkdown } from '@/composables/useMarkdown'
 import { useCodeBlock } from '@/composables/useCodeBlock'
 import { useAuthStore } from '@/stores/auth'
@@ -711,7 +567,13 @@ const authStore = useAuthStore()
 const sessions = ref([])
 const currentSessionId = ref(null)
 const messages = ref([])
-const input = ref('')
+/**
+ * 草稿(输入框内容)由 ChatInputBox 持有(第 15 项): 它一变化就要重渲染整棵消息列表,
+ * 放在本组件里等于把拆分的收益又还回去。这里只留三个取用口。
+ */
+const getDraft = () => inputBoxRef.value?.getText() ?? ''
+const setDraft = (text) => inputBoxRef.value?.setText(text)
+const clearDraft = () => inputBoxRef.value?.clear()
 /**
  * 本轮待回答的提问 {id, questions}。
  * <p>只在「收到 user_input_request → done」这段窗口里存在, 收尾时挂到 assistant 消息上后清空;
@@ -748,6 +610,8 @@ const currentPlanState = computed(() =>
 /** 任务清单进度（V4.0 批 2）：状态与加载在 useTodoList，组件只消费 */
 const { todos, loadTodos, resetTodos } = useTodoList(isAgent, currentSessionId)
 const streaming = ref(false)
+// 本轮是否以「请求失败」收尾: 只用于读屏播报的措辞, 不影响界面(见模板里的 role="status")
+const streamFailed = ref(false)
 // 方案 B: 流式输出归属会话隔离。streamSessionId 记录当前流式输出归属的会话。
 // 由于同一时刻最多只有一个流式(send/sendImage 均有 streaming 互斥), 全局流式展示变量
 // 即代表该唯一活跃流; 切换会话时仅通过 streamSessionId===currentSessionId 控制显示,
@@ -791,6 +655,35 @@ watch(streamContent, (v) => {
   }, wait)
 })
 onUnmounted(() => { if (streamRenderTimer) clearTimeout(streamRenderTimer) })
+
+/**
+ * 流式正文的增量渲染(第 12 项)。
+ * <p>
+ * 上面那个节流只解决了"每秒重渲染多少次"(12 次/秒), 没解决"每次多重" —— 每帧仍然把
+ * 全文喂给 markdown-it + 高亮, 回答越长单帧越慢, 总开销 O(n²)。
+ * <p>
+ * 这里把正文切成「已闭合的前缀 + 未完成的尾巴」: 前缀渲染一次缓存成 HTML, 之后每帧只
+ * 渲染尾巴再拼起来。切分点由 utils/streamMarkdown 给出(空行, 且不在代码块 / 公式 / 列表续行上)。
+ * 流结束后落库消息会由 MessageBubble 整篇重渲染, 所以切分只是渲染优化, 不影响最终展示。
+ */
+let streamCache = { len: 0, html: '', sources: null }
+const streamHtml = computed(() => {
+  const text = streamRenderContent.value
+  if (!text) {
+    streamCache = { len: 0, html: '', sources: null }
+    return ''
+  }
+  // 来源变化(引用角标的 href)或文本回退(新一轮回答)时, 前缀缓存必须作废
+  if (streamCache.sources !== streamSources.value || streamCache.len > text.length) {
+    streamCache = { len: 0, html: '', sources: streamSources.value }
+  }
+  const cut = stablePrefixLength(text)
+  if (cut > streamCache.len) {
+    streamCache = { ...streamCache, len: cut, html: renderStreamBubble(text.slice(0, cut)) }
+  }
+  const tail = text.slice(streamCache.len)
+  return streamCache.html + (tail ? renderStreamBubble(tail) : '')
+})
 const reasoningContent = ref('')
 const streamImages = ref([])
 /**
@@ -980,47 +873,19 @@ const editBuffer = ref('')
 // 文件相关
 const selectedFiles = ref([])
 const previewImageUrl = ref(null)
-const sidebarCollapsed = ref(false)
+// 窄屏(≤768px)下侧栏是浮层抽屉: 默认收起, 选中会话后自动收回(见 docs/frontend-optimization.md 第 8 项)
+const isNarrow = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches
+const sidebarCollapsed = ref(isNarrow())
+// 窗口被拖进窄屏时自动收起, 否则展开着的侧栏会直接糊在消息区上;
+// 拖回宽屏时不动它 —— 折叠是用户的选择, 不替他展开
+const narrowQuery = typeof window !== 'undefined' ? window.matchMedia('(max-width: 768px)') : null
+const onNarrowChange = (e) => { if (e.matches) sidebarCollapsed.value = true }
+if (narrowQuery) narrowQuery.addEventListener('change', onNarrowChange)
+onUnmounted(() => { if (narrowQuery) narrowQuery.removeEventListener('change', onNarrowChange) })
 
-// ===== 输入框自适应高度 =====
-const inputEl = ref(null)
-/** 变更面板: 流式结束后要刷新一次计数(模型刚改完文件) */
-const changePanelRef = ref(null)
-/** 命令输出面板: 同理, 模型刚跑过命令时计数要跟着变 */
-const execOutputRef = ref(null)
-
-/**
- * 输入框随内容长高(上限由 CSS 的 max-height 决定)。
- * <p>
- * 原生 textarea 不会自己长高: 多行内容或粘贴长文时, 超出 one-row 高度的部分被内部滚动条吃掉,
- * 用户只能看到一行, 写完还得上下翻。这里每次内容变化都把高度重置为 auto 再按 scrollHeight 收起,
- * 上限 240px(带附件预览时 120px, 因为预览区本身要占高度), 超过才出现内部滚动。
- * <p>
- * 「先归零再量」是必须的: 直接读 scrollHeight 时它只会取"当前高度与内容高度的较大者",
- * 于是删除文本时永远缩不回去, 输入框会一路只增不减。
- */
-function autoGrowInput() {
-  const el = inputEl.value
-  if (!el) return
-  el.style.height = 'auto'
-  const cssMax = parseFloat(window.getComputedStyle(el).maxHeight)
-  const cap = Number.isFinite(cssMax) && cssMax > 0 ? cssMax : 240
-  el.style.height = Math.min(el.scrollHeight, cap) + 'px'
-  el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden'
-  // 超过上限进入内部滚动时贴底, 保证最新一行/光标可见
-  if (el.scrollHeight > cap) el.scrollTop = el.scrollHeight
-}
-
-watch(input, () => nextTick(autoGrowInput))
-// 附件预览会顶掉一部分可用高度, 上限随 CSS 类切换后重新量一次
-watch(() => selectedFiles.value.length > 0, () => nextTick(autoGrowInput))
-
-onMounted(() => {
-  autoGrowInput()
-  // 窗口变窄时同样的文字要占更多行, 变宽时应收回去 —— 否则拖一下窗口高度就和内容对不上了
-  window.addEventListener('resize', autoGrowInput)
-})
-onUnmounted(() => window.removeEventListener('resize', autoGrowInput))
+// 输入区(含工作区徽标 / 变更面板 / 命令输出面板)已拆到 ChatInputBox(第 15 项),
+// 自适应高度也跟着搬走了。这里只留一个句柄: 流式结束时调 refreshPanels() 刷新两个面板的计数
+const inputBoxRef = ref(null)
 
 // 知识库选择(RAG 检索增强)
 const knowledgeBases = ref([])
@@ -1430,6 +1295,7 @@ async function ensureSession() {
 
 async function switchSession(id) {
   if (editingId.value) return
+  if (isNarrow()) sidebarCollapsed.value = true
   currentSessionId.value = id
   messages.value = await getMessages(id)
   // 占用与摘要都按会话独立, 切过去就要换成这个会话的
@@ -1639,6 +1505,7 @@ function submitApproval(items, allowed) {
  */
 async function runContinuation(sid, hint, start, failText) {
   streaming.value = true
+  streamFailed.value = false
   streamSessionId.value = sid
   streamContent.value = ''
   reasoningContent.value = ''
@@ -1702,14 +1569,14 @@ async function runContinuation(sid, hint, start, failText) {
       await loadPendingApprovals(sid)
       loadSessions()
       loadTodos()
-      changePanelRef.value?.refresh()
-      execOutputRef.value?.refresh()
+      inputBoxRef.value?.refreshPanels()
       scrollBottom()
     },
     (e) => {
       // 连接异常也要复位: 否则发送按钮会一直卡在"取消"
       statusHint.value = ''
       streaming.value = false
+      streamFailed.value = true
       streamSessionId.value = null
       streamContent.value = ''
       approvalBusy.value = false
@@ -1752,7 +1619,7 @@ async function approvePlanNow() {
 }
 
 function quickSend(text) {
-  input.value = text
+  setDraft(text)
   send()
 }
 
@@ -2149,19 +2016,9 @@ function ensureChatModel() {
   return false
 }
 
-/**
- * 发送键的禁用条件。
- * <p>流式期间（且开了插话）不置灰 —— 能插话的前提是"输入框还能用"，
- * 灰掉的按钮等于告诉用户"这轮结束前你什么都做不了"，而那正是插话要解决的问题。
- */
-const sendDisabled = computed(() => {
-  if (streaming.value && interjectEnabled.value) return !input.value.trim() || interjecting.value
-  return (!input.value.trim() && !selectedFiles.value.length) && !streaming.value
-})
-
 /** 发送键点击: 流式期 → 插话; 流式期但没开插话 → 停止(旧行为); 空闲 → 普通发送 */
 function onSendClick() {
-  if (streaming.value && interjectEnabled.value) { interject(input.value); return }
+  if (streaming.value && interjectEnabled.value) { interject(getDraft()); return }
   if (streaming.value) { stop(); return }
   send()
 }
@@ -2206,7 +2063,7 @@ async function interject(text) {
 
   const optimistic = { id: Date.now(), role: 'user', content, interjected: true }
   messages.value.push(optimistic)
-  input.value = ''
+  clearDraft()
   forceScrollBottom()
   interjecting.value = true
   try {
@@ -2215,12 +2072,12 @@ async function interject(text) {
       // 这一轮刚好收尾了: 这句话还没进任何上下文 —— 退化成普通发送, 不能丢
       messages.value = messages.value.filter((m) => m !== optimistic)
       await waitStreamingEnd()
-      input.value = content
+      setDraft(content)
       await send()
     }
   } catch (e) {
     messages.value = messages.value.filter((m) => m !== optimistic)
-    input.value = content
+    setDraft(content)
     ElMessage.error('插话失败：' + (e?.message || '网络异常'))
   } finally {
     interjecting.value = false
@@ -2230,7 +2087,7 @@ async function interject(text) {
 async function send(opts = {}) {
   const overrideImages = opts.images || null
   // opts.text: 点选项/跳过时由卡片直接给出文案, 不必先塞进输入框再读回来(会闪一下)
-  const text = (opts.text != null ? String(opts.text) : input.value).trim()
+  const text = (opts.text != null ? String(opts.text) : getDraft()).trim()
   const hasFiles = selectedFiles.value.length > 0
 
   // V4.0 批 5: 流式期间"再发一句"就是插话, 不是第二条收发路径 ——
@@ -2285,10 +2142,11 @@ async function send(opts = {}) {
   }
 
   messages.value.push(userMsg)
-  input.value = ''
+  clearDraft()
   selectedFiles.value = []
 
   streaming.value = true
+  streamFailed.value = false
   streamSessionId.value = currentSessionId.value  // 记录该流归属会话(方案 B: 切走不显示、返回继续)
   streamContent.value = ''
   reasoningContent.value = ''
@@ -2461,10 +2319,9 @@ async function send(opts = {}) {
       // resume 形态: 这一轮可能刚挂起了命令, 卡片要从后端表拿(流里的 approvalRound 收尾即清空)
       loadPendingApprovals()
       scrollBottom()
-      // 模型这一轮可能刚改过文件, 变更计数要跟着走, 否则用户得手动点开面板才看到
-      changePanelRef.value?.refresh()
-      // 命令输出同理: 跑过命令而按钮上的数字没变, 用户会以为没留存
-      execOutputRef.value?.refresh()
+      // 模型这一轮可能刚改过文件 / 刚跑过命令, 两个面板的计数要跟着走,
+      // 否则用户得手动点开面板才看到(命令输出尤其: 数字不变会让人以为没留存)
+      inputBoxRef.value?.refreshPanels()
       // 压缩发生在准备阶段: 这一轮结束后摘要可能刚生成/刚更新, 面板要跟上
       if (currentSessionId.value) loadSummary(currentSessionId.value)
       // 将后端 seq 回写到本地消息, 以支持编辑/重试时按 seq 截断历史(同样仅在归属会话当前展示时)
@@ -2502,13 +2359,13 @@ async function send(opts = {}) {
           .catch(() => {})
       }
     },
-    (e) => { streaming.value = false; streamSessionId.value = null; streamContent.value = ''; reasoningContent.value = ''; failRunningTools(); statusHint.value = ''; ElMessage.error('对话请求失败：' + (e?.message || '网络异常')) }
+    (e) => { streaming.value = false; streamFailed.value = true; streamSessionId.value = null; streamContent.value = ''; reasoningContent.value = ''; failRunningTools(); statusHint.value = ''; ElMessage.error('对话请求失败：' + (e?.message || '网络异常')) }
   )
 }
 
 /** 文生图(按钮触发): 将输入框内容作为提示词, 调用 /api/chat/image 即时生成图片 */
 async function sendImage() {
-  const text = input.value.trim()
+  const text = getDraft().trim()
   if (!text) { ElMessage.warning('请先在输入框填写图片描述'); return }
   if (streaming.value) return
   contextWarning.value = null
@@ -2518,10 +2375,11 @@ async function sendImage() {
 
   const userMsg = { id: Date.now(), role: 'user', content: text }
   messages.value.push(userMsg)
-  input.value = ''
+  clearDraft()
   selectedFiles.value = []
 
   streaming.value = true
+  streamFailed.value = false
   streamSessionId.value = currentSessionId.value  // 记录该流归属会话(方案 B)
   streamContent.value = ''
   reasoningContent.value = ''
@@ -2649,7 +2507,7 @@ async function sendImage() {
           .catch(() => {})
       }
     },
-    (e) => { streaming.value = false; streamSessionId.value = null; streamContent.value = ''; reasoningContent.value = ''; streamImages.value = []; failRunningTools(); statusHint.value = ''; ElMessage.error('文生图请求失败：' + (e?.message || '网络异常')) }
+    (e) => { streaming.value = false; streamFailed.value = true; streamSessionId.value = null; streamContent.value = ''; reasoningContent.value = ''; streamImages.value = []; failRunningTools(); statusHint.value = ''; ElMessage.error('文生图请求失败：' + (e?.message || '网络异常')) }
   )
 }
 
@@ -2698,7 +2556,7 @@ async function saveEdit(msg) {
   }
   // 截断该消息及其后的所有消息(本地)
   if (idx >= 0) messages.value = messages.value.slice(0, idx)
-  input.value = newContent
+  setDraft(newContent)
   await send({ images: msg.images })
 }
 
@@ -2714,7 +2572,7 @@ async function retry(msg) {
   }
   // 移除用户消息及其后的所有消息(含失败的助手消息)
   messages.value = messages.value.slice(0, idx - 1)
-  input.value = userMsg.content
+  setDraft(userMsg.content)
   await send({ images: userMsg.images })
 }
 
@@ -2744,11 +2602,19 @@ onMounted(() => {
 watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 </script>
 
+<!-- 气泡正文公共样式(与 ChatView / MessageBubble 共用), 必须放在本组件样式之前: 下方规则可覆盖它 -->
+<style scoped src="@/styles/bubble.css"></style>
+
 <style scoped>
 .chat-mode { flex: 1; display: flex; overflow: hidden; height: 100%; position: relative; }
 
 /* 侧边栏 */
-.sidebar { width: 240px; background: var(--dcdr-surface-glass); backdrop-filter: blur(14px); border-right: 1px solid var(--dcdr-border); display: flex; flex-direction: column; transition: width 0.25s ease; }
+/* 侧栏折叠仍是 width 过渡(改 transform 需要重做整套布局)。重排开销用 contain 限制:
+   侧栏内部布局与外部隔离, 消息区单独成一个布局边界, 折叠动画期间不会牵连对方的子树
+   (见 docs/frontend-optimization.md 第 3 项) */
+.sidebar { width: 240px; flex: none; contain: layout; background: var(--dcdr-surface-glass); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-right: 1px solid var(--dcdr-border); display: flex; flex-direction: column; transition: width 0.25s ease; }
+/* 侧栏内容固定 240px 宽: 折叠过程中只裁切, 不再每帧把会话标题重新折行 */
+.sidebar > * { min-width: 240px; }
 .sidebar.collapsed { width: 0; min-width: 0; border-right: none; overflow: hidden; }
 .sidebar-header { display: flex; align-items: center; gap: 8px; padding: 14px 12px 6px; }
 .sidebar-title { font-size: 13px; font-weight: 500; color: var(--dcdr-text-1); letter-spacing: 0.2px; }
@@ -2757,67 +2623,11 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .sidebar-header .collapse-btn { margin-left: auto; }
 /* 导航区: 新建 + 搜索。与下面的列表用一条分隔线切开, 滚动时标题与入口不会跟着走 */
 .sidebar-nav { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 10px; border-bottom: 1px solid var(--dcdr-border); }
-.collapse-btn { flex: none; width: 26px; height: 26px; border: none; border-radius: 6px; background: transparent; color: var(--dcdr-text-3); cursor: pointer; font-size: 15px; line-height: 1; transition: all 0.15s; }
+.collapse-btn { flex: none; width: 26px; height: 26px; border: none; border-radius: 6px; background: transparent; color: var(--dcdr-text-3); cursor: pointer; font-size: 15px; line-height: 1; transition: 0.15s; transition-property: var(--dcdr-transition-props); }
 .collapse-btn:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
 .sidebar-expand { position: absolute; left: 0; top: 14px; z-index: 50; width: 26px; height: 36px; border: none; border-radius: 0 8px 8px 0; background: var(--dcdr-accent); color: #fff; cursor: pointer; font-size: 16px; box-shadow: 2px 0 8px rgba(0,0,0,0.15); }
 .sidebar-expand:hover { filter: brightness(1.08); }
 
-/* ---------- 右侧上下文面板 ----------
-   尺寸按设计稿：轨道 64 + 侧栏 240 + 对话 836 + 面板 300 = 1440。 */
-.context-panel {
-  width: 300px; flex: none; display: flex; flex-direction: column; gap: 14px;
-  padding: 16px; background: var(--dcdr-surface-faint);
-  border-left: 1px solid var(--dcdr-border); backdrop-filter: blur(14px);
-  overflow-y: auto;
-}
-.ctx-head { display: flex; align-items: center; justify-content: space-between; height: 20px; }
-.ctx-title { font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 1.2px; color: var(--dcdr-text-3); }
-.ctx-collapse {
-  border: none; background: transparent; color: var(--dcdr-text-3); cursor: pointer;
-  font-size: 13px; line-height: 1; padding: 3px 5px; border-radius: 6px; transition: all 0.15s;
-}
-.ctx-collapse:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
-
-.ctx-card {
-  display: flex; flex-direction: column; gap: 9px; padding: 13px;
-  border-radius: var(--dcdr-radius-inner); background: var(--dcdr-surface-faint);
-  border: 1px solid var(--dcdr-border);
-}
-.ctx-card-title { font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 1.2px; color: var(--dcdr-text-3); }
-.ctx-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.ctx-k { flex: none; font-size: 11px; color: var(--dcdr-text-2); }
-.ctx-v { font-size: 11px; color: var(--dcdr-text-1); text-align: right; word-break: break-all; }
-.ctx-v.mono { font-family: var(--dcdr-font-mono); font-size: 10.5px; }
-.ctx-v.on { color: var(--dcdr-success); }
-.ctx-list { display: flex; flex-wrap: wrap; gap: 5px; }
-.ctx-chip {
-  font-family: var(--dcdr-font-mono); font-size: 9.5px; color: var(--dcdr-text-2);
-  background: var(--dcdr-hover); border: 1px solid var(--dcdr-border);
-  border-radius: 999px; padding: 2px 7px;
-}
-/* 历史摘要卡片(V3.4): 默认只露前三行, 展开才铺全文 —— 摘要动辄上千字, 全铺会把面板顶满 */
-.ctx-summary { font-size: 11px; color: var(--dcdr-text-2); }
-.ctx-summary summary { display: flex; align-items: flex-start; gap: 6px; cursor: pointer; list-style: none; }
-.ctx-summary summary::-webkit-details-marker { display: none; }
-.summary-snippet {
-  flex: 1; min-width: 0; line-height: 1.55;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
-}
-.summary-count { flex: none; font-size: 9.5px; color: var(--dcdr-text-3); }
-.summary-body {
-  margin-top: 6px; padding: 8px; max-height: 220px; overflow-y: auto; white-space: pre-wrap;
-  line-height: 1.6; border-radius: 8px;
-  background: var(--dcdr-bg-subtle); border: 1px solid var(--dcdr-border);
-}
-.ctx-actions { display: flex; gap: 6px; }
-.ctx-act {
-  height: 24px; padding: 0 10px; font-size: 11px; cursor: pointer; border-radius: 6px;
-  border: 1px solid var(--dcdr-border); background: transparent; color: var(--dcdr-text-2);
-  transition: all 0.15s ease;
-}
-.ctx-act:hover { border-color: var(--dcdr-accent-line); color: var(--dcdr-text-1); }
-.ctx-act.danger:hover { border-color: var(--dcdr-danger); color: var(--dcdr-danger); }
-.summary-tip { margin-bottom: 10px; font-size: 12px; line-height: 1.6; color: var(--dcdr-text-3); }
 
 /* 压缩记录抽屉(V4.0): 每条事件挂在一条竖线上, 让"什么时候压过"有先后感 */
 .cmp-wrap { padding: 4px 2px; }
@@ -2838,20 +2648,6 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .cmp-reason { margin: 5px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--dcdr-text-3); }
 .cmp-empty { padding: 40px 0; text-align: center; font-size: 12px; line-height: 2; color: var(--dcdr-text-3); }
 
-.ctx-foot { margin-top: auto; padding-top: 6px; font-size: 9.5px; color: var(--dcdr-text-3); }
-
-.panel-expand {
-  position: absolute; right: 0; top: 14px; z-index: 50; width: 26px; height: 36px;
-  border: none; border-radius: 8px 0 0 8px; background: var(--dcdr-accent); color: #fff;
-  cursor: pointer; font-size: 14px; box-shadow: 0 0 12px var(--dcdr-accent-wash);
-}
-.panel-expand:hover { filter: brightness(1.08); }
-
-/* 窄屏自动收起：1240 以下主区再让 300 给面板，消息会被挤成一条 */
-@media (max-width: 1240px) {
-  .context-panel { display: none; }
-  .panel-expand { display: none; }
-}
 .new-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 36px; color: var(--dcdr-accent-soft); font-size: 12.5px; font-weight: 500; cursor: pointer; border-radius: var(--dcdr-radius-inner); border: 1px solid var(--dcdr-accent-line); background: var(--dcdr-accent-wash); transition: background 0.2s ease, border-color 0.2s ease; }
 .new-btn:hover { background: var(--dcdr-active); border-color: var(--dcdr-accent); }
 .new-icon { width: 14px; height: 14px; flex: none; }
@@ -2870,7 +2666,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .session-list { flex: 1; overflow-y: auto; padding: 12px 10px; }
 .session-list::-webkit-scrollbar { width: 4px; }
 .session-list::-webkit-scrollbar-thumb { background: var(--dcdr-bg); border-radius: 4px; }
-.session-item { padding: 12px 14px; border-radius: 10px; cursor: pointer; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; transition: all 0.2s ease; position: relative; }
+.session-item { padding: 12px 14px; border-radius: 10px; cursor: pointer; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); position: relative; }
 .session-item:hover { background: var(--dcdr-bg-subtle); }
 .session-item.active { background: var(--dcdr-accent-wash); color: var(--dcdr-text-1); font-weight: 500; border: 1px solid var(--dcdr-accent-line); }
 /* 标题最多两行：侧边栏只有 ~150px，操作按钮若在正常流里会固定吃掉 ~120px，
@@ -2884,7 +2680,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .session-item:hover .session-actions { opacity: 1; }
 .session-item:hover .session-actions button,
 .session-item:hover .session-actions .export-dropdown { pointer-events: auto; }
-.rename-btn, .delete-btn, .export-btn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: none; background: transparent; cursor: pointer; color: var(--dcdr-text-3); padding: 0; border-radius: 6px; flex-shrink: 0; transition: all 0.2s; }
+.rename-btn, .delete-btn, .export-btn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: none; background: transparent; cursor: pointer; color: var(--dcdr-text-3); padding: 0; border-radius: 6px; flex-shrink: 0; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .rename-btn svg, .delete-btn svg, .export-btn svg { width: 13px; height: 13px; }
 .rename-btn:hover { color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 .export-btn:hover { color: var(--dcdr-success); background: rgba(103,194,58,0.1); }
@@ -2948,8 +2744,6 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 /* 流式期间的审批卡片: 与消息区同宽居中 —— 它要用户在流还没结束时就做决定 */
 .approval-live { max-width: 844px; margin: 8px auto 0; padding: 0 4px; }
 
-/* 任务清单进度: 与输入区同宽, 不参与消息滚动 */
-.todo-line { max-width: 844px; margin: 0 auto 8px; padding: 0 4px; }
 
 /* 续接块(提问已回答之后继续生成的这一条): 不重复头像, 与上一块贴紧 —— 视觉上是一轮回答的继续 */
 .msg-item.msg-continuation { margin-top: -16px; }
@@ -2958,37 +2752,15 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 /* 流式输出项(复用消息项样式) */
 .msg-item { display: flex; gap: 14px; margin-bottom: 28px; max-width: 900px; margin-left: auto; margin-right: auto; width: 100%; animation: fadeInUp 0.3s ease; }
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-.msg-avatar { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 600; flex-shrink: 0; overflow: hidden; box-shadow: 0 3px 10px rgba(0,0,0,0.1); }
-.avatar-img { width: 100%; height: 100%; object-fit: cover; }
 .msg-content { flex: 1; min-width: 0; }
 .msg-role { font-size: 13px; color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: 500; }
-.msg-images { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
 /* V4.0 批 5: 可视化组件容器(组件本体是 WidgetFrame 里的 sandbox iframe) */
 .msg-widgets { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
-.msg-image-wrapper { position: relative; }
-.msg-image { max-width: 280px; max-height: 240px; border-radius: 12px; object-fit: cover; cursor: pointer; transition: all 0.25s ease; box-shadow: 0 4px 12px rgba(0,0,0,0.1); border: 1px solid var(--dcdr-border); }
-.msg-image:hover { transform: scale(1.02); box-shadow: 0 6px 20px rgba(0,0,0,0.15); }
 /* 思考: 由 ThinkingTrace 承载(思考文本 + 工具步骤同一条时间线) */
-.msg-bubble { padding: 14px 18px; border-radius: 14px; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); font-size: 14px; line-height: 1.8; box-shadow: 0 2px 8px rgba(0,0,0,0.04); word-break: break-word; }
-.msg-bubble.streaming { border-color: var(--dcdr-accent-wash); }
-.msg-bubble :deep(pre) { background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 16px; border-radius: 10px; overflow-x: auto; margin: 10px 0; }
-.msg-bubble :deep(code) { background: var(--dcdr-bg-subtle); padding: 3px 8px; border-radius: 5px; font-size: 13px; color: var(--dcdr-accent-2); }
+.msg-bubble { padding: 14px 18px; border-radius: 14px; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); font-size: 14px; line-height: 1.8; box-shadow: var(--dcdr-shadow-xs); word-break: break-word; }
 /* 代码块内的 <code> 让位给语法高亮(与 MessageBubble 一致) */
-.msg-bubble :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; font-size: 13px; }
-.msg-bubble :deep(p) { margin: 8px 0; }
-.msg-bubble :deep(img) { max-width: 100%; border-radius: 8px; margin: 8px 0; cursor: zoom-in; }
 /* 宽表格横向滚动容器(与 MessageBubble 一致) */
-.msg-bubble :deep(.table-wrap) { overflow-x: auto; margin: 10px 0; }
-.msg-bubble :deep(.table-wrap table) { border-collapse: collapse; margin: 0; width: max-content; min-width: 100%; font-size: 13px; }
 /* 代码块: 语言标签 + 复制 / 运行预览 工具条(与 MessageBubble 内的历史消息保持一致) */
-.msg-bubble :deep(.code-block) { margin: 10px 0; border-radius: 11px; overflow: hidden; border: 1px solid var(--dcdr-code-border); }
-.msg-bubble :deep(.code-block pre) { margin: 0; border-radius: 0; }
-.msg-bubble :deep(.code-block-bar) { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--dcdr-code-bar); border-bottom: 1px solid var(--dcdr-code-border); }
-.msg-bubble :deep(.code-lang) { font-size: 11px; color: var(--dcdr-code-dim); font-family: monospace; letter-spacing: 0.5px; }
-.msg-bubble :deep(.code-actions) { margin-left: auto; display: flex; gap: 6px; }
-.msg-bubble :deep(.code-action) { border: 1px solid var(--dcdr-code-border); background: transparent; color: var(--dcdr-code-dim); font-size: 11px; line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
-.msg-bubble :deep(.code-action:hover) { border-color: var(--dcdr-accent); color: #eaf2ff; background: rgba(46,167,255,0.18); }
-.msg-bubble :deep(.code-action.is-done) { border-color: var(--dcdr-success); color: var(--dcdr-code-ok); }
 .msg-status { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 12px; background: var(--dcdr-accent-wash); color: var(--dcdr-accent); font-size: 14px; }
 .msg-status .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dcdr-accent); animation: statusPulse 1s ease-in-out infinite; }
 @keyframes statusPulse { 0%, 100% { opacity: 0.3; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.2); } }
@@ -2999,9 +2771,9 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .pipeline-title { font-weight: 700; color: var(--dcdr-text-1); font-size: 14px; }
 .pipeline-done { margin-left: auto; font-size: 11px; color: var(--dcdr-success); background: #2e9e6b1a; padding: 2px 10px; border-radius: 20px; font-weight: 600; }
 .pipeline-steps { display: flex; flex-direction: column; gap: 10px; }
-.pstep { display: flex; gap: 12px; align-items: flex-start; opacity: 0.45; transition: all 0.3s ease; }
+.pstep { display: flex; gap: 12px; align-items: flex-start; opacity: 0.45; transition: 0.3s ease; transition-property: var(--dcdr-transition-props); }
 .pstep.active, .pstep.done { opacity: 1; }
-.pstep-no { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--dcdr-surface-2); color: var(--dcdr-text-1); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; transition: all 0.3s; }
+.pstep-no { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--dcdr-surface-2); color: var(--dcdr-text-1); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; transition: 0.3s; transition-property: var(--dcdr-transition-props); }
 .pstep.active .pstep-no { background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); box-shadow: 0 0 0 4px var(--dcdr-accent-wash); }
 .pstep.done .pstep-no { background: linear-gradient(135deg, var(--dcdr-success) 0%, color-mix(in srgb, var(--dcdr-success) 70%, #000) 100%); }
 .pstep-text { display: flex; flex-direction: column; line-height: 1.35; }
@@ -3024,107 +2796,23 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
   100% { background-position: -200% 0; }
 }
 
-/* 输入区域 */
-/* flex: none: 输入区高度由内容(含自适应高度的 textarea)决定, 不参与压缩 */
-/* 工作区徽标 + 变更入口: 现在位于输入框内部的第一行, 缩进由 .input-box 的内边距承担,
-   因此这里不再给横向内边距; 徽标自身的内边距同样去掉, 避免双倍 */
-.ws-toolbar { display: flex; align-items: center; gap: 8px; min-width: 0; }
-
-/* Plan 模式确认条(V4.0 批 3): 与审批卡同一套提示语——它是一次"授权", 不是一条通知 */
-.plan-bar {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  margin-bottom: 8px; padding: 7px 10px;
-  border: 1px solid var(--dcdr-border); border-left: 2px solid var(--dcdr-warning);
-  border-radius: var(--dcdr-radius-inner); background: var(--dcdr-surface-faint);
-}
-.plan-tag { flex: none; font-size: 10.5px; font-weight: 600; color: var(--dcdr-warning); }
-.plan-text { flex: 1; min-width: 180px; font-size: 11.5px; line-height: 1.5; color: var(--dcdr-text-2); }
-.plan-approve {
-  flex: none; height: 26px; padding: 0 12px; border-radius: 6px; border: none; cursor: pointer;
-  background-image: var(--dcdr-accent-grad); color: var(--dcdr-text-inverse); font-size: 12px; font-weight: 600;
-}
-.plan-approve:disabled { opacity: .55; cursor: default; }
-.plan-new-btn { margin-top: 6px; }
-.ws-toolbar :deep(.ws-bar) { padding: 0; min-width: 0; }
-
-/* 模型不支持工具调用时的持续提示: 不做成可关闭的 —— 它是状态而不是一次性通知 */
-.mode-warning {
-  max-width: 844px; margin: 0 auto 8px; padding: 6px 12px;
-  border: 1px solid var(--dcdr-border); border-left: 2px solid var(--dcdr-warning);
-  border-radius: 8px; background: var(--dcdr-surface-faint);
-  font-size: 11.5px; line-height: 1.6; color: var(--dcdr-text-2);
-}
-
-.input-area { flex: none; padding: 16px 28px 20px; background: linear-gradient(180deg, transparent 0%, var(--dcdr-bg) 70%); }
-
-/* 已选文件预览 */
-.selected-files { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; max-width: 844px; margin-left: auto; margin-right: auto; }
-.selected-file { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.file-preview { position: relative; width: 72px; height: 72px; border-radius: 10px; overflow: hidden; border: 2px solid var(--dcdr-accent-wash); background: var(--dcdr-bg-subtle); }
-.file-preview img { width: 100%; height: 100%; object-fit: cover; }
-.file-icon { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--dcdr-text-3); }
-.file-icon svg { width: 26px; height: 26px; }
-.remove-file { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border-radius: 50%; border: none; background: rgba(0,0,0,0.5); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
-.remove-file svg { width: 9px; height: 9px; }
-.remove-file:hover { background: var(--dcdr-danger); }
-.file-name { font-size: 10px; color: var(--dcdr-text-3); max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
-
-/* 输入框 */
-.input-box { max-width: 780px; margin: 0 auto; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-card); padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--dcdr-shadow-card); transition: border-color 0.2s ease, box-shadow 0.2s ease; }
-.input-box:focus-within { border-color: var(--dcdr-accent-line); box-shadow: 0 4px 25px var(--dcdr-accent-wash); }
-.input-foot { display: flex; align-items: center; gap: 10px; }
-.input-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.input-meta { margin-left: auto; font-family: var(--dcdr-font-mono); font-size: 9.5px; color: var(--dcdr-text-3); white-space: nowrap; }
-.action-btn { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; cursor: pointer; font-size: 18px; transition: all 0.2s; color: var(--dcdr-text-2); background: var(--dcdr-bg-subtle); border: none; }
-.action-btn:hover { background: var(--dcdr-accent-wash); color: var(--dcdr-accent); }
-.action-btn .ic { width: 17px; height: 17px; }
-.send-btn .ic-send { width: 15px; height: 15px; }
-.send-btn { display: inline-flex; align-items: center; justify-content: center; }
-.action-btn.active { background: var(--dcdr-accent-wash); color: var(--dcdr-accent); box-shadow: inset 0 0 0 1px var(--dcdr-accent-line); }
-/* 已选上下文 chips(V3.4): 加号面板收起后, "这轮带了什么"仍要可见 */
-.picked-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.pchip {
-  display: inline-flex; align-items: center; gap: 4px; max-width: 220px;
-  padding: 3px 4px 3px 8px; border-radius: 999px;
-  font-size: 11.5px; color: var(--dcdr-text-1);
-  background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border);
-}
-.pchip.expert { border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); }
-.pchip-k { flex: none; font-size: 9.5px; letter-spacing: 0.3px; color: var(--dcdr-text-3); }
-.pchip-x {
-  flex: none; width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%;
-  background: transparent; color: var(--dcdr-text-3); cursor: pointer; font-size: 12px; line-height: 1;
-  display: inline-flex; align-items: center; justify-content: center; transition: all 0.15s ease;
-}
-.pchip-x:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
-.input-box textarea { flex: none; width: 100%; border: none; outline: none; resize: none; font-size: 13px; line-height: 1.65; max-height: 240px; font-family: inherit; padding: 2px 2px 0; background: transparent; color: var(--dcdr-text-1); }
-/* 有附件预览时收窄上限: 预览区 + 超长输入框会把消息区挤没 */
-.input-box textarea.has-files { max-height: 120px; }
-.send-btn { flex: none; width: 34px; height: 34px; border: none; border-radius: var(--dcdr-radius-pill); color: #fff; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; transition: all 0.25s ease; background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); box-shadow: var(--dcdr-glow-accent); }
-.send-btn:hover:not(:disabled) { filter: brightness(1.08); }
-.send-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
-/* V4.0 批 5: 流式期间的「插话」是继续, 「停止」是终止 —— 两个动作必须一眼分得开:
-   插话保留强调色 + 文字, 停止用中性方框(不带发光、不带渐变) */
-.send-btn.with-label { width: auto; padding: 0 13px; gap: 5px; }
-.send-label { font-size: 12px; font-weight: 600; letter-spacing: 0.5px; }
-.stop-btn {
-  flex: none; width: 34px; height: 34px; border: 1px solid var(--dcdr-border);
-  border-radius: var(--dcdr-radius-pill); background: var(--dcdr-bg-subtle);
-  color: var(--dcdr-text-2); cursor: pointer; display: flex; align-items: center;
-  justify-content: center; transition: all 0.2s ease;
-}
-.stop-btn svg { width: 13px; height: 13px; }
-.stop-btn:hover { border-color: var(--dcdr-warning); color: var(--dcdr-warning); background: color-mix(in srgb, var(--dcdr-warning) 12%, transparent); }
-
-.input-hint { text-align: center; font-size: 12px; color: var(--dcdr-text-3); margin-top: 8px; }
 
 /* 上下文警告 */
 .context-warning { max-width: 900px; margin: 12px auto 0; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: linear-gradient(135deg, var(--dcdr-surface) 0%, var(--dcdr-surface) 100%); border: 1px solid var(--dcdr-border); border-radius: 12px; font-size: 13px; color: var(--dcdr-warning); animation: fadeInUp 0.3s ease; }
 .context-warning .cw-icon { width: 15px; height: 15px; flex: none; }
 .context-warning .cw-text { flex: 1; line-height: 1.5; }
-.context-warning .cw-new { border: none; background: linear-gradient(135deg, var(--dcdr-warning) 0%, color-mix(in srgb, var(--dcdr-warning) 78%, #fff) 100%); color: #fff; padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; flex-shrink: 0; transition: all 0.2s; }
+.context-warning .cw-new { border: none; background: linear-gradient(135deg, var(--dcdr-warning) 0%, color-mix(in srgb, var(--dcdr-warning) 78%, #fff) 100%); color: #fff; padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; flex-shrink: 0; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .context-warning .cw-new:hover { box-shadow: 0 3px 10px rgba(250,140,22,0.35); }
-.context-warning .cw-close { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: none; background: transparent; color: var(--dcdr-warning); cursor: pointer; padding: 0; border-radius: 6px; flex-shrink: 0; transition: all 0.2s; }
+.context-warning .cw-close { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: none; background: transparent; color: var(--dcdr-warning); cursor: pointer; padding: 0; border-radius: 6px; flex-shrink: 0; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .context-warning .cw-close svg { width: 13px; height: 13px; }
 .context-warning .cw-close:hover { background: var(--dcdr-bg-subtle); border-radius: 6px; }
+
+/* ---------- 窄屏(≤768px): 侧栏改浮层抽屉(见 docs/frontend-optimization.md 第 8 项) ----------
+   1240px 断点已隐藏右侧面板; 这里再处理侧栏与内边距。脚本侧: 窄屏默认收起侧栏, 选中会话后自动收回。 */
+@media (max-width: 768px) {
+  .sidebar { position: absolute; top: 0; left: 0; bottom: 0; z-index: 60; background: var(--dcdr-surface); box-shadow: var(--dcdr-shadow-pop); }
+  .sidebar.collapsed { box-shadow: none; }
+  .messages { padding: 16px 14px; }
+  .msg-image { max-width: 100%; }
+}
 </style>

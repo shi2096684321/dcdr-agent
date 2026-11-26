@@ -113,7 +113,7 @@
             <span class="rd-verdict" :class="detailLog.highConfidence ? 'is-ok' : 'is-warn'">
               {{ detailLog.highConfidence ? '高置信 · 直采' : '低置信 · 已回退' }}
             </span>
-            <button class="rd-close" @click="detailVisible = false" title="关闭">
+            <button class="rd-close" @click="detailVisible = false" title="关闭" aria-label="关闭">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
             </button>
           </div>
@@ -430,7 +430,7 @@ onMounted(() => {
   margin-left: auto; width: 26px; height: 26px; flex: none;
   display: inline-flex; align-items: center; justify-content: center; padding: 0;
   border: 1px solid transparent; border-radius: 6px; background: transparent;
-  color: var(--dcdr-text-3); cursor: pointer; transition: all 0.16s var(--dcdr-ease);
+  color: var(--dcdr-text-3); cursor: pointer; transition: 0.16s var(--dcdr-ease); transition-property: var(--dcdr-transition-props);
 }
 .rd-close svg { width: 13px; height: 13px; }
 .rd-close:hover { color: var(--dcdr-text-1); border-color: var(--dcdr-border); background: var(--dcdr-hover); }

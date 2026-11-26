@@ -1,4 +1,4 @@
-import { api } from './http'
+import { api, refreshAccessToken, clearAuthAndNotify } from './http'
 
 // 流式空闲超时(ms): 超过该时长仍无任何数据(既不增量也不结束), 视为连接异常,
 // 主动中止并复位发送按钮, 防止后端因 DB 锁/异常导致 SSE 连接无法关闭、按钮卡在"取消"。
@@ -31,12 +31,28 @@ export async function readSseStream(endpoint, request, onChunk, onDone, onError)
     const token = localStorage.getItem('dcdr_access_token')
     const headers = { 'Content-Type': 'application/json' }
     if (token) headers.Authorization = `Bearer ${token}`
-    const resp = await fetch(endpoint, {
+    const doFetch = (authToken) => fetch(endpoint, {
       method: 'POST',
-      headers,
+      headers: authToken ? { ...headers, Authorization: `Bearer ${authToken}` } : headers,
       body: JSON.stringify(request),
       signal: controller.signal
     })
+    let resp = await doFetch()
+    // SSE 走原生 fetch, 不经过 api/http.js 的拦截器: access token 过期时不能像普通接口那样
+    // 自动续签重放, 而 401 的响应体又不是 data: 行, 结果就是"静默结束、一个字都没有"。
+    // 这里补一次续签 + 重放; 续签失败才清登录态并报错。
+    if (resp.status === 401) {
+      let renewed = null
+      try {
+        renewed = await doFetch(await refreshAccessToken())
+      } catch (e) { /* 续签失败(过期 / 被改密 / 断网), 下面统一处理 */ }
+      if (!renewed || renewed.status === 401) {
+        clearAuthAndNotify()
+        throw new Error('登录已过期，请重新登录')
+      }
+      resp = renewed
+    }
+    if (!resp.ok) throw new Error(`请求失败（HTTP ${resp.status}）`)
     const reader = resp.body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''

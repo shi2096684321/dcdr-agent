@@ -149,7 +149,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getEvalOverview, getEvalReport, listEvalReports, runEval } from '@/api/webSearchEval'
 
@@ -283,6 +283,18 @@ function extractMessage(e) {
 onMounted(async () => {
   await loadOverview()
   await loadReports(true)
+})
+
+// KeepAlive 切走时停止轮询, 切回来若评测仍在跑则立即刷新并恢复(见 docs/frontend-optimization.md 第 16 项)。
+// 注意: 本视图当前不在 App.vue 的 KeepAlive 里(只有 ChatView 在), 这两个钩子暂时不会触发,
+// 是给将来纳入缓存预留的。本页的轮询仍走本地 pollTimer, 没接 usePolling, 所以标签页隐藏时
+// 照旧会跑 —— 那是第 16 项剩下的工作, 不在这里顺手改。
+onDeactivated(stopPoll)
+onActivated(async () => {
+  if (!running.value) return
+  // loadOverview 内部已按状态 startPoll / stopPoll, 这里不再重复 startPoll
+  await loadOverview()
+  if (!running.value) await loadReports(true)
 })
 
 onBeforeUnmount(stopPoll)

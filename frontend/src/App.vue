@@ -15,12 +15,10 @@
     </div>
     <AuthView v-else-if="!authStore.isLoggedIn && showAuth" @success="onAuthSuccess" />
     <template v-else>
+      <!-- 模型选择器 / 联网搜索开关都已挪到对话输入区(见 ChatInputBox / ModelPicker),
+           顶栏只留全局入口: 命令面板、主题、用户菜单 -->
       <AppHeader
-        v-model:current-model="currentModel"
-        v-model:web-search="webSearch"
-        :models="models"
         @show-auth="showAuth = true"
-        @open-command="commandOpen = true"
         @update:mode="mode = $event"
       />
 
@@ -38,7 +36,7 @@
               v-if="mode === 'chat'"
               key="chat"
               session-mode="chat"
-              :current-model="currentModel"
+              v-model:current-model="currentModel"
               v-model:web-search="webSearch"
               v-model:thinking-enabled="thinkingEnabled"
               :models="models"
@@ -47,7 +45,7 @@
               v-else-if="mode === 'space'"
               key="space"
               session-mode="agent"
-              :current-model="currentModel"
+              v-model:current-model="currentModel"
               v-model:web-search="webSearch"
               v-model:thinking-enabled="thinkingEnabled"
               :models="models"
@@ -81,7 +79,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, defineAsyncComponent } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { useModelStore } from '@/stores/model'
@@ -91,16 +89,26 @@ import AppHeader from '@/components/AppHeader.vue'
 import IconRail from '@/components/IconRail.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import ChatView from '@/views/ChatView.vue'
-import CreativeView from '@/views/CreativeView.vue'
-import KnowledgeBaseView from '@/views/KnowledgeBaseView.vue'
-// 三个工作台容器: 内部再挂各自的二级页(专家/技能/市场、工作流/DAG/定时、
-// 监控/调用链/路由/检索健康), 故那些视图不在 App 层引用
-import ExpertHubView from '@/views/ExpertHubView.vue'
-import AutoHubView from '@/views/AutoHubView.vue'
-import OpsHubView from '@/views/OpsHubView.vue'
-import MemoryView from '@/views/MemoryView.vue'
-import AdminView from '@/views/AdminView.vue'
 import AuthView from '@/views/AuthView.vue'
+
+// 首屏只同步加载对话页(默认 mode='chat')与登录页; 其余视图按需拆包,
+// 第一次切过去时才下载对应 chunk(见 docs/frontend-optimization.md 第 9 项)。
+// 这些视图都不在 KeepAlive 里, 切走即卸载, 异步化不改变其生命周期。
+const CreativeView = defineAsyncComponent(() => import('@/views/CreativeView.vue'))
+const KnowledgeBaseView = defineAsyncComponent(() => import('@/views/KnowledgeBaseView.vue'))
+// 三个工作台容器: 内部再挂各自的二级页(专家/技能/市场、工作流/DAG/定时、
+// 监控/调用链/路由/检索健康), 故那些视图不在 App 层引用; 容器拆包后二级页也跟着进各自的 chunk
+const ExpertHubView = defineAsyncComponent(() => import('@/views/ExpertHubView.vue'))
+const AutoHubView = defineAsyncComponent(() => import('@/views/AutoHubView.vue'))
+const OpsHubView = defineAsyncComponent(() => import('@/views/OpsHubView.vue'))
+const MemoryView = defineAsyncComponent(() => import('@/views/MemoryView.vue'))
+const AdminView = defineAsyncComponent(() => import('@/views/AdminView.vue'))
+
+// 登录后空闲时预取最常用的两个视图, 让第一次切换几乎无等待(失败无所谓, 真正切换时会重试)
+const prefetchViews = () => {
+  const run = () => { import('@/views/KnowledgeBaseView.vue').catch(() => {}); import('@/views/CreativeView.vue').catch(() => {}) }
+  ;(window.requestIdleCallback || ((fn) => setTimeout(fn, 2000)))(run)
+}
 
 const authStore = useAuthStore()
 const modelStore = useModelStore()
@@ -130,6 +138,8 @@ async function loadModels() {
     // 失败也需可见, 否则表现为"登录后没加载模型"
     console.error('[App] 加载模型列表失败:', e)
   }
+  // 每条"已登录"路径都会走到这里: 顺手在空闲时预取常用视图
+  prefetchViews()
 }
 
 function onAuthSuccess() {

@@ -4,7 +4,7 @@
     <aside class="sidebar" :class="{collapsed: sidebarCollapsed}">
       <div class="sidebar-header">
         <button class="new-btn gradient-bg" @click="openCreateDialog">+ 新建定时任务</button>
-        <button class="collapse-btn" @click="sidebarCollapsed = true" title="收起">«</button>
+        <button class="collapse-btn" @click="sidebarCollapsed = true" title="收起" aria-label="收起">«</button>
       </div>
       <div class="task-list">
         <div v-for="t in tasks" :key="t.id"
@@ -331,7 +331,8 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
+import { usePolling } from '@/composables/usePolling'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getScheduledTasks, createScheduledTask, updateScheduledTask, deleteScheduledTask, triggerScheduledTask,
@@ -375,8 +376,6 @@ const runDetail = ref(null)
  * 要么界面上的数字 3 秒一跳。轮询只在确实有执行中的记录时进行, 跑完自动停下。
  */
 const clock = ref(Date.now())
-let clockTimer = null
-let pollTimer = null
 
 const hasRunning = computed(() =>
   runs.value.some((r) => r.status === 'running')
@@ -878,20 +877,19 @@ onMounted(async () => {
   loadNotifyConfigs()
   // 模型列表用于"执行模型"下拉; store 内部幂等, 重复调用不会重复请求
   modelStore.loadModels().catch(() => {})
-  // 每秒一次: 驱动执行中记录的"已运行 X 分 Y 秒"(纯本地计算, 不打后端)
-  clockTimer = setInterval(() => { clock.value = Date.now() }, 1000)
-  // 每 3 秒看一眼: 只有在跑的时候才真的发请求, 空闲时这行什么都不做
-  pollTimer = setInterval(() => {
-    if (hasRunning.value) refreshWhileRunning()
-  }, 3000)
 })
 
-onUnmounted(() => {
-  if (clockTimer) clearInterval(clockTimer)
-  if (pollTimer) clearInterval(pollTimer)
-  clockTimer = null
-  pollTimer = null
-})</script>
+// 两个定时器都走 usePolling: 标签页隐藏时停, 回来再续(见 usePolling.js)。
+// 每秒一次: 驱动执行中记录的"已运行 X 分 Y 秒"(纯本地计算, 不打后端);
+// 没有执行中的任务时每分钟才改一次 clock(isStale 的「可能已中断」判定仍会按时翻牌),
+// 避免整页每秒无意义重渲染
+usePolling(() => {
+  const now = Date.now()
+  if (hasRunning.value || now - clock.value >= 60000) clock.value = now
+}, 1000)
+// 每 3 秒看一眼: 只有在跑的时候才真的发请求, 空闲时什么都不做
+usePolling(() => { if (hasRunning.value) return refreshWhileRunning() }, 3000, { immediate: false })
+</script>
 
 <style scoped>
 .sched-mode { flex: 1; display: flex; overflow: hidden; }

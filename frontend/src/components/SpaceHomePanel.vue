@@ -10,7 +10,7 @@
           <option value="">选择空间</option>
           <option v-for="w in workspaces" :key="w.id" :value="w.id">{{ w.name }}</option>
         </select>
-        <button class="sh-close" type="button" title="关闭" @click="close">×</button>
+        <button class="sh-close" type="button" title="关闭" @click="close" aria-label="关闭">×</button>
       </div>
 
       <div v-if="!workspaceId" class="sh-empty">先选一个空间。空间主页不绑定会话 —— 不打开对话也能看目录。</div>

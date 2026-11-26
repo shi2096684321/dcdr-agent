@@ -30,9 +30,39 @@
       }
     })();
   </script>
+  <!-- 首屏骨架(第 19 项): JS 下载解析完之前先给出页面轮廓, Vue 挂载时整块替换。
+       只用内联样式 + 两个颜色变量, 不依赖任何打包产物; 颜色跟随上面脚本已设好的 data-theme -->
+  <style>
+    :root { --sk-bg: #06070f; --sk-line: rgba(255, 255, 255, 0.06); --sk-block: rgba(255, 255, 255, 0.05); }
+    :root[data-theme='light'] { --sk-bg: #f6f8fc; --sk-line: rgba(11, 18, 32, 0.08); --sk-block: rgba(11, 18, 32, 0.06); }
+    html, body { margin: 0; background: var(--sk-bg); }
+    .sk { position: fixed; inset: 0; display: grid; grid-template-rows: 64px 1fr; grid-template-columns: 64px 240px 1fr; }
+    .sk-head { grid-column: 1 / -1; border-bottom: 1px solid var(--sk-line); }
+    .sk-rail { border-right: 1px solid var(--sk-line); }
+    .sk-side { border-right: 1px solid var(--sk-line); padding: 16px 12px; }
+    .sk-main { display: flex; align-items: center; justify-content: center; }
+    .sk-bar { height: 36px; border-radius: 10px; background: var(--sk-block); margin-bottom: 10px; }
+    .sk-bar.short { width: 60%; height: 14px; }
+    .sk-logo { width: 56px; height: 56px; border-radius: 16px; background: var(--sk-block); animation: sk-pulse 1.4s ease-in-out infinite; }
+    @keyframes sk-pulse { 50% { opacity: 0.45; } }
+    @media (prefers-reduced-motion: reduce) { .sk-logo { animation: none; } }
+    @media (max-width: 768px) { .sk { grid-template-columns: 1fr; } .sk-rail, .sk-side { display: none; } }
+  </style>
 </head>
 <body>
-  <div id="app"></div>
+  <div id="app">
+    <div class="sk" aria-busy="true" aria-label="正在加载">
+      <div class="sk-head"></div>
+      <div class="sk-rail"></div>
+      <div class="sk-side">
+        <div class="sk-bar"></div>
+        <div class="sk-bar short"></div>
+        <div class="sk-bar short"></div>
+        <div class="sk-bar short"></div>
+      </div>
+      <div class="sk-main"><div class="sk-logo"></div></div>
+    </div>
+  </div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

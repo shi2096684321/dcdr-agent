@@ -17,7 +17,7 @@
             <h3>本会话的命令</h3>
             <p class="eo-sub">{{ loading ? '读取中…' : total ? `共 ${total} 条 · 点一条看完整输出` : '还没有执行过命令' }}</p>
           </div>
-          <button class="eo-close" title="关闭" @click="close">×</button>
+          <button class="eo-close" title="关闭" @click="close" aria-label="关闭">×</button>
         </header>
 
         <div class="eo-actions">
@@ -173,7 +173,7 @@ defineExpose({ refresh: load })
   color: var(--dcdr-text-1); background: var(--dcdr-hover);
 }
 
-.eo-mask { position: fixed; inset: 0; background: rgba(3, 5, 12, .55); display: flex; justify-content: flex-end; z-index: 3000; }
+.eo-mask { position: fixed; inset: 0; background: var(--dcdr-mask-strong); display: flex; justify-content: flex-end; z-index: var(--dcdr-z-modal); }
 .eo-panel {
   width: 560px; max-width: 92vw; height: 100%; display: flex; flex-direction: column;
   background: var(--dcdr-surface); border-left: 1px solid var(--dcdr-border);

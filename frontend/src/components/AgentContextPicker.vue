@@ -164,7 +164,7 @@ function toggleSkill(name) {
 .picker-btn {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   width: 36px; height: 36px; padding: 0; border: none; border-radius: 10px; cursor: pointer;
-  color: var(--dcdr-text-2); background: var(--dcdr-bg-subtle); transition: all 0.2s ease;
+  color: var(--dcdr-text-2); background: var(--dcdr-bg-subtle); transition: 0.2s ease; transition-property: var(--dcdr-transition-props);
 }
 .picker-btn:hover:not(:disabled) { color: var(--dcdr-text-1); background: var(--dcdr-hover); }
 .picker-btn.active { color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }

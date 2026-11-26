@@ -97,73 +97,77 @@ function onApplyParams() {
 </script>
 
 <style scoped>
+/* 颜色全部取自 theme.css 的 --dcdr-viewer-* 令牌: 深色取值等于原硬编码值(外观不变),
+   浅色下右侧信息面板变浅; 左侧看图舞台两套主题都保持偏暗(见 docs/frontend-optimization.md 第 5 项) */
 .img-viewer {
-  position: fixed; inset: 0; z-index: 200;
-  background: rgba(8, 9, 14, 0.82); display: flex;
-  backdrop-filter: blur(12px);
+  position: fixed; inset: 0; z-index: var(--dcdr-z-viewer);
+  background: var(--dcdr-viewer-backdrop); display: flex;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   animation: fadein 0.25s ease;
 }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+/* 关闭按钮压在暗色舞台上, 两套主题都用白色 */
 .viewer-close {
-  position: absolute; top: 18px; right: 18px; z-index: 210;
+  position: absolute; top: 18px; right: 18px; z-index: calc(var(--dcdr-z-viewer) + 10);
   width: 42px; height: 42px; border-radius: 50%;
   background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255,255,255,0.08);
   color: #fff; font-size: 20px; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
-  transition: all 0.2s ease;
+  transition: 0.2s ease; transition-property: var(--dcdr-transition-props);
 }
 .viewer-close:hover { background: rgba(255, 255, 255, 0.2); transform: rotate(90deg); }
 .viewer-stage { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: zoom-out; padding: 24px; }
 .viewer-img {
   max-width: 90%; max-height: 90%; object-fit: contain; border-radius: 12px;
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.7);
+  box-shadow: var(--dcdr-viewer-img-shadow);
   transition: transform 0.12s ease-out;
   animation: fadein 0.3s ease;
 }
 .viewer-panel {
   width: 372px; display: flex; flex-direction: column; padding: 24px;
   overflow-y: auto; gap: 20px;
-  background: rgba(38, 41, 56, 0.97); backdrop-filter: blur(24px);
-  border-left: 1px solid rgba(255,255,255,0.14);
-  box-shadow: -20px 0 60px rgba(0, 0, 0, 0.4);
+  background: var(--dcdr-viewer-panel); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+  border-left: 1px solid var(--dcdr-viewer-line);
+  box-shadow: var(--dcdr-viewer-shadow);
 }
 .vp-head { display: flex; flex-direction: column; gap: 10px; }
-.vp-title { font-size: 16px; font-weight: 600; line-height: 1.45; margin: 0; word-break: break-word; color: #f4f6fb; }
+.vp-title { font-size: 16px; font-weight: 600; line-height: 1.45; margin: 0; word-break: break-word; color: var(--dcdr-viewer-text); }
 .vp-tag {
   align-self: flex-start; font-size: 11px; padding: 3px 10px; border-radius: 999px;
-  background: rgba(52, 211, 153, 0.18); color: #6ee7b7;
+  background: rgba(52, 211, 153, 0.18); color: var(--dcdr-viewer-ok-fg);
   border: 1px solid rgba(52, 211, 153, 0.35); font-weight: 600; letter-spacing: 0.02em;
 }
 .vp-section { display: flex; flex-direction: column; gap: 8px; }
-.vp-label { font-size: 11px; color: #c2c8d6; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
+.vp-label { font-size: 11px; color: var(--dcdr-viewer-text-3); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
 .vp-prompt {
-  background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 14px;
-  padding: 13px; font-size: 13px; line-height: 1.65; color: #e8ebf3;
+  background: var(--dcdr-viewer-well); border: 1px solid var(--dcdr-viewer-line); border-radius: 14px;
+  padding: 13px; font-size: 13px; line-height: 1.65; color: var(--dcdr-viewer-text-2);
   white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow-y: auto;
 }
 .vp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .vp-cell {
-  background: rgba(0, 0, 0, 0.22); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px;
+  background: var(--dcdr-viewer-cell); border: 1px solid var(--dcdr-viewer-line-soft); border-radius: 10px;
   padding: 11px; display: flex; flex-direction: column; gap: 4px;
-  transition: all 0.18s ease;
+  transition: 0.18s ease; transition-property: var(--dcdr-transition-props);
 }
-.vp-cell:hover { border-color: rgba(255, 255, 255, 0.25); background: rgba(0, 0, 0, 0.32); }
-.vp-cell span { font-size: 11px; color: #aeb4c4; font-weight: 500; }
-.vp-cell b { font-size: 13px; font-weight: 600; color: #f4f6fb; font-family: 'SF Mono', ui-monospace, monospace; }
+.vp-cell:hover { border-color: var(--dcdr-viewer-line-strong); background: var(--dcdr-viewer-cell-hover); }
+.vp-cell span { font-size: 11px; color: var(--dcdr-viewer-text-4); font-weight: 500; }
+.vp-cell b { font-size: 13px; font-weight: 600; color: var(--dcdr-viewer-text); font-family: var(--dcdr-font-mono); }
 .vp-actions { display: flex; gap: 10px; }
 .vp-btn {
-  flex: 1; padding: 11px; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 14px;
-  font-size: 13px; font-weight: 600; cursor: pointer; background: rgba(255, 255, 255, 0.08); color: #f4f6fb;
-  transition: all 0.2s ease;
+  flex: 1; padding: 11px; border: 1px solid var(--dcdr-viewer-line); border-radius: 14px;
+  font-size: 13px; font-weight: 600; cursor: pointer; background: var(--dcdr-viewer-btn); color: var(--dcdr-viewer-text);
+  transition: 0.2s ease; transition-property: var(--dcdr-transition-props);
 }
-.vp-btn.ghost { background: rgba(139, 127, 245, 0.12); color: #b8aef9; border-color: rgba(139, 127, 245, 0.25); }
-.vp-btn.ghost:hover { background: rgba(139, 127, 245, 0.22); border-color: #8b7ff5; }
+.vp-btn:hover { background: var(--dcdr-viewer-btn-hover); }
+.vp-btn.ghost { background: rgba(139, 127, 245, 0.12); color: var(--dcdr-viewer-violet-fg); border-color: rgba(139, 127, 245, 0.25); }
+.vp-btn.ghost:hover { background: rgba(139, 127, 245, 0.22); border-color: var(--dcdr-viewer-violet); }
 .vp-download {
   display: flex; align-items: center; justify-content: center; gap: 7px; padding: 13px;
   border-radius: 14px; background: rgba(139, 127, 245, 0.12);
-  color: #f4f6fb; font-weight: 700; text-decoration: none; font-size: 14px;
+  color: var(--dcdr-viewer-text); font-weight: 700; text-decoration: none; font-size: 14px;
   border: 1px solid rgba(139, 127, 245, 0.25);
-  transition: all 0.2s ease;
+  transition: 0.2s ease; transition-property: var(--dcdr-transition-props);
 }
-.vp-download:hover { background: rgba(139, 127, 245, 0.22); border-color: #8b7ff5; }
+.vp-download:hover { background: rgba(139, 127, 245, 0.22); border-color: var(--dcdr-viewer-violet); }
 </style>

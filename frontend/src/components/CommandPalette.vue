@@ -179,13 +179,13 @@ watch(flatItems, (list) => {
 .cmdk-mask {
   position: fixed;
   inset: 0;
-  z-index: 3000;
+  z-index: var(--dcdr-z-palette);
   display: flex;
   justify-content: center;
   align-items: flex-start;
   padding-top: 14vh;
   background: rgba(3, 5, 12, 0.55);
-  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
 
 .cmdk-panel {

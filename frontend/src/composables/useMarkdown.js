@@ -1,25 +1,14 @@
+import { ref } from 'vue'
 import MarkdownIt from 'markdown-it'
 import hljs from 'highlight.js/lib/core'
 import 'highlight.js/styles/atom-one-dark.css'
 import bash from 'highlight.js/lib/languages/bash'
-import c from 'highlight.js/lib/languages/c'
-import cpp from 'highlight.js/lib/languages/cpp'
-import csharp from 'highlight.js/lib/languages/csharp'
 import css from 'highlight.js/lib/languages/css'
-import diff from 'highlight.js/lib/languages/diff'
-import dockerfile from 'highlight.js/lib/languages/dockerfile'
-import go from 'highlight.js/lib/languages/go'
-import ini from 'highlight.js/lib/languages/ini'
 import java from 'highlight.js/lib/languages/java'
 import javascript from 'highlight.js/lib/languages/javascript'
 import json from 'highlight.js/lib/languages/json'
-import kotlin from 'highlight.js/lib/languages/kotlin'
 import markdown from 'highlight.js/lib/languages/markdown'
-import nginx from 'highlight.js/lib/languages/nginx'
-import php from 'highlight.js/lib/languages/php'
 import python from 'highlight.js/lib/languages/python'
-import ruby from 'highlight.js/lib/languages/ruby'
-import rust from 'highlight.js/lib/languages/rust'
 import shell from 'highlight.js/lib/languages/shell'
 import sql from 'highlight.js/lib/languages/sql'
 import typescript from 'highlight.js/lib/languages/typescript'
@@ -29,22 +18,96 @@ import { canPreviewCode, isDiagramLang, langLabel } from './useCodeBlock'
 import { markMath } from './useMath'
 
 /**
- * 只注册模型最常输出的语言。
- * <p>不引 `highlight.js/lib/common`(36 种语言全进主包): 这里每一种约 2~6KB,
- * 覆盖实际对话里 95% 以上的代码块, 不认识的语言(如 mermaid、伪代码)继续走纯文本转义。
- * 别名(js / ts / sh / yml / html ...)由 highlight.js 的语言定义自带, 不用手工登记。
+ * 静态注册: 模型最常输出的语言, 随主包加载, 首次渲染即可高亮。
+ * <p>不引 `highlight.js/lib/common`(36 种语言全进主包)。别名(js / ts / sh / yml / html ...)
+ * 由 highlight.js 的语言定义自带, 不用手工登记。
  */
 const HLJS_LANGS = {
-  bash, c, cpp, csharp, css, diff, dockerfile, go, ini, java, javascript,
-  json, kotlin, markdown, nginx, php, python, ruby, rust, shell, sql,
+  bash, css, java, javascript, json, markdown, python, shell, sql,
   typescript, xml, yaml
 }
 Object.keys(HLJS_LANGS).forEach((name) => hljs.registerLanguage(name, HLJS_LANGS[name]))
 
-/** 同步高亮(markdown-it 的 highlight 回调必须是同步的, 所以只能静态引入) */
+/**
+ * 按需注册: 出现频率较低的语言拆成独立 chunk, 第一次遇到时才下载
+ * (见 docs/frontend-optimization.md 第 13 项)。
+ * <p>键是代码块里可能写的名字(含常见别名), 值是语言定义的 loader。
+ * 未注册前 highlight.js 不认识别名, 所以别名必须在这里显式登记。
+ */
+const loadC = () => import('highlight.js/lib/languages/c')
+const loadCpp = () => import('highlight.js/lib/languages/cpp')
+const loadCsharp = () => import('highlight.js/lib/languages/csharp')
+const loadDiff = () => import('highlight.js/lib/languages/diff')
+const loadDocker = () => import('highlight.js/lib/languages/dockerfile')
+const loadGo = () => import('highlight.js/lib/languages/go')
+const loadIni = () => import('highlight.js/lib/languages/ini')
+const loadKotlin = () => import('highlight.js/lib/languages/kotlin')
+const loadNginx = () => import('highlight.js/lib/languages/nginx')
+const loadPhp = () => import('highlight.js/lib/languages/php')
+const loadRuby = () => import('highlight.js/lib/languages/ruby')
+const loadRust = () => import('highlight.js/lib/languages/rust')
+const LAZY_LANGS = {
+  c: ['c', loadC], h: ['c', loadC],
+  cpp: ['cpp', loadCpp], 'c++': ['cpp', loadCpp], cc: ['cpp', loadCpp], cxx: ['cpp', loadCpp], hpp: ['cpp', loadCpp],
+  csharp: ['csharp', loadCsharp], cs: ['csharp', loadCsharp], 'c#': ['csharp', loadCsharp],
+  diff: ['diff', loadDiff], patch: ['diff', loadDiff],
+  dockerfile: ['dockerfile', loadDocker], docker: ['dockerfile', loadDocker],
+  go: ['go', loadGo], golang: ['go', loadGo],
+  ini: ['ini', loadIni], toml: ['ini', loadIni], properties: ['ini', loadIni],
+  kotlin: ['kotlin', loadKotlin], kt: ['kotlin', loadKotlin], kts: ['kotlin', loadKotlin],
+  nginx: ['nginx', loadNginx], nginxconf: ['nginx', loadNginx],
+  php: ['php', loadPhp],
+  ruby: ['ruby', loadRuby], rb: ['ruby', loadRuby],
+  rust: ['rust', loadRust], rs: ['rust', loadRust]
+}
+
+/**
+ * 按需语言加载完成后自增。
+ * <p>highlightCode 里读取它, 于是调用 renderBubbleHtml 的 computed / 模板会自动依赖它:
+ * 语言包下载完 → 版本号 +1 → 用到该语言的气泡重新渲染出高亮版本, 无需调用方关心。
+ */
+const langVersion = ref(0)
+const langLoading = new Map()
+// 已经失败过的语言: 动态 import 的失败结果会被模块系统缓存, 再调一次只会拿到同一个 rejected
+// promise。若不记住失败, 每个含该语言的气泡每次重渲染都会再 import 一遍、再 warn 一遍。
+// 断网/发版后 chunk 404 这类问题重试也好不了, 交给刷新页面重新加载。
+const langFailed = new Set()
+function ensureLang(name) {
+  const entry = LAZY_LANGS[name]
+  if (!entry) return
+  const [canonical, loader] = entry
+  if (hljs.getLanguage(canonical) || langLoading.has(canonical) || langFailed.has(canonical)) return
+  const p = loader()
+    .then((mod) => {
+      hljs.registerLanguage(canonical, mod.default)
+      // 本身就叫 canonical 的写法已可识别; 其余别名补登记, 下次直接命中
+      const aliases = Object.keys(LAZY_LANGS).filter((k) => LAZY_LANGS[k][0] === canonical && k !== canonical)
+      if (aliases.length) hljs.registerAliases(aliases, { languageName: canonical })
+      langVersion.value++
+    })
+    .catch((e) => {
+      // 下载失败(断网 / 发版后旧 chunk 404): 记下来, 本页生命周期内不再重试, 保持纯文本
+      langLoading.delete(canonical)
+      langFailed.add(canonical)
+      console.warn('[useMarkdown] 加载高亮语言失败, 本次会话降级为纯文本:', canonical, e)
+    })
+  langLoading.set(canonical, p)
+}
+
+/**
+ * 同步高亮(markdown-it 的 highlight 回调必须是同步的)。
+ * 按需语言第一次出现时先返回 ''(纯文本转义), 同时触发下载, 下载完由 langVersion 驱动重渲染。
+ */
 function highlightCode(code, lang) {
+  // 读一下 langVersion 完成依赖收集(见上), 否则按需语言到货后气泡不会重渲染。
+  // 单独一行是刻意的: 计算属性只要读到它就会登记依赖。
+  langVersion.value
   const name = String(lang || '').trim().split(/\s+/)[0].toLowerCase()
-  if (!name || !hljs.getLanguage(name)) return ''
+  if (!name) return ''
+  if (!hljs.getLanguage(name)) {
+    ensureLang(name)
+    return ''
+  }
   try {
     return hljs.highlight(code, { language: name, ignoreIllegals: true }).value
   } catch (e) {
@@ -76,6 +139,17 @@ md.renderer.rules.link_open = function (tokens, idx, options, env, self) {
 // 宽表格会把气泡布局挤坏(单元格被压成竖条): 包一层横向滚动容器, 窄表格仍然铺满
 md.renderer.rules.table_open = () => '<div class="table-wrap"><table>\n'
 md.renderer.rules.table_close = () => '</table></div>\n'
+
+// 正文图片懒加载 + 异步解码: 长对话里模型输出的图片(![alt](url))滚到附近才下载,
+// 解码不阻塞主线程; 第三方图床不带 Referer(见 docs/frontend-optimization.md 第 18 项)
+const defaultImage = md.renderer.rules.image
+md.renderer.rules.image = function (tokens, idx, options, env, self) {
+  const token = tokens[idx]
+  if (!token.attrGet('loading')) token.attrSet('loading', 'lazy')
+  if (!token.attrGet('decoding')) token.attrSet('decoding', 'async')
+  if (!token.attrGet('referrerpolicy')) token.attrSet('referrerpolicy', 'no-referrer')
+  return defaultImage(tokens, idx, options, env, self)
+}
 
 // 开启「复制 / 运行预览」按钮的渲染环境标记。
 // 只对对话正文、思考开启: 工作流预览等场景直接输出 HTML, 不需要(也不该有)按钮。

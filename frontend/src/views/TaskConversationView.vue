@@ -6,7 +6,7 @@
         <button class="refresh-btn" :disabled="loading" @click="load">
           {{ loading ? '加载中…' : '刷新' }}
         </button>
-        <button class="collapse-btn" @click="sidebarCollapsed = true" title="收起">«</button>
+        <button class="collapse-btn" @click="sidebarCollapsed = true" title="收起" aria-label="收起">«</button>
       </div>
 
       <!-- 来源筛选: 定时任务和工作流混在一列时, 找"昨天晚上那个任务"全靠眼睛扫 -->
@@ -126,7 +126,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { usePolling } from '@/composables/usePolling'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import logoUrl from '@/assets/dcdr-logo.png'
 import MessageBubble from '@/components/MessageBubble.vue'
@@ -180,7 +181,6 @@ const currentId = ref('')
 const messages = ref([])
 const msgLoading = ref(false)
 /** 执行中自动刷新的定时器句柄(5 秒一次; 没有进行中的会话时它只是空转一次判断) */
-let waitTimer = null
 
 const previewImageUrl = ref(null)
 const codePreview = ref({ visible: false, code: '', lang: '' })
@@ -333,14 +333,16 @@ function openCode(payload) {
 onMounted(async () => {
   loadNames()
   await load()
-  // 执行中的会话只有 user 消息(assistant 要等 Agent 跑完才落库): 在这种状态下每 5 秒静默拉一次,
-  // 让用户停在会话里就能看到回复自己出现, 不用反复点「重新加载」。
-  waitTimer = setInterval(() => {
-    if (!currentId.value || msgLoading.value) return
-    const last = messages.value[messages.value.length - 1]
-    if (last && last.role === 'user') loadMessages(currentId.value, true)
-  }, 5000)
 })
+
+// 执行中的会话只有 user 消息(assistant 要等 Agent 跑完才落库): 在这种状态下每 5 秒静默拉一次,
+// 让用户停在会话里就能看到回复自己出现, 不用反复点「重新加载」。
+// 走 usePolling: 视图被 KeepAlive 切走 / 标签页隐藏时停, 回来再续(见 usePolling.js)。
+usePolling(() => {
+  if (!currentId.value || msgLoading.value) return
+  const last = messages.value[messages.value.length - 1]
+  if (last && last.role === 'user') return loadMessages(currentId.value, true)
+}, 5000, { immediate: false })
 
 /** 外部指定了要看的会话(从执行记录跳过来)时立刻切过去 */
 watch(() => props.initialSessionId, async (sid) => {
@@ -353,10 +355,6 @@ watch(() => props.initialSessionId, async (sid) => {
   if (sid !== currentId.value) await select(sid)
 })
 
-onUnmounted(() => {
-  if (waitTimer) clearInterval(waitTimer)
-  waitTimer = null
-})
 </script>
 
 <style scoped>

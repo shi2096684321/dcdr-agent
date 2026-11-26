@@ -11,7 +11,7 @@
       <div v-if="msg.images && msg.images.length" class="msg-images">
         <div v-for="(img, idx) in msg.images" :key="idx" class="msg-image-wrapper">
           <img :src="img.url || img" :alt="img.name || '图片'" class="msg-image"
-               @click="$emit('preview-image', img.url || img)" loading="lazy" />
+               @click="$emit('preview-image', img.url || img)" loading="lazy" decoding="async" />
           <div v-if="img.name" class="image-name">{{ img.name }}</div>
         </div>
       </div>
@@ -55,7 +55,7 @@
           <span class="search-text">{{ allKbSources ? `已参考 ${msg.sources.length} 个知识库片段` : `已阅读 ${msg.sources.length } 个网页` }}</span>
           <div v-if="!allKbSources" class="favicon-stack">
             <img v-for="(f, i) in topFavicons" :key="i" :src="f" class="favicon-img"
-                 :style="{ zIndex: topFavicons.length - i }" loading="lazy"
+                 :style="{ zIndex: topFavicons.length - i }" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt=""
                  @error="onFaviconError" />
           </div>
         </div>
@@ -71,7 +71,7 @@
           等待期间补充
         </div>
 
-        <div v-if="displayContent && !hideBody" ref="bubbleEl" class="msg-bubble" v-html="renderBubble(displayContent)" @click="onBubbleClick"></div>
+        <div v-if="displayContent && !hideBody" ref="bubbleEl" class="msg-bubble" v-html="bubbleHtml" @click="onBubbleClick"></div>
 
         <!-- V4.0 批 5 可视化组件: 一律走 sandbox iframe 渲染(见 WidgetFrame 的注释),
              绝不把模型输出的 HTML 交给本页面的 v-html -->
@@ -83,7 +83,7 @@
         <div v-if="hasSources && !hideBody" class="search-summary-bottom">
           <div v-if="!allKbSources" class="favicon-stack">
             <img v-for="(f, i) in topFavicons" :key="i" :src="f" class="favicon-img"
-                 :style="{ zIndex: topFavicons.length - i }" loading="lazy"
+                 :style="{ zIndex: topFavicons.length - i }" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt=""
                  @error="onFaviconError" />
           </div>
           <span class="summary-count">{{ allKbSources ? `${msg.sources.length} 个知识库片段` : `${msg.sources.length} 个网页` }}</span>
@@ -101,11 +101,11 @@
               <span class="source-index">{{ s.index || (idx + 1) }}</span>
               <img v-if="faviconOf(s.url)" :src="faviconOf(s.url)" class="source-favicon" loading="lazy" @error="onFaviconError" />
               <a v-if="s.url" class="source-title" :href="s.url" target="_blank" rel="noopener noreferrer"
-                 v-html="renderInline(s.title || s.url)"></a>
-              <span v-else class="source-title source-title-plain" v-html="renderInline(s.title || '知识库片段')"></span>
+                 v-html="sourceHtml[idx]?.title"></a>
+              <span v-else class="source-title source-title-plain" v-html="sourceHtml[idx]?.title"></span>
               <span class="source-host">{{ hostOf(s.url) }}</span>
             </div>
-            <div class="source-snippet" v-html="sourceBodyHtml(s, idx)"></div>
+            <div class="source-snippet" v-html="sourceHtml[idx]?.body"></div>
             <button v-if="hasLongBody(s, idx)" class="source-toggle"
                     @click="toggleSource(idx)">{{ expandedSources.has(idx) ? '收起 ▲' : '展开全文 ▼' }}</button>
           </article>
@@ -142,11 +142,11 @@
         <!-- V3.1 F-48 回答反馈(收集): 点赞 / 点踩; 点踩可多选原因 -->
         <div v-if="canFeedback" class="msg-feedback">
           <button class="fb-btn" :class="{ active: feedback === 'up' }" :disabled="fbSubmitting"
-                  @click="quickUp" :title="feedback === 'up' ? '已点赞，点击取消' : '这个回答有帮助'">
+                  @click="quickUp" :title="feedback === 'up' ? '已点赞，点击取消' : '这个回答有帮助'" :aria-label="feedback === 'up' ? '已点赞，点击取消' : '这个回答有帮助'">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10.5v9H4.4c-.8 0-1.4-.6-1.4-1.4v-6.2c0-.8.6-1.4 1.4-1.4H7z"/><path d="M7 10.5l4-6.3c1.3.2 2 1 2 2.3v2.6h5.1c1.3 0 2.3 1.2 2 2.5l-1.3 6c-.2.9-1 1.6-2 1.6H7"/></svg>
           </button>
           <button class="fb-btn" :class="{ active: feedback === 'down' }" :disabled="fbSubmitting"
-                  @click="openDownPicker" :title="feedback === 'down' ? '已点踩，点击修改' : '这个回答没帮助'">
+                  @click="openDownPicker" :title="feedback === 'down' ? '已点踩，点击修改' : '这个回答没帮助'" :aria-label="feedback === 'down' ? '已点踩，点击修改' : '这个回答没帮助'">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 13.5v-9h2.6c.8 0 1.4.6 1.4 1.4v6.2c0 .8-.6 1.4-1.4 1.4H17z"/><path d="M17 13.5l-4 6.3c-1.3-.2-2-1-2-2.3v-2.6H5.9c-1.3 0-2.3-1.2-2-2.5l1.3-6c.2-.9 1-1.6 2-1.6H17"/></svg>
           </button>
           <span v-if="feedback" class="fb-state">
@@ -364,6 +364,10 @@ function onFaviconError(e) {
 function renderBubble(text) {
   return renderBubbleHtml(text, props.msg?.sources, { mermaid: true })
 }
+// 缓存成 computed: 原先模板里直接调 renderBubble(...), 组件任何一次更新(反馈状态、来源展开、
+// 父级重渲染)都会重跑一遍 markdown-it + 高亮。现在只有正文或来源变化才重新解析
+// (见 docs/frontend-optimization.md 第 11 项)
+const bubbleHtml = computed(() => (displayContent.value ? renderBubble(displayContent.value) : ''))
 
 // ===== 富内容(mermaid 图表 / 数学公式) =====
 // 正文经 v-html 注入, 图和公式都得等 DOM 真正挂上之后扫占位节点再画;
@@ -376,9 +380,12 @@ async function paintRichContent() {
   renderMermaidBlocks(bubbleEl.value)
 }
 onMounted(paintRichContent)
-// 内容变化(编辑后保存 / 重新生成 / 流式结束落到本组件)要重画;
+// 重画条件是「正文 HTML 变了」而不是「正文文本变了」: 按需高亮语言下载完成后 langVersion 自增,
+// bubbleHtml 会重算出一份带高亮的 HTML, v-html 会把整块 innerHTML 换掉 —— 已经画好的 mermaid
+// SVG / KaTeX 节点随之一起消失。只 watch msg.content 时这种替换不会被察觉, 图表会永久停在
+// 「图表渲染中…」。watch bubbleHtml 同时覆盖了正文变化(编辑后保存 / 重新生成 / 流式结束)这一路。
 // 已画过的节点带着 data-mermaid-rendered / data-math-rendered, 会被跳过, 不会重复渲染
-watch(() => props.msg?.content, paintRichContent)
+watch(bubbleHtml, paintRichContent)
 
 function renderInline(text) {
   if (!text) return ''
@@ -395,6 +402,17 @@ function sourceBodyHtml(s, idx) {
   const shown = collapsed ? raw.slice(0, BODY_LIMIT) + '…' : raw
   return renderMarkdown(shown)
 }
+// 来源卡片的标题 / 正文同样缓存: 只在来源列表或展开状态变化时重算
+const sourceHtml = computed(() => {
+  if (props.hideBody) return []
+  const list = props.msg?.sources || []
+  if (!list.length) return []
+  expandedSources.value // 依赖收集: 展开/收起某张卡片时重算
+  return list.map((s, idx) => ({
+    title: renderInline(s.url ? (s.title || s.url) : (s.title || '知识库片段')),
+    body: sourceBodyHtml(s, idx)
+  }))
+})
 function hasLongBody(s, idx) {
   const raw = (s.content && String(s.content).trim()) ? String(s.content) : (s.snippet || '')
   return idx >= 3 && raw.length > BODY_LIMIT
@@ -556,11 +574,12 @@ async function withdraw() {
 }
 </script>
 
+<!-- 气泡正文公共样式(与 ChatView / MessageBubble 共用), 必须放在本组件样式之前: 下方规则可覆盖它 -->
+<style scoped src="@/styles/bubble.css"></style>
+
 <style scoped>
 .msg-item { display: flex; gap: 14px; margin-bottom: 28px; max-width: 900px; margin-left: auto; margin-right: auto; width: 100%; animation: fadeInUp 0.3s ease; }
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-.msg-avatar { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 600; flex-shrink: 0; overflow: hidden; box-shadow: 0 3px 10px rgba(0,0,0,0.1); }
-.avatar-img { width: 100%; height: 100%; object-fit: cover; }
 .msg-content { flex: 1; min-width: 0; }
 .msg-role { font-size: 13px; color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: 500; }
 
@@ -580,10 +599,6 @@ async function withdraw() {
 .msg-user .edit-box { width: 100%; }
 
 /* 图片消息 */
-.msg-images { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
-.msg-image-wrapper { position: relative; }
-.msg-image { max-width: 280px; max-height: 240px; border-radius: 12px; object-fit: cover; cursor: pointer; transition: all 0.25s ease; box-shadow: 0 4px 12px rgba(0,0,0,0.1); border: 1px solid var(--dcdr-border); }
-.msg-image:hover { transform: scale(1.02); box-shadow: 0 6px 20px rgba(0,0,0,0.15); }
 .image-name { font-size: 11px; color: var(--dcdr-text-3); text-align: center; margin-top: 4px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 视频消息 */
@@ -603,28 +618,14 @@ async function withdraw() {
 .favicon-stack .favicon-img:first-child { margin-left: 0; }
 
 /* 消息气泡 */
-.msg-bubble { padding: 14px 18px; border-radius: 14px; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); font-size: 14px; line-height: 1.8; box-shadow: 0 2px 8px rgba(0,0,0,0.04); word-break: break-word; }
-.msg-bubble.streaming { border-color: var(--dcdr-accent-wash); }
-.msg-bubble :deep(pre) { background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 16px; border-radius: 10px; overflow-x: auto; margin: 10px 0; }
-.msg-bubble :deep(code) { background: var(--dcdr-bg-subtle); padding: 3px 8px; border-radius: 5px; font-size: 13px; color: var(--dcdr-accent-2); }
+.msg-bubble { padding: 14px 18px; border-radius: 14px; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); font-size: 14px; line-height: 1.8; box-shadow: var(--dcdr-shadow-xs); word-break: break-word; }
 /* 代码块内的 <code> 不能沿用行内代码样式: 语法高亮已经接管配色, 否则整段代码会被画成
    一格一格的浅底小块, 高亮主题的背景色也会盖住气泡的深色代码底 */
-.msg-bubble :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; font-size: 13px; }
 /* 数学公式: KaTeX 自带 .katex 样式, 这里只管块级布局、横向滚动与加载失败降级 */
 .msg-bubble :deep(.math-block) { margin: 12px 0; overflow-x: auto; text-align: center; }
 .msg-bubble :deep(.math-block.is-rendered) { padding: 4px 0; }
 .msg-bubble :deep(.math-fallback) { font-family: var(--dcdr-font-mono, Consolas, Monaco, monospace); font-size: 13px; background: var(--dcdr-bg-subtle); color: var(--dcdr-text-2); padding: 2px 6px; border-radius: 5px; word-break: break-all; }
-.msg-bubble :deep(p) { margin: 8px 0; }
-.msg-bubble :deep(img) { max-width: 100%; border-radius: 8px; margin: 8px 0; cursor: zoom-in; }
 /* 代码块: 语言标签 + 复制 / 运行预览 工具条(正文与思考共用) */
-.msg-bubble :deep(.code-block) { margin: 10px 0; border-radius: 11px; overflow: hidden; border: 1px solid var(--dcdr-code-border); }
-.msg-bubble :deep(.code-block pre) { margin: 0; border-radius: 0; }
-.msg-bubble :deep(.code-block-bar) { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--dcdr-code-bar); border-bottom: 1px solid var(--dcdr-code-border); }
-.msg-bubble :deep(.code-lang) { font-size: 11px; color: var(--dcdr-code-dim); font-family: monospace; letter-spacing: 0.5px; }
-.msg-bubble :deep(.code-actions) { margin-left: auto; display: flex; gap: 6px; }
-.msg-bubble :deep(.code-action) { border: 1px solid var(--dcdr-code-border); background: transparent; color: var(--dcdr-code-dim); font-size: 11px; line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
-.msg-bubble :deep(.code-action:hover) { border-color: var(--dcdr-accent); color: #eaf2ff; background: rgba(46,167,255,0.18); }
-.msg-bubble :deep(.code-action.is-done) { border-color: var(--dcdr-success); color: var(--dcdr-code-ok); }
 /* mermaid 图表: 工具条(图表/代码 + 复制/下载/全屏) + 白底图区 + 源码区, 对齐 DeepSeek 的图表块。
    背景必须用浅色: mermaid 用 default(浅色)主题, 节点填充是浅色、但连线与边标签是 #333 深色,
    若沿用 --dcdr-code-bg(#0b101c) 深底, 连线在深色气泡里几乎看不见。
@@ -632,10 +633,10 @@ async function withdraw() {
 .msg-bubble :deep(.mermaid-block) { margin: 12px 0; border-radius: 11px; overflow: hidden; border: 1px solid var(--dcdr-code-border); background: #ffffff; }
 .msg-bubble :deep(.mmd-bar) { display: flex; align-items: center; gap: 8px; padding: 5px 8px; background: var(--dcdr-code-bar); border-bottom: 1px solid var(--dcdr-code-border); }
 .msg-bubble :deep(.mmd-tabs) { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(255,255,255,0.06); }
-.msg-bubble :deep(.mmd-tab) { border: none; background: transparent; color: var(--dcdr-code-dim); font-size: 12px; line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
+.msg-bubble :deep(.mmd-tab) { border: none; background: transparent; color: var(--dcdr-code-dim); font-size: 12px; line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: 0.15s ease; transition-property: var(--dcdr-transition-props); }
 .msg-bubble :deep(.mmd-tab.is-active) { background: rgba(255,255,255,0.14); color: #eaf2ff; }
 .msg-bubble :deep(.mmd-actions) { margin-left: auto; display: flex; gap: 6px; }
-.msg-bubble :deep(.mmd-btn) { border: 1px solid var(--dcdr-code-border); background: transparent; color: var(--dcdr-code-dim); font-size: 11px; line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; }
+.msg-bubble :deep(.mmd-btn) { border: 1px solid var(--dcdr-code-border); background: transparent; color: var(--dcdr-code-dim); font-size: 11px; line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: 0.15s ease; transition-property: var(--dcdr-transition-props); }
 .msg-bubble :deep(.mmd-btn:hover) { border-color: var(--dcdr-accent); color: #eaf2ff; background: rgba(46,167,255,0.18); }
 .msg-bubble :deep(.mmd-btn.is-done) { border-color: var(--dcdr-success); color: var(--dcdr-code-ok); }
 /* 工具条是纯文本按钮, 不给焦点环的话键盘用户看不出停在哪 */
@@ -666,8 +667,6 @@ async function withdraw() {
 .msg-bubble :deep(blockquote) { border-left: 3px solid var(--dcdr-border); background: var(--dcdr-surface); margin: 10px 0; padding: 8px 14px; color: var(--dcdr-text-2); border-radius: 0 8px 8px 0; }
 .msg-bubble :deep(strong) { color: var(--dcdr-text-1); }
 /* 宽表格包一层滚动容器: 直接铺在气泡里会把单元格压成竖条 */
-.msg-bubble :deep(.table-wrap) { overflow-x: auto; margin: 10px 0; }
-.msg-bubble :deep(.table-wrap table) { border-collapse: collapse; margin: 0; width: max-content; min-width: 100%; font-size: 13px; }
 .msg-bubble :deep(th), .msg-bubble :deep(td) { border: 1px solid var(--dcdr-border); padding: 6px 10px; text-align: left; }
 .msg-bubble :deep(th) { background: var(--dcdr-bg-subtle); font-weight: 600; }
 
@@ -679,12 +678,12 @@ async function withdraw() {
 /* 正文下方精简汇总行 */
 .search-summary-bottom { display: flex; align-items: center; gap: 8px; padding: 10px 0 4px; }
 .summary-count { font-size: 12.5px; color: var(--dcdr-text-3); }
-.sources-toggle-mini { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 16px; cursor: pointer; transition: all 0.2s ease; }
+.sources-toggle-mini { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 16px; cursor: pointer; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); }
 .sources-toggle-mini:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 
 /* 引用来源卡片列表 */
 .sources-list { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
-.source-card { padding: 12px 14px; border: 1px solid var(--dcdr-border); border-radius: 12px; background: var(--dcdr-surface); box-shadow: 0 2px 8px rgba(0,0,0,0.04); scroll-margin: 80px; transition: all 0.2s ease; }
+.source-card { padding: 12px 14px; border: 1px solid var(--dcdr-border); border-radius: 12px; background: var(--dcdr-surface); box-shadow: var(--dcdr-shadow-xs); scroll-margin: 80px; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); }
 .source-card.highlight { border-color: var(--dcdr-accent); box-shadow: 0 0 0 2px var(--dcdr-accent-wash), 0 2px 12px var(--dcdr-accent-wash); animation: citeFlash 1.2s ease; }
 @keyframes citeFlash { 0% { background: var(--dcdr-accent-wash); } 100% { background: var(--dcdr-surface); } }
 .source-card-head { display: flex; align-items: center; gap: 8px; }
@@ -724,7 +723,7 @@ async function withdraw() {
 
 /* 消息操作(编辑/重试) */
 .msg-actions { margin-top: 8px; display: flex; gap: 8px; }
-.btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); padding: 5px 12px; border-radius: 8px; font-size: 12px; cursor: pointer; transition: all 0.2s; }
+.btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); padding: 5px 12px; border-radius: 8px; font-size: 12px; cursor: pointer; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .btn:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 .btn-small { padding: 4px 10px; font-size: 12px; }
 .btn-small svg { width: 12px; height: 12px; }
@@ -742,7 +741,7 @@ async function withdraw() {
 
 /* ===== V3.1 F-48 回答反馈: 点赞/点踩 + 原因选择 ===== */
 .msg-feedback { margin-top: 8px; display: flex; align-items: center; gap: 8px; }
-.fb-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 28px; border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); border-radius: 8px; cursor: pointer; color: var(--dcdr-text-3); line-height: 1; transition: all 0.2s; }
+.fb-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 28px; border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); border-radius: 8px; cursor: pointer; color: var(--dcdr-text-3); line-height: 1; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .fb-btn svg { width: 15px; height: 15px; }
 .fb-btn:hover:not(:disabled) { border-color: var(--dcdr-accent); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 .fb-btn.active { border-color: transparent; color: var(--dcdr-accent-soft); background: var(--dcdr-accent-wash); box-shadow: inset 0 0 0 1px var(--dcdr-accent-line); }
@@ -750,15 +749,19 @@ async function withdraw() {
 .fb-state { font-size: 12px; color: var(--dcdr-text-3); }
 .fb-undo { border: none; background: none; color: var(--dcdr-accent); cursor: pointer; font-size: 12px; padding: 0 2px; }
 .fb-undo:hover { text-decoration: underline; }
-.fb-picker { margin-top: 8px; padding: 12px 14px; border: 1px solid var(--dcdr-border); border-radius: 12px; background: var(--dcdr-bg-subtle); box-shadow: 0 2px 8px rgba(0,0,0,0.04); animation: fadeInUp 0.2s ease; }
+.fb-picker { margin-top: 8px; padding: 12px 14px; border: 1px solid var(--dcdr-border); border-radius: 12px; background: var(--dcdr-bg-subtle); box-shadow: var(--dcdr-shadow-xs); animation: fadeInUp 0.2s ease; }
 .fb-picker-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
 .fb-picker-title { font-size: 13px; font-weight: 600; color: var(--dcdr-text-1); }
 .fb-picker-tip { font-size: 11.5px; color: var(--dcdr-text-3); }
 .fb-tags { display: flex; flex-wrap: wrap; gap: 8px; }
-.fb-tag { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: 12.5px; padding: 5px 12px; border-radius: 16px; cursor: pointer; transition: all 0.2s; }
+.fb-tag { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: 12.5px; padding: 5px 12px; border-radius: 16px; cursor: pointer; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .fb-tag:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); }
 .fb-tag.on { border-color: transparent; background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); color: #fff; }
 .fb-comment { width: 100%; margin-top: 10px; resize: vertical; border: 1px solid var(--dcdr-border); border-radius: 8px; background: var(--dcdr-surface); color: var(--dcdr-text-1); padding: 8px 10px; font-size: 13px; line-height: 1.6; outline: none; font-family: inherit; box-sizing: border-box; }
 .fb-comment:focus { border-color: var(--dcdr-accent); }
 .fb-picker-actions { margin-top: 10px; display: flex; justify-content: flex-end; gap: 8px; }
+
+@media (max-width: 768px) {
+  .msg-image { max-width: 100%; }
+}
 </style>

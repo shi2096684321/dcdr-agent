@@ -35,12 +35,12 @@
               <div class="card-top">
                 <div class="agent-avatar">{{ avatarLetter(a.name) }}</div>
                 <div class="card-actions" @click.stop>
-                  <button v-if="a.editable" class="card-act" title="编辑" @click="editAgent(a)">
+                  <button v-if="a.editable" class="card-act" title="编辑" @click="editAgent(a)" aria-label="编辑">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l9.5-9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/></svg>
                 </button>
                   <button class="card-act" title="版本历史" @click="openVersionsFor(a)">⏱</button>
                   <button v-if="!a.editable || a.isTemplate || isOthersAgent(a)" class="card-act" title="克隆" @click="cloneAgent(a)">⧉</button>
-                  <button v-if="a.editable" class="card-act danger" title="删除" @click="removeAgent(a)">
+                  <button v-if="a.editable" class="card-act danger" title="删除" @click="removeAgent(a)" aria-label="删除">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
                 </button>
                 </div>

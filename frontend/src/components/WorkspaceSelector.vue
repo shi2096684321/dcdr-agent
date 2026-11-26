@@ -9,7 +9,7 @@
       <!-- 命令状态必须常驻可见: "改动 N" 能撤回、"命令"撤不回, 用户需要随时确认模型能不能跑命令 -->
       <span v-if="execActive" class="ws-exec" title="本空间允许模型执行命令（不可撤回）">可执行</span>
     </button>
-    <button v-if="current" class="ws-unbind" @click="unbind" title="解除本会话与工作区的关联（不删除任何文件）">×</button>
+    <button v-if="current" class="ws-unbind" @click="unbind" title="解除本会话与工作区的关联（不删除任何文件）" aria-label="解除本会话与工作区的关联（不删除任何文件）">×</button>
 
     <!-- 选择弹窗 -->
     <div v-if="dialog" class="ws-mask" @click.self="dialog = false">
@@ -532,7 +532,7 @@ watch(() => props.sessionId, async (id) => {
    深色下它还要负责把面板和同样很暗的页面底色分开 */
 .ws-mask {
   position: fixed; inset: 0; background: rgba(3, 5, 12, .6);
-  display: flex; align-items: center; justify-content: center; z-index: 3000;
+  display: flex; align-items: center; justify-content: center; z-index: var(--dcdr-z-modal);
 }
 .ws-dialog {
   width: 620px; max-height: 80vh; overflow: auto;
@@ -593,7 +593,7 @@ watch(() => props.sessionId, async (id) => {
   color: var(--dcdr-text-2); white-space: nowrap;
 }
 .ws-browse:hover { color: var(--dcdr-text-1); border-color: var(--dcdr-border-strong); }
-.ws-mask-top { z-index: 3100; }
+.ws-mask-top { z-index: calc(var(--dcdr-z-modal) + 100); }
 .ws-picker { width: 640px; display: flex; flex-direction: column; gap: 10px; }
 
 .ws-roots { display: flex; flex-wrap: wrap; gap: 6px; }

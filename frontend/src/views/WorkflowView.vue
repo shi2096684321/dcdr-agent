@@ -4,7 +4,7 @@
     <aside class="sidebar" :class="{collapsed: sidebarCollapsed}">
       <div class="sidebar-header">
         <button class="new-btn gradient-bg" @click="openCreateDialog">+ 新建工作流</button>
-        <button class="collapse-btn" @click="sidebarCollapsed = true" title="收起">«</button>
+        <button class="collapse-btn" @click="sidebarCollapsed = true" title="收起" aria-label="收起">«</button>
       </div>
       <div class="wf-list">
         <div v-for="w in workflows" :key="w.id"

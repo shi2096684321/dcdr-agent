@@ -100,6 +100,9 @@ mvn verify                         # 集成测试（*IT，Testcontainers 起真�
 cd frontend && npm install
 npm run dev        # http://localhost:5173，/api 已代理到 8080
 npm run build
+npm run test       # node --test：工具函数单测，零依赖，秒级
+npm run lint       # ESLint(硬错误) + Stylelint(护栏: 禁 transition:all / 裸 z-index 3000+)
+npm run size       # 需先 build：按 gzip 校验包体积预算(scripts/bundle-budget.json)
 ```
 
 ### 4.3 依赖中间件
@@ -148,7 +151,8 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 8. **前端**：页面放 `views/`，接口封装放 `api/`（每模块一个文件），不要在组件里直接写 axios。
 9. **文档同步**：新增/变更能力同步更新 `docs/` 对应文件与 `docs/README.md` 索引；
    `docs/` 文件名**不改**（全仓 140+ 处引用）。
-10. **提交前**跑 `mvn -q -o compile -DskipTests`（后端）与 `npm run build`（动过前端）。
+10. **提交前**跑 `mvn -q -o compile -DskipTests`（后端）与 `npm run lint && npm run test && npm run build`（动过前端）；
+    动到样式或依赖时再补一次 `npm run size`（需先 build）。
 
 ---
 

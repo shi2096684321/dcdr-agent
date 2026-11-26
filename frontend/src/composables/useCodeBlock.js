@@ -103,7 +103,7 @@ function page({ body = '', css = '', js = '', captureConsole = false }) {
   window.addEventListener('error', function(e){ write('__err', [String(e.message)]); });
   window.addEventListener('unhandledrejection', function(e){ write('__err', ['Unhandled rejection: ' + fmt(e.reason)]); });
 })();
-<\/script>`
+</script>`
     : ''
 
   return `<!DOCTYPE html>
@@ -117,7 +117,7 @@ function page({ body = '', css = '', js = '', captureConsole = false }) {
 ${body}
 <div id="__console" class="__console"></div>
 ${capture}
-${js ? '<script>' + safeInline(js, 'script') + '<\/script>' : ''}
+${js ? '<script>' + safeInline(js, 'script') + '</script>' : ''}
 </body>
 </html>`
 }
