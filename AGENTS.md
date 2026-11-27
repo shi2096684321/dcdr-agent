@@ -60,8 +60,10 @@ src/test/java/...        包结构与主代码镜像；*Test = surefire，*IT = 
 frontend/src/            views/（页面）· api/（接口封装）· components/ · stores/ · composables/
 desktop-pet/             Tauri 桌宠，独立 package.json，与后端无编译期依赖
 docs/                    需求/设计/规划/发布说明/sql/评测，索引见 docs/README.md
+skills/                  Agent 技能本体（唯一真值源，工具无关；各工具的 SKILL.md 壳由此生成；vendor/ 放第三方整包）
 config/notify/           推送消息模板（<渠道code>/<success|failed>.md）
 scripts/                 备份恢复与主从演练脚本（索引 scripts/README.md）
+tools/                   仓库维护脚本（sync-skills.mjs：技能本体 → 各工具 SKILL.md 壳）
 tests/api-smoke.mjs      真实 HTTP 接口回归（不 mock）
 ```
 
@@ -208,12 +210,53 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 
 ---
 
-## 9. 本仓库已装的技能（`.codebuddy/skills/`）
+## 9. 本仓库的 Agent 技能（本体 + 壳，勿直接改壳）
+
+技能按「本体 / 壳」两层放：
+
+```
+skills/<name>.md                        ← 本体：唯一真值源，完整规范写在这，工具无关
+skills/vendor/<name>/                   ← 第三方技能整包（SKILL.md + references/ + PROJECT.md…）
+.codebuddy/skills/<name>/SKILL.md       ← 壳：frontmatter + 2 行摘要 + 指针，自动生成
+.trae/skills/<name>/SKILL.md            ← 壳（同上）
+```
+
+装新技能、改技能的完整步骤见 **`skills/README.md`**。
+
+壳里的 `name` / `description` / 摘要正文全部由脚本从本体生成，**所以不存在「改了一处漏了另一处」**。
+摘要写在自写本体 frontmatter 的 `summary:`（`|` 块标量，2 行以内）或第三方目录的 `SUMMARY.md`，
+别省 —— 只写「去读某个文件」的壳，打开后看不出这技能是干什么的；也别写「这技能是什么」，那是 description 的职责。
+技能格式（SKILL.md + YAML frontmatter）是跨工具通用的，只有目录名是工具特定的 ——
+这就是为什么要拆两层，换工具不需要重写规范。
 
 | 技能 | 用途 |
 |---|---|
 | `coding-manual` | 本项目的编码手册：动手前先讲思路等确认、选型顺序、影响面评估、方法粒度 |
 | `aireview` | 按团队评审口径审查改动，输出分级问题清单 |
 | `release-notes` | 生成版本发布说明 |
+| `java-agent-navigator` | 先读代码地图定位类与调用链，避免全库搜索 |
+
+第三方技能放 `skills/vendor/<name>/`，整包保留上游文件（可能含 `references/`、`scripts/`），
+旁边必有 `UPSTREAM.md`（来源 commit + 拉取日期 + 升级方法）和 `PROJECT.md`（本项目适配层）。
+**上游文件不改一个字节** —— 改了就无法与上游比对；差异一律写进 `PROJECT.md`。
+
+| 第三方技能 | 用途 | 前置条件 |
+|---|---|---|
+| `web-design-guidelines` | 按 Vercel Web Interface Guidelines 审查 UI（无障碍/焦点/表单/动效/排版） | 无；`PROJECT.md` 有 React→Vue 换算表，**评审前必读** |
+| `playwright` | 终端驱动真实浏览器：截图、快照、点按、UI 流程回归 | `playwright-cli` 已全局装（v0.1.25），`--browser=chrome` 走系统 Chrome |
 
 **落盘代码前先加载 `coding-manual`** —— 上面第 5 节只是摘要，完整口径在技能里。
+
+改技能的正确姿势：
+
+```bash
+# 1. 只改本体，不要改壳（改了壳下次同步会被覆盖）
+# 2. 同步到各工具
+node tools/sync-skills.mjs
+# 3. 提交前确认没漂（有漂移退出码 1，可挂进 pre-commit）
+node tools/sync-skills.mjs --check
+```
+
+换开发工具（Claude Code / Cursor / Codex…）时：看 `tools/sync-skills.mjs` 顶部的 `TOOLS` 表，
+加一行目录映射，然后 `--tools=<新工具>` 生成即可。不认 `SKILL.md` 的工具（如 Cursor 的
+`.cursor/rules`）只能靠 `AGENTS.md` 兜底 —— 所以**第 5 节的硬约束必须保持简短且完整**。

@@ -68,6 +68,15 @@ logs/
 # 设计稿 mockup 的原始生成图, 体积大且已归档进 docs/design/
 generated-images/
 
+# ===== 浏览器自动化产物(不入库) =====
+# playwright-cli 的会话目录: snapshot 的 yml、state-save 的 auth.json(含 token)、录像
+.playwright-cli/
+# 截图/追踪/录像的约定输出目录(见 skills/vendor/playwright/PROJECT.md 第 3 节)
+output/playwright/
+# 例外: 第三方技能带的上游授权文件必须入库(上面第 60 行的 *.txt 是忽略临时输出的)
+!skills/vendor/**/LICENSE.txt
+!skills/vendor/**/NOTICE.txt
+
 # ===== 桌宠 desktop-pet (Tauri 子项目) =====
 # 与后端工程无构建耦合: Maven 只编译 src/main/java, Dockerfile 只 COPY src。
 # 策略: 源码与皮肤包入库, 构建产物和 AI 生成中间物不入库。
