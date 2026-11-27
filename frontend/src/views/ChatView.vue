@@ -91,7 +91,7 @@
       @open-session="onOpenSessionFromHome"
     />
 
-    <div class="chat-area">
+    <div class="chat-area" :style="{ '--chat-scrollbar-w': scrollbarW + 'px' }">
       <!-- 上下文警告 -->
       <div v-if="contextWarning" class="context-warning">
         <svg class="cw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5l8.2 14.5H3.8L12 4.5z"/><path d="M12 10v4M12 17h.01"/></svg>
@@ -383,7 +383,6 @@
         :current-agent-name="currentAgentName"
         :picked-kbs="pickedKbs"
         :picked-skills="pickedSkills"
-        :turns="turns"
         :context-usage="contextUsage"
         :context-limit-view="contextLimitView"
         :session-total-tokens="sessionTotalTokens"
@@ -782,6 +781,17 @@ function failRunningTools() {
 const msgBox = ref(null)
 /** 消息区外层(含右侧导航带), 用来判断"还有没有地方放导航" */
 const msgWrap = ref(null)
+/**
+ * 消息区纵向滚动条的实际占位宽度(实测, 不猜值)。
+ * 消息区有滚动条、底部输入区没有: 不把这个宽度补给输入区, 输入框右边缘就会比气泡多出这一条,
+ * 左侧却仍对齐 —— 看上去就是"输入框和对话没对齐"。写到 --chat-scrollbar-w 交给 CSS。
+ */
+const scrollbarW = ref(0)
+function measureScrollbar() {
+  const el = msgBox.value
+  if (!el) return
+  scrollbarW.value = Math.max(0, el.offsetWidth - el.clientWidth)
+}
 /** 是否贴在底部: 只决定流式新内容要不要自动跟随(按钮的显示条件另算, 见 latestTurnBelow) */
 const nearBottom = ref(true)
 /** 距底部多少像素以内算"在底部": 留一点余量, 轻微滚动不算离开 */
@@ -1869,6 +1879,8 @@ function jumpTo(item) {
 
 let navObserver = null
 onMounted(() => {
+  // 消息区的 scrollbar-gutter 保证滚动条始终占位, 挂载后量一次就是稳定值
+  nextTick(measureScrollbar)
   // 观察外层而不是消息区本身: 导航一出现就会改消息区的 padding-right,
   // 拿被改的那个元素的宽度做判断会形成"显示→变窄→隐藏→变宽"的抖动
   const el = msgWrap.value
@@ -2693,7 +2705,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 /* min-height: 0 让消息区能在 flex 布局里真正收缩: 输入框长高时该被压缩的是消息区(它自己会滚动),
    而不是输入区 —— 否则长输入会被父容器的 overflow:hidden 直接裁掉 */
 .messages-wrap { position: relative; flex: 1 1 0; min-height: 0; display: flex; }
-.messages { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 24px 32px; display: flex; flex-direction: column; }
+.messages { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 24px 32px; display: flex; flex-direction: column; }
 .turn { width: 100%; }
 .messages::-webkit-scrollbar { width: 6px; }
 .messages::-webkit-scrollbar-thumb { background: var(--dcdr-bg); border-radius: 6px; }

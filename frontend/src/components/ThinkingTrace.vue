@@ -246,6 +246,9 @@ watch(tail, () => {
 /* 思考里的代码块：复制/运行预览按钮照旧可用（与正文同一套 useCodeBlock 逻辑） */
 .tt-reason :deep(.code-block) { margin: 8px 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--dcdr-code-border); }
 .tt-reason :deep(.code-block pre) { margin: 0; padding: 12px; background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); overflow-x: auto; font-size: 12px; }
+/* 同上: 深底代码块里的选区固定亮字, 不跟全局 ::selection 走 */
+.tt-reason :deep(.code-block pre)::selection,
+.tt-reason :deep(.code-block pre) ::selection { background: var(--dcdr-code-selection); color: var(--dcdr-code-fg); }
 .tt-reason :deep(.code-block-bar) { display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: var(--dcdr-code-bar); border-bottom: 1px solid var(--dcdr-code-border); }
 .tt-reason :deep(.code-lang) { font-size: 11px; color: var(--dcdr-code-dim); font-family: var(--dcdr-font-mono); }
 .tt-reason :deep(.code-actions) { margin-left: auto; display: flex; gap: 6px; }

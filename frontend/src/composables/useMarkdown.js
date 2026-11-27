@@ -16,6 +16,7 @@ import xml from 'highlight.js/lib/languages/xml'
 import yaml from 'highlight.js/lib/languages/yaml'
 import { canPreviewCode, isDiagramLang, langLabel } from './useCodeBlock'
 import { markMath } from './useMath'
+import { unlinkFileNames } from '../utils/markdownLink'
 
 /**
  * 静态注册: 模型最常输出的语言, 随主包加载, 首次渲染即可高亮。
@@ -235,7 +236,9 @@ function renderBubbleHtml(text, sources, opts) {
   if (!text) return ''
   const src = sources || []
   const env = opts && opts.mermaid ? RICH_ENV : CODE_ACTIONS_ENV
-  let html = md.render(text, env)
+  // linkify 会把 README.md / run.sh 这类文件名当域名补成 http:// 死链(见 utils/markdownLink),
+  // 必须在「保护已渲染链接」那一步之前还原成纯文本
+  let html = unlinkFileNames(md.render(text, env))
   // stash: 先摘出不应被角标/公式正则改写的片段, 处理完再原样放回
   const stash = []
   const hold = (m) => {
@@ -274,6 +277,8 @@ export function useMarkdown() {
    * @param text 原始 Markdown 文本
    * @param opts { codeActions: true } 时, 代码块会带上「复制 / 运行预览」按钮
    */
-  const renderMarkdown = (text, opts) => md.render(text || '', opts && opts.codeActions ? CODE_ACTIONS_ENV : {})
+  const renderMarkdown = (text, opts) => unlinkFileNames(
+    md.render(text || '', opts && opts.codeActions ? CODE_ACTIONS_ENV : {})
+  )
   return { md, renderMarkdown, renderBubbleHtml }
 }

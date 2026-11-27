@@ -12,9 +12,21 @@
 .msg-image:hover { transform: scale(1.02); box-shadow: var(--dcdr-shadow-sm-hover); }
 .msg-bubble.streaming { border-color: var(--dcdr-accent-wash); }
 .msg-bubble :deep(pre) { background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 16px; border-radius: 10px; overflow-x: auto; margin: 10px 0; }
-.msg-bubble :deep(code) { background: var(--dcdr-bg-subtle); padding: 3px 8px; border-radius: 5px; font-size: 13px; color: var(--dcdr-accent-2); }
+/* 行内代码用正文色: 原先的 --dcdr-accent-2 是品牌第二色(紫), 与蓝色主题不搭;
+   区分靠淡底 + 等宽字体, 不再靠色相, 也避免和链接色撞在一起 */
+.msg-bubble :deep(code) { background: var(--dcdr-bg-subtle); padding: 3px 8px; border-radius: 5px; font-size: 13px; color: var(--dcdr-text-1); }
 .msg-bubble :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; font-size: 13px; }
+/* 代码块两套主题都是深底, 选中文字不能沿用全局 ::selection 的 --dcdr-text-1
+   (浅色主题下那是近黑色, 选中后等于看不见), 固定亮字 + 更实的蓝底 */
+.msg-bubble :deep(pre)::selection,
+.msg-bubble :deep(pre) ::selection { background: var(--dcdr-code-selection); color: var(--dcdr-code-fg); }
 .msg-bubble :deep(p) { margin: 8px 0; }
+/* 正文里的链接是模型贴的 URL(linkify 自动识别), 属于「信息」而不是「控件」:
+   用强调色的柔和档, 与近纯白的正文拉开层次又不抢眼; hover 才回到强调蓝。
+   刻意不加下划线 —— 气泡里链接密度低, 满屏下划线比颜色更吵。
+   引用角标(.cite)另有着色, 优先级更高, 不受这条影响。 */
+.msg-bubble :deep(a) { color: var(--dcdr-accent-soft); }
+.msg-bubble :deep(a:hover) { color: var(--dcdr-accent); }
 .msg-bubble :deep(img) { max-width: 100%; border-radius: 8px; margin: 8px 0; cursor: zoom-in; }
 .msg-bubble :deep(.table-wrap) { overflow-x: auto; margin: 10px 0; }
 .msg-bubble :deep(.table-wrap table) { border-collapse: collapse; margin: 0; width: max-content; min-width: 100%; font-size: 13px; }

@@ -5,6 +5,10 @@
        约定: 状态一律留在 ChatView, 这里只做 props 进 / emit 出;
        只有输入框自适应高度、文件选择这类纯局部的事自己做。 -->
   <div class="input-area">
+    <!-- 输入列与消息列同一套几何: 消息行外层是 max-width:900px 居中, 头像 40px + gap 14px = 54px,
+         气泡与用户消息的右边缘都从这 54px 起算。这里若不缩进、各条再各自 max-width(原来 780/844 混用),
+         输入框就会和气泡列左右各错开一截 —— 上下两块看着像两个没对上的列。 -->
+    <div class="input-col">
     <!-- 已选图片预览 -->
     <div v-if="selectedFiles.length" class="selected-files">
       <div v-for="(file, idx) in selectedFiles" :key="idx" class="selected-file">
@@ -100,12 +104,8 @@
           <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16.4 8.2L9.2 15.4C8 16.6 6.1 16.6 4.9 15.4C3.7 14.2 3.7 12.3 4.9 11.1L12.1 3.9C13.7 2.3 16.3 2.3 17.9 3.9C19.5 5.5 19.5 8.1 17.9 9.7L10.7 16.9C9.7 17.9 8.1 17.9 7.1 16.9C6.1 15.9 6.1 14.3 7.1 13.3L13.7 6.7"/></svg>
         </label>
       </div>
-        <!-- 只留条数与发送提示: 知识库/技能已在 chips 里可见, 这里再报一遍"N 库"就是重复 -->
-        <div class="input-meta mono">
-          {{ turns }} 轮 · {{ streaming && interjectEnabled ? 'Enter 插话' : 'Enter 发送' }}
-        </div>
         <!-- 上下文占用圆环(V3.4): 常驻显示本轮已用 / 总上下文, 点击展开五段明细并调整分母。
-             放在 meta 与发送键之间 —— input-meta 的 margin-left:auto 会把它俩一起推到右侧 -->
+             margin-left:auto 挂在它身上, 把右侧这一组(圆环 / 模型 / 发送)整体推到右边 -->
         <ContextUsageRing :usage="contextUsage" :limit-view="contextLimitView"
                           :session-total="sessionTotalTokens" :saving="contextLimitSaving"
                           @update-limit="$emit('update-limit', $event)" />
@@ -130,6 +130,7 @@
       </div>
     </div>
     <div class="input-hint">支持上传图片、视频进行对话分析</div>
+    </div>
   </div>
 </template>
 
@@ -191,7 +192,6 @@ const props = defineProps({
   pickedKbs: { type: Array, default: () => [] },
   pickedSkills: { type: Array, default: () => [] },
   /* ---- 底栏信息 ---- */
-  turns: { type: Number, default: 0 },
   contextUsage: { type: Object, default: null },
   contextLimitView: { type: [Object, Number], default: null },
   sessionTotalTokens: { type: Number, default: 0 },
@@ -274,8 +274,12 @@ defineExpose({
 </script>
 
 <style scoped>
-/* 任务清单进度: 与输入区同宽, 不参与消息滚动 */
-.todo-line { max-width: 844px; margin: 0 auto 8px; padding: 0 4px; }
+/* 输入列 = 消息列: 宽度上限与消息行一致(900), 左缩进 54px 让出头像+间距,
+   于是输入框左右边缘正好压在气泡/用户消息的左右边缘上 */
+.input-col { width: 100%; max-width: 900px; margin: 0 auto; padding-left: 54px; box-sizing: border-box; }
+
+/* 任务清单进度: 与输入框同宽, 不参与消息滚动 */
+.todo-line { margin: 0 0 8px; padding: 0 4px; }
 
 /* 输入区域 */
 /* flex: none: 输入区高度由内容(含自适应高度的 textarea)决定, 不参与压缩 */
@@ -302,16 +306,18 @@ defineExpose({
 
 /* 模型不支持工具调用时的持续提示: 不做成可关闭的 —— 它是状态而不是一次性通知 */
 .mode-warning {
-  max-width: 844px; margin: 0 auto 8px; padding: 6px 12px;
+  margin: 0 0 8px; padding: 6px 12px;
   border: 1px solid var(--dcdr-border); border-left: 2px solid var(--dcdr-warning);
   border-radius: 8px; background: var(--dcdr-surface-faint);
   font-size: 11px; line-height: 1.6; color: var(--dcdr-text-2);
 }
 
-.input-area { flex: none; padding: 16px 28px 20px; background: linear-gradient(180deg, transparent 0%, var(--dcdr-bg) 70%); }
+/* 右侧多留出消息区滚动条的宽度(由 ChatView 实测写到 --chat-scrollbar-w):
+   输入区自己没有滚动条, 不补这一条, 输入框右边缘就会比气泡多出约 10px, 看着像没对齐 */
+.input-area { flex: none; padding: 16px calc(32px + var(--chat-scrollbar-w, 0px)) 20px 32px; background: linear-gradient(180deg, transparent 0%, var(--dcdr-bg) 70%); }
 
 /* 已选文件预览 */
-.selected-files { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; max-width: 844px; margin-left: auto; margin-right: auto; }
+.selected-files { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .selected-file { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .file-preview { position: relative; width: 72px; height: 72px; border-radius: 10px; overflow: hidden; border: 2px solid var(--dcdr-accent-wash); background: var(--dcdr-bg-subtle); }
 .file-preview img { width: 100%; height: 100%; object-fit: cover; }
@@ -322,12 +328,13 @@ defineExpose({
 .remove-file:hover { background: var(--dcdr-danger); }
 .file-name { font-size: 10px; color: var(--dcdr-text-3); max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
 
-/* 输入框 */
-.input-box { max-width: 780px; margin: 0 auto; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-card); padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--dcdr-shadow-card); transition: border-color 0.2s ease, box-shadow 0.2s ease; }
+/* 输入框: 宽度由 .input-col 决定(它与气泡列同宽), 这里不再自己收窄 */
+.input-box { width: 100%; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-card); padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--dcdr-shadow-card); transition: border-color 0.2s ease, box-shadow 0.2s ease; box-sizing: border-box; }
 .input-box:focus-within { border-color: var(--dcdr-accent-line); box-shadow: 0 4px 25px var(--dcdr-accent-wash); }
 .input-foot { display: flex; align-items: center; gap: 10px; }
 .input-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.input-meta { margin-left: auto; font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-3); white-space: nowrap; }
+/* 子组件根元素会带上本组件的 scope 属性, 这条能直接命中 .ctx-usage */
+.ctx-usage { margin-left: auto; }
 .action-btn { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; cursor: pointer; font-size: 18px; transition: 0.2s; transition-property: var(--dcdr-transition-props); color: var(--dcdr-text-2); background: var(--dcdr-bg-subtle); border: none; }
 .action-btn:hover { background: var(--dcdr-accent-wash); color: var(--dcdr-accent); }
 .action-btn .ic { width: 17px; height: 17px; }
@@ -372,6 +379,7 @@ defineExpose({
 .input-hint { text-align: center; font-size: 12px; color: var(--dcdr-text-3); margin-top: 8px; }
 
 @media (max-width: 768px) {
-  .input-area { padding: 10px 12px 14px; }
+  /* 左右内边距与 .messages 一致(14), 否则输入列会跟着整体偏移 */
+  .input-area { padding: 10px calc(14px + var(--chat-scrollbar-w, 0px)) 14px 14px; }
 }
 </style>

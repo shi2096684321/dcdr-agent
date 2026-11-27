@@ -1,11 +1,12 @@
 <template>
   <div v-if="!isHidden" class="msg-item" :class="'msg-' + msg.role">
-    <div class="msg-avatar" :class="{ 'gradient-bg': msg.role === 'user' }">
-      <img v-if="msg.role !== 'user'" :src="logoUrl" class="avatar-img" alt="DCDR" />
-      <template v-else>U</template>
+    <!-- 只有助手消息带头像与角色名: 用户消息靠右 + 浅蓝底, 已经能说明"这是我说的话",
+         再加一个"U / 你"只是噪音, 还白白占掉 54px 内容宽度 -->
+    <div v-if="msg.role !== 'user'" class="msg-avatar">
+      <img :src="logoUrl" class="avatar-img" alt="DCDR" />
     </div>
     <div class="msg-content">
-      <div class="msg-role">{{ msg.role === 'user' ? '你' : 'DCDR' }}</div>
+      <div v-if="msg.role !== 'user'" class="msg-role">DCDR</div>
 
       <!-- 图片消息 -->
       <div v-if="msg.images && msg.images.length" class="msg-images">
@@ -122,20 +123,27 @@
           <span v-if="msg.tokenUsage != null">{{ formatTokens(msg.tokenUsage) }} token</span>
         </div>
 
-        <!-- 操作: 编辑历史消息 / 重新生成助手回答 -->
-        <div v-if="!streaming && !readonly && !hideBody" class="msg-actions">
-          <button v-if="msg.role === 'user'" class="btn btn-small" @click="$emit('start-edit', msg)" title="编辑并重新生成">
+        <!-- 操作: 复制 / 编辑历史消息 / 重新生成助手回答 -->
+        <div v-if="!streaming && !hideBody" class="msg-actions">
+          <button v-if="msg.role === 'user' && !readonly" class="btn btn-small" @click="$emit('start-edit', msg)" title="编辑并重新生成">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l9.5-9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/></svg>
             编辑
           </button>
           <!-- V3.3 F-49 撤回: 连同该轮的本地文件改动一起回滚 -->
-          <button v-if="msg.role === 'user'" class="btn btn-small" @click="$emit('rewind', msg)" title="撤回此轮（含该轮的文件改动，可恢复）">
+          <button v-if="msg.role === 'user' && !readonly" class="btn btn-small" @click="$emit('rewind', msg)" title="撤回此轮（含该轮的文件改动，可恢复）">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h9.5a5.5 5.5 0 0 1 0 11H8"/></svg>
             撤回
           </button>
-          <button v-if="msg.role === 'assistant'" class="btn btn-small" @click="$emit('retry', msg)" title="重新生成此回答">
+          <button v-if="msg.role === 'assistant' && !readonly" class="btn btn-small" @click="$emit('retry', msg)" title="重新生成此回答">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 4v4.2h-4.2"/></svg>
             重新生成
+          </button>
+          <!-- 复制: 只读回看(自动化 → 任务对话)也要能复制, 因此不受 readonly 限制。
+               复制的是原始正文(markdown 源码), 不是渲染后的 HTML —— 粘到编辑器里代码块才不会散架 -->
+          <button v-if="displayContent" class="btn btn-small" :class="{ 'btn-copied': copied }" @click="copyMessage"
+                  :title="copied ? '已复制' : '复制这条消息的正文'">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.2"/><path d="M15.6 6.2A2.2 2.2 0 0 0 13.4 4H6.2A2.2 2.2 0 0 0 4 6.2v7.2c0 1 .7 1.8 1.7 2.1"/></svg>
+            {{ copied ? '已复制' : '复制' }}
           </button>
         </div>
 
@@ -178,7 +186,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onBeforeUpdate, onMounted, nextTick, watch } from 'vue'
+import { ref, computed, onBeforeUpdate, onBeforeUnmount, onMounted, nextTick, watch } from 'vue'
 import logoUrl from '@/assets/dcdr-logo.png'
 import ThinkingTrace from '@/components/ThinkingTrace.vue'
 import WidgetFrame from '@/components/WidgetFrame.vue'
@@ -186,7 +194,7 @@ import { buildTraceSegments } from '@/utils/toolTrace'
 import { widgetsFromInvocations } from '@/utils/widget'
 import { isInterjection, stripInterjectMarker } from '@/utils/interject'
 import { useMarkdown } from '@/composables/useMarkdown'
-import { useCodeBlock } from '@/composables/useCodeBlock'
+import { useCodeBlock, copyText } from '@/composables/useCodeBlock'
 import { renderMermaidBlocks, handleMermaidClick } from '@/composables/useMermaid'
 import { renderMathBlocks } from '@/composables/useMath'
 import { submitFeedback, withdrawFeedback, getFeedbackReasonTags, extractMessage } from '@/api'
@@ -456,6 +464,24 @@ function onBubbleClick(e) {
   emit('cite-click', idx)
 }
 
+// ===== 复制整条消息 =====
+// 复制 displayContent(==展示出来的正文) 而不是 bubbleHtml: 后者是渲染后的 HTML,
+// 粘贴出去会带上标签; 前者是原始 markdown, 代码块/表格粘到编辑器里还能用。
+// 复用 useCodeBlock 里的 copyText: 非安全上下文(局域网 http)下 Clipboard API 不可用, 那里有 execCommand 兜底。
+const copied = ref(false)
+let copyTimer = null
+async function copyMessage() {
+  const ok = await copyText(displayContent.value || '')
+  if (!ok) {
+    ElMessage.error('复制失败，请手动选中文本复制')
+    return
+  }
+  copied.value = true
+  clearTimeout(copyTimer)
+  copyTimer = setTimeout(() => { copied.value = false }, 1500)
+}
+onBeforeUnmount(() => clearTimeout(copyTimer))
+
 // ===== V3.1 F-48 回答反馈(点赞/点踩收集) =====
 // 反馈以 (sessionId, seq) 定位回答: seq 是后端 messages 表的会话内序号, 刷新后依然稳定。
 // 因此流式刚结束时 (seq 尚未回写) 不展示反馈按钮, 避免提交到错误的回答上。
@@ -583,14 +609,13 @@ async function withdraw() {
 .msg-content { flex: 1; min-width: 0; }
 .msg-role { font-size: 13px; color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: 500; }
 
-/* 用户消息靠右: 头像在右侧、气泡贴右边缘, 与助手消息形成左右分栏 ——
-   长对话里"谁说的"靠位置一眼可辨, 不必去读头像上的字。
-   用 row-reverse 而不是改 DOM 顺序: 屏幕阅读器与复制出的文本仍按"头像→内容"的自然顺序。 */
-.msg-user { flex-direction: row-reverse; }
+/* 用户消息靠右: 气泡贴右边缘、换成强调色浅底, 不带头像与角色名 ——
+   头像一旦出现(尤其 row-reverse 到右边), 那 40px + 14px 间距就从内容列里吃掉一截,
+   用户气泡与回答气泡左右各错开, 底部输入框也就跟谁都对不上。
+   去掉头像后两侧内容列同宽同位: 助手气泡从左边起, 用户气泡贴右边, 输入框压在两者边缘上。 */
 /* 让子元素各自收缩到内容宽度并靠右; 不加这句的话 .msg-content 是 flex:1 的满宽块,
    气泡会被拉满整行, "靠右"就看不出来了 */
 .msg-user .msg-content { display: flex; flex-direction: column; align-items: flex-end; }
-.msg-user .msg-role { text-align: right; }
 .msg-user .msg-bubble { max-width: 100%; background: var(--dcdr-accent-wash); border-color: var(--dcdr-accent-line); }
 .msg-user .msg-images, .msg-user .msg-videos { justify-content: flex-end; }
 .msg-user .msg-meta { justify-content: flex-end; }
@@ -670,8 +695,8 @@ async function withdraw() {
 .msg-bubble :deep(th), .msg-bubble :deep(td) { border: 1px solid var(--dcdr-border); padding: 6px 10px; text-align: left; }
 .msg-bubble :deep(th) { background: var(--dcdr-bg-subtle); font-weight: 600; }
 
-/* 引用角标: 圆形数字(deepseek 风格) */
-.msg-bubble :deep(.cite) { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; min-width: 18px; border-radius: 50%; background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); color: #fff; font-size: 11px; font-weight: 600; text-decoration: none; margin: 0 2px; vertical-align: super; line-height: 1; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; box-shadow: 0 1px 3px var(--dcdr-accent-line); position: relative; top: -1px; }
+/* 引用角标: 圆形数字(deepseek 风格)。底色用纯强调蓝, 不再走蓝→紫渐变 */
+.msg-bubble :deep(.cite) { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; min-width: 18px; border-radius: 50%; background: var(--dcdr-accent); color: #fff; font-size: 11px; font-weight: 600; text-decoration: none; margin: 0 2px; vertical-align: super; line-height: 1; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; box-shadow: 0 1px 3px var(--dcdr-accent-line); position: relative; top: -1px; }
 .msg-bubble :deep(.cite:hover) { transform: scale(1.15); box-shadow: 0 2px 8px var(--dcdr-accent-line); }
 .msg-bubble :deep(.cite .cite-num) { pointer-events: none; }
 
@@ -687,7 +712,7 @@ async function withdraw() {
 .source-card.highlight { border-color: var(--dcdr-accent); box-shadow: 0 0 0 2px var(--dcdr-accent-wash), 0 2px 12px var(--dcdr-accent-wash); animation: citeFlash 1.2s ease; }
 @keyframes citeFlash { 0% { background: var(--dcdr-accent-wash); } 100% { background: var(--dcdr-surface); } }
 .source-card-head { display: flex; align-items: center; gap: 8px; }
-.source-index { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); color: #fff; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.source-index { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--dcdr-accent); color: #fff; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
 .source-favicon { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; background: var(--dcdr-bg-subtle); }
 .source-title { font-size: 14px; font-weight: 600; color: var(--dcdr-text-1); line-height: 1.5; text-decoration: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .source-title:hover { color: var(--dcdr-accent); text-decoration: underline; }
@@ -697,10 +722,13 @@ async function withdraw() {
 .source-snippet { font-size: 13px; line-height: 1.7; color: var(--dcdr-text-2); margin-top: 8px; word-break: break-word; }
 .source-snippet :deep(p) { margin: 4px 0; }
 .source-snippet :deep(strong) { color: var(--dcdr-text-1); }
-.source-snippet :deep(code) { background: var(--dcdr-bg-subtle); padding: 2px 6px; border-radius: 5px; font-size: 12px; color: var(--dcdr-accent-2); }
+.source-snippet :deep(code) { background: var(--dcdr-bg-subtle); padding: 2px 6px; border-radius: 5px; font-size: 12px; color: var(--dcdr-text-1); }
 /* 抓取到的正文里也可能有代码块: 语法高亮是深色主题, 深底必须跟上, 否则浅底白字看不清 */
 .source-snippet :deep(pre) { background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 10px 12px; border-radius: 8px; overflow-x: auto; margin: 6px 0; font-size: 12px; }
 .source-snippet :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; }
+/* 同正文: 来源片段里的代码块也是深底, 选区不能沿用全局 ::selection 的 --dcdr-text-1 */
+.source-snippet :deep(pre)::selection,
+.source-snippet :deep(pre) ::selection { background: var(--dcdr-code-selection); color: var(--dcdr-code-fg); }
 .source-snippet :deep(.table-wrap) { overflow-x: auto; margin: 6px 0; }
 .source-snippet :deep(ul), .source-snippet :deep(ol) { margin: 4px 0; padding-left: 20px; }
 .source-snippet :deep(li) { margin: 2px 0; }
@@ -729,6 +757,8 @@ async function withdraw() {
 .btn-small svg { width: 12px; height: 12px; }
 .btn-primary { background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); border-color: transparent; color: #fff; }
 .btn-primary:hover { color: #fff; opacity: 0.9; }
+/* 复制成功: 与代码块的「✓ 已复制」同一套反馈口径 */
+.btn-copied, .btn-copied:hover { border-color: var(--dcdr-success); color: var(--dcdr-success); background: color-mix(in srgb, var(--dcdr-success) 10%, transparent); }
 
 /* 编辑历史消息 */
 .edit-box { background: var(--dcdr-surface); border: 1px solid var(--dcdr-accent-wash); border-radius: 14px; padding: 10px; box-shadow: 0 2px 8px var(--dcdr-accent-wash); }

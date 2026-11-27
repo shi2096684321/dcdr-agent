@@ -7,26 +7,26 @@
          下拉面板跟触发器同宽会把选项撑成省略号; 让面板按内容展开 -->
     <el-select ref="modelSelectRef" :model-value="model" placeholder="选择模型" class="model-select"
                :fit-input-width="false" @change="onModelChange">
+      <!-- 收起状态也带模型图标: 与下拉项一致, 一眼看出当前在跟哪个厂商的模型对话 -->
+      <template #prefix>
+        <span v-if="currentIcon" class="model-logo trigger-logo" aria-hidden="true" v-html="currentIcon" />
+      </template>
       <el-option-group label="对话模型">
         <el-option v-for="m in platformChatModels" :key="m.name" :label="m.label" :value="m.name">
-          <span>{{ m.label }}</span><el-tag size="small" style="margin-left: 8px">对话</el-tag>
+          <span class="model-opt">
+            <span v-if="iconOf(m)" class="model-logo" aria-hidden="true" v-html="iconOf(m)" />
+            <span>{{ m.label }}</span>
+          </span><el-tag size="small" style="margin-left: 8px">对话</el-tag>
         </el-option>
       </el-option-group>
       <el-option-group v-if="customModels.length" label="我的自定义模型">
         <el-option v-for="m in customModels" :key="m.name" :label="m.label" :value="m.name">
-          <span>{{ m.label }}</span><el-tag size="small" type="warning" style="margin-left: 8px">自定义</el-tag>
+          <span class="model-opt">
+            <span v-if="iconOf(m)" class="model-logo" aria-hidden="true" v-html="iconOf(m)" />
+            <span>{{ m.label }}</span>
+          </span><el-tag size="small" type="warning" style="margin-left: 8px">自定义</el-tag>
           <!-- 就地编辑: 不必先跳「管理自定义模型」再找那一行。click.stop 阻止 li 的选中逻辑, 否则点编辑会顺带切模型 -->
           <el-icon class="um-opt-edit" title="编辑这个模型" @click.stop="editCustomModel(m)"><Edit /></el-icon>
-        </el-option>
-      </el-option-group>
-      <el-option-group label="图片生成">
-        <el-option v-for="m in imageModels" :key="m.name" :label="m.label" :value="m.name">
-          <span>{{ m.label }}</span><el-tag size="small" type="danger" style="margin-left: 8px">图片</el-tag>
-        </el-option>
-      </el-option-group>
-      <el-option-group label="视频生成">
-        <el-option v-for="m in videoModels" :key="m.name" :label="m.label" :value="m.name">
-          <span>{{ m.label }}</span><el-tag size="small" type="warning" style="margin-left: 8px">视频</el-tag>
         </el-option>
       </el-option-group>
       <el-option :value="MANAGE_MODELS" label="管理自定义模型">
@@ -105,6 +105,8 @@ import { reactive, ref, computed, watch } from 'vue'
 import { Edit } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useModelStore } from '@/stores/model'
+import { useModelIcons } from '@/composables/useModelIcons'
+import { resolveModelBrand } from '@/utils/modelLogo'
 import { getUserModels, createUserModel, updateUserModel, deleteUserModel, extractMessage } from '@/api'
 
 const props = defineProps({
@@ -134,11 +136,21 @@ const PRESETS = [
 ]
 
 const modelStore = useModelStore()
+const modelIcons = useModelIcons()
 
+/**
+ * 下拉项前面的厂商图标（单色内联 SVG，随选项文字色走）。
+ * <p>认不出厂商（自定义模型的模型名里没有品牌线索）时返回空串，只显示名称。
+ * 图标包是异步分包，到货前返回空串，到货后 ref 变化会带动下拉重渲染。
+ */
+const iconOf = (m) => modelIcons.value[resolveModelBrand(m?.name, props.models)] || ''
+
+/** 收起状态（触发区）显示的图标：只判当前选中的模型 */
+const currentIcon = computed(() => modelIcons.value[resolveModelBrand(props.model, props.models)] || '')
+
+/** 下拉只列对话模型: 图片 / 视频生成模型去「创作」页选, 混在对话模型里只会让人选错 */
 const platformChatModels = computed(() => props.models.filter((m) => m.type === 'CHAT' && !isCustom(m)))
 const customModels = computed(() => props.models.filter((m) => m.type === 'CHAT' && isCustom(m)))
-const imageModels = computed(() => props.models.filter((m) => m.type === 'IMAGE'))
-const videoModels = computed(() => props.models.filter((m) => m.type === 'VIDEO'))
 
 /**
  * 切换模型只改选择, <b>不再跳转页面</b>。
@@ -146,8 +158,8 @@ const videoModels = computed(() => props.models.filter((m) => m.type === 'VIDEO'
  * 早先按 uiMode 自动切对话/创作: 在写文档时顺手选个图片模型就会被踢到创作页, 回来还得重新找回原页面;
  * 反过来在创作页改回对话模型又会被弹走 —— 一次"想看看有哪些模型"的浏览变成了两次页面跳转。
  * <p>
- * 不匹配(在对话页选了图片/视频模型)改由<b>使用的那一刻</b>提示: 见 ChatView 的发送前校验与
- * CreativeView 的生成前校验。切换瞬间不打扰, 因为此时用户可能只是在浏览模型列表。
+ * 现在下拉里只有对话模型, 切过去必然是能用的; 发送前的模型校验仍保留在 ChatView,
+ * 用来兜住"会话里存着旧的图片/视频模型"这种存量数据。
  */
 function onModelChange(val) {
   if (val === MANAGE_MODELS) {
@@ -366,6 +378,34 @@ function deleteUm(m) {
 
 .manage-models {
   color: var(--dcdr-accent);
+}
+
+/* 下拉项：图标 + 名称作为一组，图标继承选项的 currentColor（悬停/选中时跟着变色） */
+.model-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.model-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* 图标是 v-html 注入的 SVG，拿不到 scoped 属性，必须 :deep */
+.model-logo :deep(svg) {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 触发区前缀槽里的图标: Element Plus 已给 .el-select__prefix 留了间距, 这里只补一点 */
+.trigger-logo {
+  margin-right: 2px;
 }
 
 /* ---------- 自定义模型管理对话框 ---------- */

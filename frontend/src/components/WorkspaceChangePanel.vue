@@ -627,6 +627,13 @@ defineExpose({ refresh: load })
   background: var(--dcdr-code-bg);
   border-top: 1px solid var(--dcdr-code-border);
 }
+/* diff 同样是深底, 全局 ::selection 会把选中文字刷成 --dcdr-text-1(浅色主题下近黑),
+   选中后看不见内容 —— 与 base.css 里代码块的选区规则保持一致 */
+.wc-diff-wrap::selection,
+.wc-diff-wrap ::selection {
+  background: var(--dcdr-code-selection);
+  color: var(--dcdr-code-fg);
+}
 .wc-tbl {
   border-collapse: collapse; min-width: 100%;
   font-family: var(--dcdr-font-mono); font-size: 11px; line-height: 1.6;

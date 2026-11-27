@@ -606,6 +606,38 @@ R1「挂起后没有短路本轮」**是我看漏了**：`AgentOrchestrator` 已
 
 ### 已修复（近期）
 
+- ✅ **用户气泡、回答气泡与底部输入框永远对不齐**（2026-11-27）：三个独立占位叠在一起 ——
+  ① 用户消息用 `flex-direction: row-reverse` 把头像挪到右侧，40px 头像 + 14px gap 从右侧吃掉内容列，
+  用户气泡列比回答气泡列整体错开 54px（实测 336–762 vs 390–816），谁也不可能同时和输入框对齐；
+  ② 输入框 `max-width: 780px`、待办条/附件预览 `844px`、消息行 `900px` 三套宽度各自居中；
+  ③ 消息区滚动条（全局 `scrollbar-width: thin`，本机 Windows Chrome 实测 10px）只压缩消息区，
+  输入区没有滚动条，输入框右边缘比气泡多出这一条。
+  修复：用户消息不带头像与角色名（靠右 + 浅蓝底已足以区分）；输入区新增 `input-col`
+  （`max-width:900px` + `padding-left:54px`，与 `.msg-item` 同宽同位）；`.messages` 加
+  `scrollbar-gutter: stable`，`ChatView` 把实测的 `offsetWidth - clientWidth` 写到 `--chat-scrollbar-w`，
+  输入区右内边距用 `calc(32px + var(--chat-scrollbar-w))` 补齐。
+  **防复发**：宽度一律跟随 `.msg-item` 那一列，不要在子块里另开 `max-width` 居中；用户侧不要再加头像占位。
+- ✅ **浅色主题下选中代码块，文字整个消失**（2026-11-27）：代码块在两套主题下都固定深底
+  （`--dcdr-code-bg: #0b101c`），而全局 `::selection` 会把选中文字刷成 `--dcdr-text-1` ——
+  浅色主题下那是近黑色（`#10131c`），深底 + 近黑字等于看不见；选区底色 `--dcdr-accent-wash`
+  在深底上也几乎不可见。
+  修复：新增 `--dcdr-code-selection` 令牌，在四个深底代码面上单独声明选区
+  （`bubble.css` 的 `.msg-bubble pre`、`MessageBubble` 的来源片段、`ThinkingTrace` 的思考代码块、
+  `WorkspaceChangePanel` 的 diff 表），固定 `--dcdr-code-fg` 亮字 + 更实的蓝底。
+  **不要写成全局 `pre ::selection`** —— 项目里大量 `<pre>`（执行详情、调用链原文、技能内容）
+  是浅底，全局规则会把同一个毛病搬过去。
+
+- ✅ **正文里的 `README.md` / `run.sh` 变成蓝色死链**（2026-11-27）：`markdown-it` 开了
+  `linkify`，模糊匹配按 TLD 表判断，而 `.md`（摩尔多瓦）、`.sh`（圣赫勒拿）、`.py`（巴拉圭）
+  都是真实顶级域 —— 于是模型答技术问题时带的文件名被补成 `<a href="http://README.md">`，
+  再套上全局 `a { color: var(--dcdr-accent) }`，正文中间凭空多出一段蓝色英文，点开还打不开。
+  修复：新增 `frontend/src/utils/markdownLink.js` 的 `unlinkFileNames()`，只还原「锚文本 == 主机名、
+  仅一段主机名、后缀在源码文件白名单里」的自动链接；显式写的 `[text](url)` 与 `www.foo.md`
+  这类多段主机名不受影响。顺带把正文链接色从给控件用的强调蓝换成 `--dcdr-accent-soft`
+  （hover 回强调蓝），与正文近白色拉开层次又不抢眼；正文内的品牌紫也一并去掉 ——
+  行内代码改正文色（靠淡底 + 等宽字体区分），引用角标与来源序号改纯强调蓝。
+  由 `markdownLink.test.js` 锁定。
+
 - ✅ **切换一级页面后对话流式状态丢失**（2026-10-27）：`ChatView` 原先由 `v-if` 直接卸载，
   组件内的 `streaming`、流式内容和当前会话全部重建，用户切回来后无法继续查看生成过程。
   现用 Vue `KeepAlive` 只缓存对话页，切走时停用而非卸载，SSE 读取、消息和输入状态均保留；
