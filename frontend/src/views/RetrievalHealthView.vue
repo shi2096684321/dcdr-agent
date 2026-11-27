@@ -28,7 +28,14 @@
       :title="`日志量超过扫描上限(${data.scanLimit} 条), 当前指标只覆盖最近的部分记录, 仅供参考`"
     />
 
-    <div v-loading="loading" class="rh-body">
+    <ErrorState v-if="loadError" :message="loadError" style="flex: 1" @retry="load" />
+    <!-- 首屏: KPI 卡 + 两张图表卡 + 表格, 形状与真实内容一致, 数据到了只换内容不跳布局 -->
+    <div v-else-if="loading && !data" class="rh-body">
+      <SkeletonState variant="stats" :rows="5" />
+      <SkeletonState variant="chart" :plot-height="200" />
+      <div class="sk-panel"><SkeletonState variant="table" :rows="4" :columns="5" /></div>
+    </div>
+    <div v-else class="rh-body">
       <!-- KPI 卡片 -->
       <div class="rh-cards">
         <div class="stat-card">
@@ -125,8 +132,10 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
-import { ElMessage } from 'element-plus'
-import { getRetrievalHealth, extractMessage } from '@/api'
+import { getRetrievalHealth } from '@/api'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 // ECharts 按需引入: 只注册用到的图表与组件, 避免整包进入产物
 import * as echarts from 'echarts/core'
@@ -138,6 +147,7 @@ echarts.use([LineChart, BarChart, GridComponent, TooltipComponent, LegendCompone
 
 const days = ref(30)
 const loading = ref(false)
+const { loadError, loadOk, loadFail } = useLoadError()
 const data = ref(null)
 const trendRef = ref(null)
 let chart = null
@@ -146,11 +156,12 @@ async function load() {
   loading.value = true
   try {
     data.value = await getRetrievalHealth({ days: days.value })
+    loadOk()
     await nextTick()
     renderChart()
   } catch (e) {
     // 403 说明当前账号不是管理员(后端也做了校验)
-    ElMessage.error(extractMessage(e) || '加载检索健康度失败')
+    loadFail(e, '加载检索健康度失败', !!data.value)
   } finally {
     loading.value = false
   }
@@ -249,6 +260,8 @@ watch(days, () => {
 .rh-sub { font-size: 12px; color: var(--dcdr-text-3); }
 .rh-actions { display: flex; align-items: center; gap: 12px; }
 .rh-body { display: flex; flex-direction: column; gap: 16px; }
+/* 首屏骨架的表格容器: 与 el-card 同形, 表格不裸露在页面底色上 */
+.sk-panel { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 8px; padding: 16px 18px; }
 
 /* KPI 卡片: 与 MonitorView 的统计卡片保持同一视觉语言 */
 .rh-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }

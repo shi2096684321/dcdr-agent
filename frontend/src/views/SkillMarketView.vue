@@ -90,7 +90,8 @@
         所以上面的数字是<b>候选池规模</b>而非全库总数；要看完整结果请切换为其它排序。
       </div>
 
-      <div v-loading="loading" class="grid">
+      <SkeletonState v-if="loading && !items.length" variant="card" :rows="6" />
+      <div v-else class="grid">
         <div v-for="s in items" :key="s.canonicalName || s.slug" class="card">
           <div class="card-head">
             <!-- 外链图标可能失效(上游 CDN 轮换/防盗链): 失败时回落到首字母, 而不是留一个破图/空白 -->
@@ -143,8 +144,9 @@
           >来源页（正文在这里）↗</a>
         </div>
 
+        <ErrorState v-if="loadError" :message="loadError" @retry="load" />
         <el-empty
-          v-if="!loading && !items.length"
+          v-else-if="!loading && !items.length"
           :description="searchMode ? '没有匹配的技能' : '该分类下暂无技能'"
         />
       </div>
@@ -290,6 +292,9 @@ import {
   getSkillMarketStatus, getSkillMarketCategories, getSkillMarketSorts, getSkillMarketSkills,
   searchSkillMarket, getSkillMarketDetail, installSkillFromMarket, extractMessage
 } from '@/api'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 const emit = defineEmits(['go-manage'])
 
@@ -297,6 +302,7 @@ const statusLoading = ref(true)
 const enabled = ref(false)
 
 const loading = ref(false)
+const { loadError, loadOk, loadFail } = useLoadError()
 const items = ref([])
 const categories = ref([])
 const category = ref('')
@@ -363,6 +369,7 @@ async function load() {
       searchMode.value = true
       recommended.value = false
       total.value = items.value.length
+      loadOk()
     } else {
       const data = await getSkillMarketSkills({
         page: page.value - 1,
@@ -375,10 +382,12 @@ async function load() {
       total.value = data.total || 0
       recommended.value = !!data.recommended
       searchMode.value = false
+      loadOk()
     }
   } catch (e) {
+    // 置空: 换了搜索词 / 分类后不能留着上一批结果
     items.value = []
-    ElMessage.error(extractMessage(e) || '加载技能市场失败')
+    loadFail(e, '加载技能市场失败')
   } finally {
     loading.value = false
   }

@@ -17,6 +17,9 @@
     </div>
 
     <div class="dag-body">
+      <!-- 工作流/专家列表拉不到时, 下拉框是空的: 说清是"加载失败", 别让它看起来像"没有工作流" -->
+      <ErrorState v-if="initError" class="dag-init-error" :message="initError" @retry="bootstrap" />
+      <template v-else>
       <!-- 节点面板 -->
       <div class="palette">
         <div class="p-title">添加节点</div>
@@ -35,7 +38,7 @@
 
       <!-- 画布 -->
       <div class="canvas-wrap" ref="canvasWrap" @mousemove="onDrag" @mouseup="endDrag" @mouseleave="endDrag">
-        <svg class="canvas-svg" :width="canvasW" :height="canvasH">
+        <svg v-if="!canvasLoading" class="canvas-svg" :width="canvasW" :height="canvasH">
           <!-- 网格 -->
           <defs>
             <pattern id="grid" width="80" height="80" patternUnits="userSpaceOnUse">
@@ -69,7 +72,10 @@
             <circle v-if="!linking" :cx="NODE_W" :cy="NODE_H / 2" r="6" class="anchor" @mousedown.stop="startLink(n, $event)"/>
           </g>
         </svg>
-        <div v-if="!nodes.length" class="empty-tip">从左侧添加节点开始编排</div>
+        <div v-if="canvasLoading" class="canvas-loading">
+          <SkeletonState variant="media" label="正在加载画布" />
+        </div>
+        <div v-else-if="!nodes.length" class="empty-tip">从左侧添加节点开始编排</div>
       </div>
 
       <!-- 属性面板 -->
@@ -125,6 +131,7 @@
           <el-button size="small" type="danger" text @click="removeEdge(selectedEdge)">删除边</el-button>
         </template>
       </div>
+      </template>
     </div>
 
     <!-- 保存对话框 (名称/描述/变更说明) -->
@@ -182,12 +189,15 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref, onMounted } from 'vue'
+import { computed, reactive, ref, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getWorkflows, getWorkflow, createWorkflow, updateWorkflow, executeWorkflow,
   getWorkflowVersions, rollbackWorkflowVersion, getAgents, extractMessage
 } from '@/api'
+import { registerUnsavedGuard, confirmLeave } from '@/utils/unsavedGuard'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
 
 // 从工作流页跳转时携带目标工作流 ID, 挂载后自动选中加载
 const props = defineProps({ initialWorkflowId: { type: String, default: '' } })
@@ -200,10 +210,21 @@ const agents = ref([])
 const workflowId = ref('')
 const newWorkflow = ref(null)
 const dirty = ref(false)
+/** 画布上当前加载的是哪个工作流('' = 新建尚未保存)。与下拉框的 v-model 分开记: 取消切换时要把下拉框拨回来 */
+const loadedWorkflowId = ref('')
+/** 空画布、没填名称的「新建」没什么可丢的, 不值得拦人 */
+const hasUnsaved = computed(() => dirty.value && (nodes.value.length > 0 || !!wfMeta.name || !!wfMeta.description))
+// 切页签 / 点左侧导航 / 关标签页都会卸载本页、丢掉画布: 登记后由 utils/unsavedGuard 统一拦。
+// 返回的注销函数直接交给 onBeforeUnmount, 页面卸载后不再参与拦截
+onBeforeUnmount(registerUnsavedGuard(() => hasUnsaved.value, '画布改动'))
 const saving = ref(false)
 const running = ref(false)
 const nodes = ref([])
 const edges = ref([])
+/** 画布正在拉取工作流: 此时 nodes 还是空数组, 直接渲染会先闪一句「从左侧添加节点开始编排」 */
+const canvasLoading = ref(false)
+/** 初始化失败(工作流/专家列表拉不到): 下拉框会空着, 不说清楚会被当成"没有工作流" */
+const initError = ref('')
 
 const selectedNode = ref(null)
 const selectedEdge = ref(null)
@@ -368,18 +389,19 @@ async function loadLists() {
   agents.value = ags || []
 }
 
-function onWorkflowChange(id) {
+async function onWorkflowChange(id) {
   const wf = workflows.value.find(w => w.id === id)
   if (!wf) return
-  if (dirty.value) {
-    ElMessageBox.confirm('当前画布未保存, 切换将丢失改动, 确认?', '提示', { type: 'warning' })
-      .then(() => loadWorkflow(wf)).catch(() => {})
-  } else {
-    loadWorkflow(wf)
+  // 下拉框的 v-model 已经变成新选的那项; 用户选「留下」时要拨回画布上真正加载的那个
+  if (!(await confirmLeave({ verb: '切换' }))) {
+    workflowId.value = loadedWorkflowId.value
+    return
   }
+  loadWorkflow(wf)
 }
 
 async function loadWorkflow(wf) {
+  canvasLoading.value = true
   try {
     const detail = await getWorkflow(wf.id)
     nodes.value = detail.dag?.nodes || []
@@ -395,16 +417,22 @@ async function loadWorkflow(wf) {
     selectedNode.value = null
     selectedEdge.value = null
     dirty.value = false
+    loadedWorkflowId.value = wf.id || ''
   } catch (e) {
     ElMessage.error(extractMessage(e) || '加载工作流失败')
+  } finally {
+    canvasLoading.value = false
   }
 }
 
-function createNew() {
+async function createNew() {
+  // 原来这里直接清空画布: 画了半天随手点一下「新建」就全没了
+  if (!(await confirmLeave({ verb: '新建' }))) return
   nodes.value = []
   edges.value = []
   nodeSeq = 0
   workflowId.value = ''
+  loadedWorkflowId.value = ''
   newWorkflow.value = { mode: 'dag' }
   wfMeta.name = ''
   wfMeta.description = ''
@@ -444,6 +472,7 @@ async function doSave() {
     } else {
       const created = await createWorkflow(body)
       workflowId.value = created.id
+      loadedWorkflowId.value = created.id
       newWorkflow.value = null
       ElMessage.success('已创建 DAG 工作流')
       await loadLists()
@@ -510,7 +539,9 @@ async function doRollback(row) {
   } catch (e) { /* 取消 */ if (e !== 'cancel' && e?.message) ElMessage.error(extractMessage(e)) }
 }
 
-onMounted(async () => {
+async function bootstrap() {
+  initError.value = ''
+  canvasLoading.value = true
   try {
     await loadLists()
     // 从工作流页跳转而来: 自动选中并加载对应工作流
@@ -522,9 +553,13 @@ onMounted(async () => {
       }
     }
   } catch (e) {
-    ElMessage.error(extractMessage(e) || '初始化失败')
+    initError.value = extractMessage(e) || '初始化失败'
+  } finally {
+    canvasLoading.value = false
   }
-})
+}
+
+onMounted(bootstrap)
 </script>
 
 <style scoped>
@@ -547,6 +582,10 @@ onMounted(async () => {
 
 .canvas-wrap { flex: 1; background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); overflow: auto; position: relative; }
 .canvas-svg { display: block; }
+/* 画布加载占位: 加载时先不渲染 svg(此时也没有节点), 让占位块直接撑满画布 */
+.canvas-loading { height: 100%; padding: 16px; display: flex; }
+.canvas-loading .skeleton { flex: 1; }
+.dag-init-error { flex: 1; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px; }
 .empty-tip { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); color: var(--dcdr-text-3); font-size: 13px; }
 .node { cursor: grab; }
 .node-box { fill: var(--dcdr-surface-2); stroke: var(--dcdr-border-strong); stroke-width: 1; }

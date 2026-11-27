@@ -24,7 +24,8 @@
       <el-button size="small" type="primary" @click="openShareDialog">分享我的模板</el-button>
     </div>
 
-    <div class="tpl-grid" v-loading="loading">
+    <SkeletonState v-if="loading && !templates.length" variant="card" :rows="6" />
+    <div v-else class="tpl-grid">
       <div v-for="t in templates" :key="t.id" class="tpl-card">
         <div class="tpl-head">
           <el-tag size="small" :type="t.type === 'agent' ? 'warning' : 'success'">
@@ -48,7 +49,8 @@
           <el-rate :model-value="0" size="small" clearable @change="(v) => doRate(t, v)" />
         </div>
       </div>
-      <div v-if="!loading && !templates.length" class="empty-tip">
+      <ErrorState v-if="loadError" :message="loadError" @retry="load" />
+      <div v-else-if="!loading && !templates.length" class="empty-tip">
         暂无专家模板<br />点击右上角「分享我的模板」, 把你的专家 / 工作流分享给其他用户
       </div>
     </div>
@@ -120,8 +122,12 @@ import {
   rateMarketTemplate, unshareMarketTemplate,
   getAgents, getWorkflows, extractMessage
 } from '@/api'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 const loading = ref(false)
+const { loadError, loadOk, loadFail } = useLoadError()
 const templates = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -149,8 +155,9 @@ async function load() {
     const data = await getMarketTemplates(params)
     templates.value = data.content || []
     total.value = data.totalElements || 0
+    loadOk()
   } catch (e) {
-    ElMessage.error(extractMessage(e) || '加载市场模板失败')
+    loadFail(e, '加载市场模板失败', templates.value.length > 0)
   } finally {
     loading.value = false
   }

@@ -39,7 +39,8 @@
         </div>
 
         <div v-if="!loading && !visibleSessions.length" class="empty-tip">
-          <template v-if="legacyBackend">
+          <ErrorState v-if="loadError" :message="loadError" @retry="load" />
+          <template v-else-if="legacyBackend">
             后端还是旧版本, 没有会话来源字段<br />
             本次升级需要重启后端服务后才能区分「任务对话」和普通对话
           </template>
@@ -73,7 +74,8 @@
           </div>
         </div>
 
-        <div v-loading="msgLoading" class="tc-messages">
+        <div class="tc-messages">
+          <SkeletonState v-if="msgLoading && !messages.length" variant="chat" :rows="4" />
           <MessageBubble
             v-for="m in messages"
             :key="m.id"
@@ -137,6 +139,9 @@ import { getSessions, getMessages, deleteSession } from '@/api/chat'
 import { getScheduledTasks } from '@/api/scheduledTasks'
 import { getWorkflows } from '@/api/workflows'
 import { formatDate } from '@/utils/format'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 /**
  * 「自动化 → 任务对话」。
@@ -166,6 +171,7 @@ const props = defineProps({
 
 const sessions = ref([])
 const loading = ref(false)
+const { loadError, loadOk, loadFail } = useLoadError()
 const filter = ref('all')
 const sidebarCollapsed = ref(false)
 /**
@@ -241,6 +247,7 @@ async function load() {
     sessions.value = legacyBackend.value
       ? []
       : raw.filter((s) => s.source === 'schedule' || s.source === 'workflow')
+    loadOk()
     if (currentId.value && !sessions.value.some((s) => s.id === currentId.value)) {
       currentId.value = ''
       messages.value = []
@@ -255,8 +262,9 @@ async function load() {
       await select(sessions.value[0].id)
     }
   } catch (e) {
-    ElMessage.error('加载任务对话失败：' + (e?.message || '网络异常'))
+    // 置空: 不能留着上一轮的列表; 失败态由 loadError 表达
     sessions.value = []
+    loadFail(e, '加载任务对话失败')
   } finally {
     loading.value = false
   }

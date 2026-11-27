@@ -19,8 +19,25 @@
     </div>
 
     <!-- V3.1 F-44.2: 顶部按语义分页签, 避免单页纵向堆叠过长 -->
-    <el-tabs v-model="activeTab" class="monitor-tabs">
+    <ErrorState v-if="loadError" :message="loadError" @retry="loadAll" />
+    <el-tabs v-else v-model="activeTab" class="monitor-tabs">
       <el-tab-pane label="执行监控" name="exec">
+
+    <!-- 首屏: 先摆出配额卡/统计卡/趋势卡/表格的形状, 避免先看到一排 "-" 和"暂无用量" -->
+    <template v-if="loading && !overview">
+      <div class="sk-panel">
+        <SkeletonState variant="text" :rows="2" />
+      </div>
+      <SkeletonState variant="stats" :rows="8" />
+      <div class="sk-chart-row">
+        <SkeletonState variant="chart" :plot-height="150" />
+        <SkeletonState variant="chart" :plot-height="150" />
+      </div>
+      <div class="sk-panel">
+        <SkeletonState variant="table" :rows="4" :columns="7" />
+      </div>
+    </template>
+    <template v-else>
 
     <!-- 配额卡片 (F-39) -->
     <div class="quota-card" v-if="quota">
@@ -183,10 +200,12 @@
       <div v-if="!llmRows.length" class="empty-tip">暂无 LLM 调用记录（发一条对话后出现）</div>
     </div>
 
+    </template>
       </el-tab-pane>
 
       <!-- ===== V3.1 F-44.2 成本分析报表: 日/周/月趋势 + 模型占比 + Top 用户 + CSV ===== -->
       <el-tab-pane label="成本分析" name="cost">
+        <!-- 筛选条常驻: 加载中也能改口径, 不用等这一轮回来 -->
         <div class="toolbar">
           <el-radio-group v-model="costGranularity" size="small" @change="loadCostReport">
             <el-radio-button label="day">按天</el-radio-button>
@@ -202,6 +221,14 @@
           </span>
         </div>
 
+        <template v-if="costLoading && !costReport">
+          <SkeletonState variant="stats" :rows="5" />
+          <div class="sk-chart-row">
+            <SkeletonState variant="chart" :plot-height="150" />
+            <SkeletonState variant="chart" :plot-height="150" />
+          </div>
+        </template>
+        <template v-else>
         <div class="stat-cards">
           <div class="stat-card">
             <div class="s-value">{{ costReport ? fmt(costReport.totalTokens) : '-' }}</div>
@@ -318,10 +345,22 @@
           </el-table>
           <div v-if="!(costReport?.bySource || []).length" class="empty-tip">窗口内暂无来源维度数据</div>
         </div>
+        </template>
       </el-tab-pane>
 
       <!-- ===== V3.1 F-48 回答反馈 (点赞/点踩收集): 好评率趋势 + 差评归因 ===== -->
       <el-tab-pane label="回答反馈" name="feedback">
+    <template v-if="loading && !stats">
+      <SkeletonState variant="stats" :rows="4" />
+      <div class="sk-chart-row">
+        <SkeletonState variant="chart" :plot-height="150" />
+        <SkeletonState variant="chart" :plot-height="150" />
+      </div>
+      <div class="sk-panel">
+        <SkeletonState variant="table" :rows="5" :columns="7" />
+      </div>
+    </template>
+    <template v-else>
     <div class="chart-card">
       <div class="c-title">
         回答反馈
@@ -459,6 +498,7 @@
                      :page-size="fbPageSize" :current-page="fbPage + 1" @current-change="onFbPage"
                      style="margin-top: 12px; justify-content: center" />
     </div>
+    </template>
       </el-tab-pane>
     </el-tabs>
   </div>
@@ -474,6 +514,9 @@ import {
 } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useModelStore } from '@/stores/model'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 const authStore = useAuthStore()
 const modelStore = useModelStore()
@@ -484,6 +527,7 @@ const modelStore = useModelStore()
  */
 const modelLabel = (name) => (modelStore?.labelOf ? modelStore.labelOf(name) : (name || ''))
 const loading = ref(false)
+const { loadError, loadOk, loadFail } = useLoadError()
 const days = ref(30)
 const scope = ref('')
 const overview = ref(null)
@@ -588,8 +632,9 @@ async function loadAll() {
     stats.value = st
     tagMap.value = Object.fromEntries((tags || []).map(t => [t.code, t.label]))
     await loadFeedbackList()
+    loadOk()
   } catch (e) {
-    ElMessage.error(extractMessage(e) || '加载监控数据失败')
+    loadFail(e, '加载监控数据失败', !!overview.value)
   } finally {
     loading.value = false
   }
@@ -757,10 +802,17 @@ onMounted(() => {
 /* ===== V3.1 F-44.2 成本分析页签 ===== */
 /* 胶囊页签已在 styles/element.css 全站收口，这里只调本页的间距 */
 .monitor-tabs { margin-top: 4px; }
+/* 首屏骨架: 与真实内容同列宽, 上下留出与 .charts 一致的间距 */
+.monitor-tabs :deep(.skeleton) { margin-bottom: 14px; }
+.sk-chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+/* 骨架里的「卡片容器」: 与 .quota-card / .chart-card 同一形, 表格不裸露在页面底色上 */
+.sk-panel { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px; padding: 16px 18px; }
 .monitor-tabs :deep(.el-tabs__header) { margin: 0; }
 .monitor-tabs :deep(.el-tabs__item) { margin: 6px 0; }
 .monitor-tabs :deep(.el-tabs__content) { padding-top: 14px; }
 .cost-hint { font-size: 12px; color: var(--dcdr-text-3); }
+/* el-date-picker 的根节点自带 flex:1, 放在 flex 工具栏里会无视 style="width:250px" 拉满整行 */
+.monitor-tabs :deep(.el-range-editor.el-input__wrapper) { flex: 0 0 250px; }
 .cost-alert { margin-top: 4px; }
 .bar-money { width: 92px; font-size: 12px; color: var(--dcdr-text-3); text-align: right; flex-shrink: 0; }
 </style>

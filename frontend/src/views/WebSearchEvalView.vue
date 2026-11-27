@@ -35,7 +35,9 @@
           历史报告
           <span class="side-count">{{ reports.length }}</span>
         </div>
-        <div v-if="!reports.length" class="side-empty">
+        <SkeletonState v-if="listLoading && !reports.length" variant="list" :avatar="false" :rows="5" />
+        <ErrorState v-else-if="listError" :message="listError" @retry="loadReports(true)" />
+        <div v-else-if="!reports.length" class="side-empty">
           还没有报告<br />点右上角「运行评测」生成第一份基线
         </div>
         <button v-for="r in reports" :key="r.file" class="report-item"
@@ -50,8 +52,11 @@
       </aside>
 
       <!-- 右: 选中报告 -->
-      <section v-loading="detailLoading" class="wse-main">
-        <template v-if="detail">
+      <section v-loading="detailLoading && !!detail" class="wse-main">
+        <!-- 首屏报告还没到时先摆出「概览表 + 用例明细」的形状 -->
+        <SkeletonState v-if="(listLoading || detailLoading) && !detail" variant="chart" :plot-height="220" />
+        <ErrorState v-else-if="detailError" :message="detailError" @retry="select(selected)" />
+        <template v-else-if="detail">
           <div class="detail-head">
             <span class="dh-time">{{ fmtStamp(detail.timestamp) }}</span>
             <span class="dh-meta">{{ detail.cases }} 条用例 · topK {{ detail.topK }}</span>
@@ -152,6 +157,8 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getEvalOverview, getEvalReport, listEvalReports, runEval } from '@/api/webSearchEval'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
 
 const provider = ref('both')
 const available = ref({ searxng: true, deepseek: true })
@@ -162,6 +169,12 @@ const detail = ref(null)
 /** 明细区筛选: 默认只看未命中(改完代码最关心错的那几条), 但可以切到全部看这套题考了什么 */
 const caseFilter = ref('miss')
 const detailLoading = ref(false)
+/** 左侧报告列表的加载与失败: 失败时不能显示成「还没有报告」(首次基线还没跑的样子)。
+ *  初值给 true —— onMounted 先拉 overview 再拉列表, 中间那段时间列表还没有请求在飞,
+ *  但它确实"还没到", 不该显示成空库。 */
+const listLoading = ref(true)
+const listError = ref('')
+const detailError = ref('')
 
 let pollTimer = null
 
@@ -222,6 +235,8 @@ async function loadOverview() {
 }
 
 async function loadReports(autoSelectLatest = false) {
+  listLoading.value = true
+  listError.value = ''
   try {
     reports.value = await listEvalReports()
     if (!selected.value || autoSelectLatest) {
@@ -230,18 +245,22 @@ async function loadReports(autoSelectLatest = false) {
       }
     }
   } catch (e) {
-    ElMessage.error(extractMessage(e) || '加载历史报告失败')
+    reports.value = []
+    listError.value = extractMessage(e) || '加载历史报告失败'
+  } finally {
+    listLoading.value = false
   }
 }
 
 async function select(file) {
   selected.value = file
   detailLoading.value = true
+  detailError.value = ''
   try {
     detail.value = await getEvalReport(file)
   } catch (e) {
     detail.value = null
-    ElMessage.error(extractMessage(e) || '加载报告详情失败')
+    detailError.value = extractMessage(e) || '加载报告详情失败'
   } finally {
     detailLoading.value = false
   }
@@ -319,6 +338,8 @@ onBeforeUnmount(stopPoll)
   border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-bg-subtle); }
 .side-count { font-family: var(--dcdr-font-mono); color: var(--dcdr-text-2); }
 .side-empty { padding: 18px 12px; font-size: 11.5px; line-height: 1.7; color: var(--dcdr-text-3); }
+/* 侧栏骨架: 与报告条目同样的左右内边距, 加载完不横向跳 */
+.wse-side .skeleton { padding: 8px 6px; }
 
 .report-item { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left;
   padding: 9px 12px; background: none; border: 0; border-bottom: 1px solid var(--dcdr-border);

@@ -42,7 +42,8 @@
 
 
     <div class="memory-body">
-    <div class="memory-list" v-loading="loading">
+    <div class="memory-list">
+      <SkeletonState v-if="loading && !filteredMemories.length" variant="blocks" :rows="4" />
       <div v-for="m in filteredMemories" :key="m.id" class="memory-card" :class="{ inactive: m.status !== 'ACTIVE' }">
         <div class="mc-head">
           <el-tag size="small" :type="typeTag(m.type)">{{ m.typeLabel || m.type }}</el-tag>
@@ -92,7 +93,8 @@
           <el-button v-if="m.status === 'ACTIVE'" size="small" text type="danger" @click="remove(m)">删除</el-button>
         </div>
       </div>
-      <div v-if="!loading && !filteredMemories.length" class="empty-tip">
+      <ErrorState v-if="loadError" :message="loadError" @retry="load" />
+      <div v-else-if="!loading && !filteredMemories.length" class="empty-tip">
         暂无长期记忆<br />
         点击「新增记忆」手动添加，例如「我是 Java 后端工程师，主要使用 Spring Boot」
       </div>
@@ -210,6 +212,9 @@ import {
 } from '@/api'
 // 取值镜像：仅用于判断；展示用的中文名一律由后端下发（见文件头注释）
 import { AUTO_EXTRACT_CHOICE, MEMORY_ORIGIN } from '@/constants/enums'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 // 类型选项: note 里的「常驻 / 按需触发」对应后端 MemoryType.resident(), 让用户理解注入行为
 const TYPE_OPTIONS = [
@@ -221,6 +226,7 @@ const TYPE_OPTIONS = [
 ]
 
 const loading = ref(false)
+const { loadError, loadOk, loadFail } = useLoadError()
 const memories = ref([])
 const summary = ref({})
 const agents = ref([])
@@ -318,14 +324,22 @@ async function load() {
     const [list, sum] = await Promise.all([getMemories(includeInactive.value), getMemorySummary()])
     memories.value = Array.isArray(list) ? list : []
     summary.value = sum || {}
-    // Agent 列表仅用于 Agent 级记忆的选择项，加载失败不阻断页面
-    if (!agents.value.length) {
-      try { agents.value = (await getAgents()) || [] } catch { agents.value = [] }
-    }
+    loadOk()
   } catch (e) {
-    ElMessage.error(extractMessage(e) || '加载记忆失败')
+    loadFail(e, '加载记忆失败', memories.value.length > 0)
   } finally {
     loading.value = false
+  }
+  // Agent 列表只用于「Agent 级记忆」的选择项, 不参与首屏 —— 不能 await,
+  // 否则骨架屏要等到它回来才消失(实测多等一整轮请求)
+  if (!agents.value.length) loadAgents()
+}
+
+async function loadAgents() {
+  try {
+    agents.value = (await getAgents()) || []
+  } catch {
+    agents.value = []
   }
 }
 

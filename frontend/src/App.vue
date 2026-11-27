@@ -19,11 +19,11 @@
            顶栏只留全局入口: 命令面板、主题、用户菜单 -->
       <AppHeader
         @show-auth="showAuth = true"
-        @update:mode="mode = $event"
+        @update:mode="requestMode"
       />
 
       <div class="app-body">
-        <IconRail v-model="mode" :items="NAV_ITEMS" />
+        <IconRail :model-value="mode" :items="NAV_ITEMS" @update:model-value="requestMode" />
 
         <main class="app-main">
           <!-- 对话页切走时只停用、不卸载：保留 SSE 读取与流式状态，返回后继续展示。
@@ -85,24 +85,39 @@ import { useAuthStore } from '@/stores/auth'
 import { useModelStore } from '@/stores/model'
 import { useThemeStore } from '@/stores/theme'
 import { NAV_ITEMS, NAV_SHORTCUTS } from '@/constants/nav'
+import { confirmLeave } from '@/utils/unsavedGuard'
 import AppHeader from '@/components/AppHeader.vue'
 import IconRail from '@/components/IconRail.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
+import PageLoading from '@/components/PageLoading.vue'
+import PageLoadError from '@/components/PageLoadError.vue'
 import ChatView from '@/views/ChatView.vue'
 import AuthView from '@/views/AuthView.vue'
 
 // 首屏只同步加载对话页(默认 mode='chat')与登录页; 其余视图按需拆包,
 // 第一次切过去时才下载对应 chunk(见 docs/frontend-optimization.md 第 9 项)。
 // 这些视图都不在 KeepAlive 里, 切走即卸载, 异步化不改变其生命周期。
-const CreativeView = defineAsyncComponent(() => import('@/views/CreativeView.vue'))
-const KnowledgeBaseView = defineAsyncComponent(() => import('@/views/KnowledgeBaseView.vue'))
+//
+// 拆包有个代价: chunk 到货之前组件并不存在, 切过去那一下内容区是空的 —— 点了像没反应。
+// 所以统一套一层 asyncView: 下载超过 120ms 才显示加载画面(更快的不要闪一下);
+// 下载失败(发版后旧标签点新入口, 旧 chunk 已 404)显示"刷新页面"而不是永久空白。
+const asyncView = (loader) => defineAsyncComponent({
+  loader,
+  loadingComponent: PageLoading,
+  errorComponent: PageLoadError,
+  delay: 120,
+  timeout: 20000
+})
+
+const CreativeView = asyncView(() => import('@/views/CreativeView.vue'))
+const KnowledgeBaseView = asyncView(() => import('@/views/KnowledgeBaseView.vue'))
 // 三个工作台容器: 内部再挂各自的二级页(专家/技能/市场、工作流/DAG/定时、
 // 监控/调用链/路由/检索健康), 故那些视图不在 App 层引用; 容器拆包后二级页也跟着进各自的 chunk
-const ExpertHubView = defineAsyncComponent(() => import('@/views/ExpertHubView.vue'))
-const AutoHubView = defineAsyncComponent(() => import('@/views/AutoHubView.vue'))
-const OpsHubView = defineAsyncComponent(() => import('@/views/OpsHubView.vue'))
-const MemoryView = defineAsyncComponent(() => import('@/views/MemoryView.vue'))
-const AdminView = defineAsyncComponent(() => import('@/views/AdminView.vue'))
+const ExpertHubView = asyncView(() => import('@/views/ExpertHubView.vue'))
+const AutoHubView = asyncView(() => import('@/views/AutoHubView.vue'))
+const OpsHubView = asyncView(() => import('@/views/OpsHubView.vue'))
+const MemoryView = asyncView(() => import('@/views/MemoryView.vue'))
+const AdminView = asyncView(() => import('@/views/AdminView.vue'))
 
 // 登录后空闲时预取最常用的两个视图, 让第一次切换几乎无等待(失败无所谓, 真正切换时会重试)
 const prefetchViews = () => {
@@ -149,9 +164,18 @@ function onAuthSuccess() {
   loadModels()
 }
 
+/**
+ * 用户主动切换一级入口: 会卸载当前页面, 有未保存的改动(目前是 DAG 画布)时先确认。
+ * onAuthSuccess / 401 这类系统性的跳转不走这里 —— 登录态都没了, 拦着也没有意义。
+ */
+function requestMode(target) {
+  if (target === mode.value) return
+  confirmLeave().then((ok) => { if (ok) mode.value = target })
+}
+
 function onCommandSelect(cmd) {
   if (cmd.type === 'nav') {
-    mode.value = cmd.value
+    requestMode(cmd.value)
     return
   }
   if (cmd.type === 'theme') {
@@ -182,7 +206,7 @@ function onKeydown(e) {
   const target = NAV_SHORTCUTS[e.key]
   if (target && authStore.isLoggedIn) {
     e.preventDefault()
-    mode.value = target
+    requestMode(target)
   }
 }
 

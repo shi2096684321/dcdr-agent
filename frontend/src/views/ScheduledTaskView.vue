@@ -29,7 +29,9 @@
             </div>
           </div>
         </div>
-        <div v-if="!tasks.length && !loading" class="empty-tip">
+        <SkeletonState v-if="loading && !tasks.length" variant="list" :rows="4" />
+        <ErrorState v-if="loadError" :message="loadError" @retry="loadTasks()" />
+        <div v-else-if="!tasks.length && !loading" class="empty-tip">
           暂无定时任务<br/>点击上方按钮创建
         </div>
       </div>
@@ -341,6 +343,9 @@ import {
 } from '@/api'
 import NotifyConfigDialog from '@/components/NotifyConfigDialog.vue'
 import { useModelStore } from '@/stores/model'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 /**
  * 执行中的任务没有正文, 唯一能看到它在干什么的地方是那次执行的会话 ——
@@ -349,6 +354,7 @@ import { useModelStore } from '@/stores/model'
 const emit = defineEmits(['open-conversation'])
 
 const loading = ref(false)
+const { loadError, loadOk, loadFail } = useLoadError()
 const tasks = ref([])
 const currentTaskId = ref('')
 const currentTask = computed(() => tasks.value.find(t => t.id === currentTaskId.value) || null)
@@ -641,12 +647,14 @@ async function loadTasks(silent = false) {
   if (!silent) loading.value = true
   try {
     tasks.value = await getScheduledTasks()
+    if (!silent) loadOk()
     if (!currentTaskId.value && tasks.value.length) {
       currentTaskId.value = tasks.value[0].id
     }
   } catch (e) {
-    // 静默刷新失败不打扰用户: 下一轮还会再来
-    if (!silent) ElMessage.error(extractMessage(e) || '加载定时任务列表失败')
+    // 静默刷新失败不打扰用户: 下一轮还会再来。只有首次加载 / 手动刷新失败且列表为空时才置失败态
+    if (silent && tasks.value.length) return
+    loadFail(e, '加载定时任务列表失败', !silent && tasks.value.length > 0)
   } finally {
     if (!silent) loading.value = false
   }

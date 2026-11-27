@@ -138,7 +138,11 @@
       <div class="pv-stage">
         <!-- 图片预览 -->
         <template v-if="genType==='image'">
-          <div v-if="!generating && images.length===0" class="empty">
+          <ErrorState v-if="bootError" :message="bootError" @retry="bootstrap" />
+          <div v-else-if="bootLoading" class="stage-skel">
+            <SkeletonState variant="media" label="正在加载项目" />
+          </div>
+          <div v-else-if="!generating && images.length===0" class="empty">
             <img :src="logoUrl" class="empty-icon" alt="DCDR" /><p>等待生成</p><p class="hint">输入提示词并点击生成</p>
           </div>
           <!-- 选中失败记录: 用破裂图片占位 + 错误原因 -->
@@ -165,7 +169,11 @@
 
         <!-- 视频预览 -->
         <template v-else>
-          <div v-if="videoStatus==='pending' || videoStatus==='processing'" class="video-progress">
+          <ErrorState v-if="bootError" :message="bootError" @retry="bootstrap" />
+          <div v-else-if="bootLoading" class="stage-skel">
+            <SkeletonState variant="media" label="正在加载项目" />
+          </div>
+          <div v-else-if="videoStatus==='pending' || videoStatus==='processing'" class="video-progress">
             <div class="vp-status">{{ videoStageLabel }}</div>
             <div class="vp-bar"><i :style="{ width: videoProgressPercent + '%' }"></i></div>
             <div class="vp-metrics">
@@ -256,6 +264,8 @@ import { generateVideo as submitVideoTask, getVideoStatus } from '@/api/video'
 import { buildZip, downloadBlob } from '@/utils/zip'
 import logoUrl from '@/assets/dcdr-logo.png'
 import GenerationDetailDialog from '@/components/GenerationDetailDialog.vue'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
 
 const props = defineProps({ currentModel: String, imageModels: Array, videoModels: Array })
 const emit = defineEmits(['update:currentModel'])
@@ -342,6 +352,9 @@ function ensureCreativeModel(kind) {
   return true
 }
 const projects = ref([])
+/** 首屏: 项目列表 + 首个项目的历史记录都还没到, 此时预览区显示占位而不是「等待生成」 */
+const bootLoading = ref(true)
+const bootError = ref('')
 const currentProjectId = ref(null)
 const prompt = ref('')
 const referImage = ref('')
@@ -972,18 +985,32 @@ function stopVideoPolling() {
   if (videoPollTimer) { clearInterval(videoPollTimer); videoPollTimer = null }
 }
 onMounted(async () => {
-  await loadProjects()
-  // 模型列表由父组件注入(props), 此处初始化各自的默认选中(以对应类型为准)
-  syncDefaultModels()
-  if (projects.value.length) {
-    currentProjectId.value = projects.value[0].id
-    await loadProjectImages(currentProjectId.value)
-  }
+  await bootstrap()
   // 每 6s 刷新线程池状态, 展示实时可用线程(频率已调低, 降低请求压力)。
   // 走 usePolling: 标签页隐藏时停, 回来再续 —— 见 usePolling.js
   // 首屏数据由 start() 的 immediate 立刻拉一次, 不再单独 await 一遍(否则进页面就重复请求)
   threadPolling.start()
 })
+
+/** 首屏数据: 项目列表 + 首个项目的历史记录。失败要能重试, 不能停在「等待生成」 */
+async function bootstrap() {
+  bootError.value = ''
+  bootLoading.value = true
+  try {
+    await loadProjects()
+    // 模型列表由父组件注入(props), 此处初始化各自的默认选中(以对应类型为准)
+    syncDefaultModels()
+    if (projects.value.length) {
+      currentProjectId.value = projects.value[0].id
+      await loadProjectImages(currentProjectId.value)
+    }
+  } catch (e) {
+    // 优先后端给的 message, 其次 axios 的 "Request failed with status code 500"
+    bootError.value = e?.response?.data?.message || extractMessage(e) || '加载项目失败'
+  } finally {
+    bootLoading.value = false
+  }
+}
 // autoStart=false: 由上面 onMounted 末尾显式 start()(首次数据也由它的 immediate 负责);
 // 恢复可见时 immediate 会补拉一次
 const threadPolling = usePolling(loadThreadPoolStats, 6000, { autoStart: false })
@@ -1190,6 +1217,9 @@ onUnmounted(() => { stopVideoPolling() })
   gap: 18px; padding: 22px 26px;
 }
 .empty { text-align: center; color: var(--dcdr-text-3); }
+/* 首屏占位: 与结果图同样的圆角区间, 加载完只换内容不换布局 */
+.stage-skel { align-self: stretch; flex: 1; min-height: 0; display: flex; }
+.stage-skel .skeleton { flex: 1; }
 .empty-icon {
   width: 80px; height: 80px; border-radius: 18px; object-fit: cover;
   margin-bottom: 18px; opacity: 0.4; filter: grayscale(0.3);

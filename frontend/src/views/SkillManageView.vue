@@ -36,7 +36,8 @@
       <el-button text @click="load">刷新</el-button>
     </div>
 
-    <el-table :data="filtered" v-loading="loading" class="skill-table" empty-text="还没有技能，点击右上角「新建技能」或去「技能市场」看看">
+    <SkeletonState v-if="loading && !filtered.length" variant="table" :rows="6" :columns="5" />
+    <el-table v-else :data="filtered" class="skill-table">
       <el-table-column label="技能" min-width="250">
         <template #default="{ row }">
           <div class="sk-cell">
@@ -160,6 +161,10 @@
           >删除</el-button>
         </template>
       </el-table-column>
+      <template #empty>
+        <ErrorState v-if="loadError" :message="loadError" @retry="load" />
+        <span v-else>还没有技能，点击右上角「新建技能」或去「技能市场」看看</span>
+      </template>
     </el-table>
 
     <!-- ===== 新建 / 编辑 ===== -->
@@ -383,6 +388,9 @@ import {
   getSkills, getSkill, createSkill, updateSkill, deleteSkill, setSkillEnabled,
   importSkillPackage, exportSkillPackage, extractMessage
 } from '@/api'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 defineEmits(['go-market'])
 
@@ -407,6 +415,7 @@ const CATEGORIES = [
 ]
 
 const loading = ref(false)
+const { loadError, loadOk, loadFail } = useLoadError()
 const skills = ref([])
 const keyword = ref('')
 const categoryFilter = ref('')
@@ -493,8 +502,9 @@ async function load() {
   loading.value = true
   try {
     skills.value = await getSkills()
+    loadOk()
   } catch (e) {
-    ElMessage.error(extractMessage(e) || '加载技能列表失败')
+    loadFail(e, '加载技能列表失败', skills.value.length > 0)
   } finally {
     loading.value = false
   }

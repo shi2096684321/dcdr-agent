@@ -46,7 +46,7 @@
     </div>
 
     <!-- 行式列表: 一行一条调用链, 点行在原地展开步骤明细(不跳页、不弹窗) -->
-    <div class="log-table" v-loading="loading">
+    <div class="log-table">
       <div class="lt-head">
         <span>时间</span>
         <span>追踪</span>
@@ -58,6 +58,8 @@
         <span class="ta-r">耗时</span>
         <span class="ta-r">状态</span>
       </div>
+
+      <SkeletonState v-if="loading && !logs.length" variant="rows" :rows="8" :columns="9" />
 
       <template v-for="log in logs" :key="log.id">
         <div class="lt-row" :class="{ open: expanded.has(log.id) }" @click="toggle(log.id)">
@@ -116,7 +118,8 @@
         </div>
       </template>
 
-      <div v-if="!loading && !logs.length" class="empty-tip">
+      <ErrorState v-if="loadError" :message="loadError" @retry="loadLogs" />
+      <div v-else-if="!loading && !logs.length" class="empty-tip">
         暂无调用链日志<br />
         在对话页面任意提问一次即可生成一条完整调用链记录
       </div>
@@ -335,12 +338,16 @@ import { ElMessage } from 'element-plus'
 import { getLlmCallLogs, getLlmCallLogDetail, extractMessage } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useModelStore } from '@/stores/model'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 const authStore = useAuthStore()
 const modelStore = useModelStore()
 /** 模型名兜底: store 缺 labelOf(尚未热更新)时降级显示原值, 不让整页渲染抛错 */
 const modelLabel = (name) => (modelStore?.labelOf ? modelStore.labelOf(name) : (name || ''))
 const loading = ref(false)
+const { loadError, loadOk, loadFail } = useLoadError()
 const logs = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -845,8 +852,9 @@ async function loadLogs() {
     const data = await getLlmCallLogs(params)
     logs.value = Array.isArray(data) ? data : (data.content || [])
     total.value = Array.isArray(data) ? data.length : (data.totalElements || data.length)
+    loadOk()
   } catch (e) {
-    ElMessage.error(extractMessage(e) || '加载调用链日志失败')
+    loadFail(e, '加载调用链日志失败', logs.value.length > 0)
   } finally {
     loading.value = false
   }

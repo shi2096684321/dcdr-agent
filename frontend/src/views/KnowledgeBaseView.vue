@@ -7,6 +7,7 @@
         <button class="collapse-btn" @click="sidebarCollapsed = true" title="收起" aria-label="收起">«</button>
       </div>
       <div class="kb-list">
+        <SkeletonState v-if="loading && !knowledgeBases.length" variant="list" :avatar="false" :rows="4" />
         <!-- 可键盘操作(第 20 项): Tab 聚焦, Enter / 空格选择; .self 让内层「删除」按钮自己处理按键 -->
         <div v-for="kb in knowledgeBases" :key="kb.id"
              class="kb-item" :class="{active: kb.id === currentKbId}"
@@ -29,7 +30,8 @@
           </div>
           <button v-if="canEditKb(kb)" class="kb-delete-btn" @click.stop="removeKb(kb)" title="删除" aria-label="删除"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 7.2H19.4"/><path d="M9.4 7.2V5.4C9.4 4.8 9.8 4.4 10.4 4.4H13.6C14.2 4.4 14.6 4.8 14.6 5.4V7.2"/><path d="M6.6 7.2L7.4 19C7.4 19.6 7.9 20 8.5 20H15.5C16.1 20 16.6 19.6 16.6 19L17.4 7.2"/></svg></button>
         </div>
-        <div v-if="!knowledgeBases.length && !loading" class="empty-tip">
+        <ErrorState v-if="loadError" :message="loadError" @retry="loadKnowledgeBases" />
+        <div v-else-if="!knowledgeBases.length && !loading" class="empty-tip">
           暂无知识库<br/>点击上方按钮创建
         </div>
       </div>
@@ -105,7 +107,9 @@
                   </template>
                 </span>
               </div>
-              <div v-if="!documents.length && !docsLoading" class="empty-docs">
+              <SkeletonState v-if="docsLoading && !documents.length" variant="list" :avatar="false" :rows="5" />
+              <ErrorState v-if="docsError" :message="docsError" @retry="loadDocuments()" />
+              <div v-else-if="!documents.length && !docsLoading" class="empty-docs">
                 <p>暂无文档</p>
                 <span>支持 PDF / Word / TXT / Markdown / HTML</span>
               </div>
@@ -160,6 +164,7 @@
         </div>
       </template>
 
+      <SkeletonState v-else-if="loading" variant="table" :rows="6" :columns="4" class="kb-main-skel" />
       <div v-else class="kb-empty">
         <div class="empty-icon large"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.2C5 4 6 3.2 7.2 3.2H18.6V17.4H7.2C6 17.4 5 18.2 5 19.4V5.2Z"/><path d="M18.6 17.4V21H7.2"/><path d="M9 7.6H14.6"/></svg></div>
         <h2>知识库管理</h2>
@@ -340,6 +345,9 @@ import {
   listDocuments, uploadDocument, deleteDocument, reprocessDocument, listChunks,
   searchKnowledgeBase, searchKnowledgeBases, extractMessage
 } from '@/api'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 const authStore = useAuthStore()
 // 当前用户是否为管理员(管理员可维护平台级知识库; 普通用户仅管理自己的用户级)
@@ -360,6 +368,9 @@ const loading = ref(false)
 const docsLoading = ref(false)
 const uploading = ref(false)
 const refreshing = ref(false)
+// 两个列表各有一份失败态: 左侧知识库列表、中间当前库的文档列表
+const { loadError, loadOk, loadFail } = useLoadError()
+const { loadError: docsError, loadOk: docsOk, loadFail: docsFail } = useLoadError()
 const sidebarCollapsed = ref(false)
 const fileInput = ref(null)
 const activeTab = ref('documents')
@@ -454,11 +465,12 @@ async function loadKnowledgeBases() {
   loading.value = true
   try {
     knowledgeBases.value = await getKnowledgeBases()
+    loadOk()
     if (knowledgeBases.value.length && !currentKbId.value) {
       selectKb(knowledgeBases.value[0].id)
     }
   } catch (e) {
-    ElMessage.error('加载知识库列表失败：' + (e?.message || '未知错误'))
+    loadFail(e, '加载知识库列表失败', knowledgeBases.value.length > 0)
   } finally {
     loading.value = false
   }
@@ -477,9 +489,11 @@ async function loadDocuments() {
   docsLoading.value = true
   try {
     documents.value = await listDocuments(currentKbId.value)
+    docsOk()
   } catch (e) {
-    ElMessage.error('加载文档列表失败：' + (e?.message || '未知错误'))
+    // 失败时置空: 不能留着上一个知识库的文档; 失败态由 docsError 表达
     documents.value = []
+    docsFail(e, '加载文档列表失败')
   } finally {
     docsLoading.value = false
   }
@@ -494,6 +508,8 @@ async function refreshAll() {
     // 重新拉知识库列表(刷新 docCount 等统计)
     const list = await getKnowledgeBases()
     knowledgeBases.value = list
+    // 列表上次可能是失败态: 刷新成功要清掉, 否则有数据了还显示「加载失败」
+    loadOk()
     // 若刷新期间当前库被删除, 列表不再包含它
     if (kbId && !knowledgeBases.value.some(k => k.id === kbId)) {
       currentKbId.value = null
@@ -833,6 +849,14 @@ onMounted(() => {
 
 /* 主区域 */
 .kb-main { flex: 1; display: flex; flex-direction: column; background: var(--dcdr-bg-subtle); overflow: hidden; }
+/* 首屏骨架: 与文档表同宽同内边距, 并给一层卡片底 —— 否则灰条直接铺在浅灰页底上, 看着像表格跑出来 */
+.kb-main-skel {
+  margin: 16px 24px;
+  padding: 0 8px;
+  background: var(--dcdr-surface);
+  border: 1px solid var(--dcdr-border);
+  border-radius: var(--dcdr-radius-card);
+}
 .kb-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; background: var(--dcdr-surface); border-bottom: 1px solid var(--dcdr-border); gap: 12px; }
 .kb-toolbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .kb-title { font-size: 18px; font-weight: 600; color: var(--dcdr-text-1); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }

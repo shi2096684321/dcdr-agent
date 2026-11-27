@@ -27,7 +27,14 @@
       :title="`日志量超过扫描上限(${data.scanLimit} 条), 当前指标只覆盖最近的部分记录, 仅供参考`"
     />
 
-    <div v-loading="loading" class="wh-body">
+    <ErrorState v-if="loadError" :message="loadError" style="flex: 1" @retry="load" />
+    <!-- 首屏: KPI 卡 + 趋势卡 + 用量卡, 与真实结构同形 -->
+    <div v-else-if="loading && !data" class="wh-body">
+      <SkeletonState variant="stats" :rows="6" />
+      <SkeletonState variant="chart" :plot-height="200" />
+      <SkeletonState variant="stats" :rows="3" />
+    </div>
+    <div v-else class="wh-body">
       <!-- KPI 卡片 -->
       <div class="wh-cards">
         <div class="stat-card">
@@ -254,8 +261,10 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
-import { ElMessage } from 'element-plus'
-import { getWebHealth, getWebUsage, extractMessage } from '@/api'
+import { getWebHealth, getWebUsage } from '@/api'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 // ECharts 按需引入: 只注册用到的图表与组件, 避免整包进入产物
 import * as echarts from 'echarts/core'
@@ -279,6 +288,7 @@ const C = {
 
 const days = ref(30)
 const loading = ref(false)
+const { loadError, loadOk, loadFail } = useLoadError()
 const data = ref(null)
 /** 联网用量与成本(次数 + 按源估算费用); 与 data 分开, 一块挂了不影响另一块 */
 const usage = ref(null)
@@ -330,11 +340,12 @@ async function load() {
     ])
     data.value = health
     usage.value = use
+    loadOk()
     await nextTick()
     renderChart()
   } catch (e) {
     // 403 说明当前账号不是管理员(后端也做了校验)
-    ElMessage.error(extractMessage(e) || '加载联网健康度失败')
+    loadFail(e, '加载联网健康度失败', !!data.value)
   } finally {
     loading.value = false
   }

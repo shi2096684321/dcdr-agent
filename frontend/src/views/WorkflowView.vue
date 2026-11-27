@@ -24,7 +24,9 @@
             </div>
           </div>
         </div>
-        <div v-if="!workflows.length && !loading" class="empty-tip">
+        <SkeletonState v-if="loading && !workflows.length" variant="list" :rows="4" />
+        <ErrorState v-if="loadError" :message="loadError" @retry="loadWorkflows" />
+        <div v-else-if="!workflows.length && !loading" class="empty-tip">
           暂无工作流<br/>点击上方按钮创建
         </div>
       </div>
@@ -373,8 +375,12 @@ import {
   getAgents, extractMessage
 } from '@/api'
 import { useMarkdown } from '@/composables/useMarkdown'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 const loading = ref(false)
+const { loadError, loadOk, loadFail } = useLoadError()
 const workflows = ref([])
 const currentWfId = ref('')
 const currentWf = computed(() => workflows.value.find(w => w.id === currentWfId.value) || null)
@@ -457,11 +463,12 @@ async function loadWorkflows() {
   loading.value = true
   try {
     workflows.value = await getWorkflows()
+    loadOk()
     if (!currentWfId.value && workflows.value.length) {
       currentWfId.value = workflows.value[0].id
     }
   } catch (e) {
-    ElMessage.error(extractMessage(e) || '加载工作流列表失败')
+    loadFail(e, '加载工作流列表失败', workflows.value.length > 0)
   } finally {
     loading.value = false
   }

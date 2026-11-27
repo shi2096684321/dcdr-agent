@@ -9,7 +9,7 @@
         class="hub-tab"
         :class="{ active: tab === t.key }"
         :title="t.hint"
-        @click="emit('update:tab', t.key)"
+        @click="select(t.key)"
       >{{ t.label }}</button>
     </nav>
 
@@ -29,13 +29,25 @@
  * 抽出来是因为它已经有三个使用者(专家 / 自动化 / 运维)。三份拷贝必然漂移:
  * 早晚会有一个容器忘了 min-height:0, 表现为"某一页滚动失效"这种只有肉眼能发现的问题。
  */
-defineProps({
+import { confirmLeave } from '@/utils/unsavedGuard'
+
+const props = defineProps({
   /** [{ key, label, hint }]; hint 作为 title 提示, 说明这一页是干什么的 */
   tabs: { type: Array, required: true },
   /** 当前二级页 key */
   tab: { type: String, required: true }
 })
 const emit = defineEmits(['update:tab'])
+
+/**
+ * 切页签会卸载当前二级页(v-else-if), 画布这类未保存的改动会直接丢: 先过一遍离开守卫。
+ * 只有在守卫里登记了「有未保存改动」的页面才会弹确认, 其余页面这里等于直接放行。
+ */
+async function select(key) {
+  if (key === props.tab) return
+  if (!(await confirmLeave())) return
+  emit('update:tab', key)
+}
 </script>
 
 <style scoped>

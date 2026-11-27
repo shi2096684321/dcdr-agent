@@ -27,7 +27,9 @@
     <!-- ===== 我的专家: 卡片网格 + 右栏 ===== -->
     <template v-if="activeTab==='detail'">
       <div class="agent-body">
-        <div class="agent-scroll" v-loading="loading">
+        <div class="agent-scroll">
+          <!-- 首屏占位: 只在还没有卡片时出现。已有数据时刷新保留旧卡片, 不闪 -->
+          <SkeletonState v-if="loading && !filteredAgents.length" variant="card" :rows="6" />
           <div v-if="filteredAgents.length" class="agent-grid">
             <div v-for="a in filteredAgents" :key="a.id"
                  class="agent-card" :class="{active: a.id === currentAgentId}"
@@ -62,6 +64,7 @@
               <div class="card-meta dim">更新于 {{ relTime(a.updatedAt) }}</div>
             </div>
           </div>
+          <ErrorState v-else-if="loadError" :message="loadError" @retry="loadAgents" />
           <div v-else-if="!loading" class="empty-tip">
             暂无专家<br/>点击右上角「新建专家」开始，或去模板库克隆一个
           </div>
@@ -339,6 +342,9 @@ import {
   getKnowledgeBases, extractMessage, adminListUsers,
   getSkills, getLlmCallLogs
 } from '@/api'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 const emit = defineEmits(['go-skills'])
 
@@ -348,6 +354,7 @@ const modelStore = useModelStore()
 const modelLabel = (name) => (modelStore?.labelOf ? modelStore.labelOf(name) : (name || ''))
 
 const loading = ref(false)
+const { loadError, loadOk, loadFail } = useLoadError()
 const agents = ref([])
 const currentAgentId = ref('')
 const currentAgent = computed(() => agents.value.find(a => a.id === currentAgentId.value) || null)
@@ -455,11 +462,12 @@ async function loadAgents() {
   loading.value = true
   try {
     agents.value = await getAgents()
+    loadOk()
     if (!currentAgentId.value && agents.value.length) {
       currentAgentId.value = agents.value[0].id
     }
   } catch (e) {
-    ElMessage.error(extractMessage(e) || '加载专家列表失败')
+    loadFail(e, '加载专家列表失败', agents.value.length > 0)
   } finally {
     loading.value = false
   }

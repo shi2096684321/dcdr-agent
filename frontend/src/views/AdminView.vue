@@ -3,7 +3,8 @@
     <el-tabs v-model="activeTab" class="admin-tabs">
       <!-- 系统概览 -->
       <el-tab-pane label="系统概览" name="stats">
-        <div class="stats-grid" v-loading="statsLoading">
+        <SkeletonState v-if="statsLoading" variant="stats" :rows="8" />
+        <div v-else class="stats-grid">
           <div class="stat-card" v-for="item in statCards" :key="item.label">
             <div class="stat-info">
               <div class="stat-value">{{ item.value }}</div>
@@ -19,7 +20,8 @@
           <el-input v-model="userSearch" placeholder="按用户名搜索" clearable style="width:240px" :prefix-icon="Search" />
           <el-button :icon="Refresh" @click="loadUsers">刷新</el-button>
         </div>
-        <el-table :data="filteredUsers" v-loading="usersLoading" stripe style="width:100%">
+        <SkeletonState v-if="usersLoading && !filteredUsers.length" variant="table" :rows="8" :columns="6" />
+        <el-table v-else :data="filteredUsers" stripe style="width:100%">
           <el-table-column prop="username" label="用户名" min-width="120" />
           <el-table-column prop="email" label="邮箱" min-width="180" show-overflow-tooltip />
           <el-table-column label="角色" width="100">
@@ -45,6 +47,10 @@
               </el-button>
             </template>
           </el-table-column>
+          <template #empty>
+            <ErrorState v-if="usersError" :message="usersError" @retry="loadUsers" />
+            <span v-else>暂无数据</span>
+          </template>
         </el-table>
         <el-pagination
           v-model:current-page="userPage"
@@ -66,7 +72,8 @@
           <el-button type="primary" :icon="Search" @click="loadAuditLogs">查询</el-button>
           <el-button @click="resetAuditFilter">重置</el-button>
         </div>
-        <el-table :data="auditLogs" v-loading="auditLoading" stripe style="width:100%">
+        <SkeletonState v-if="auditLoading && !auditLogs.length" variant="table" :rows="8" :columns="5" />
+        <el-table v-else :data="auditLogs" stripe style="width:100%">
           <el-table-column prop="createdAt" label="时间" min-width="160">
             <template #default="{ row }">{{ formatDate(row.createdAt) }}</template>
           </el-table-column>
@@ -80,6 +87,10 @@
           <el-table-column prop="resourceId" label="资源 ID" min-width="180" show-overflow-tooltip />
           <el-table-column prop="ip" label="IP" min-width="140" />
           <el-table-column prop="detail" label="详情" min-width="240" show-overflow-tooltip />
+          <template #empty>
+            <ErrorState v-if="auditError" :message="auditError" @retry="loadAuditLogs" />
+            <span v-else>暂无数据</span>
+          </template>
         </el-table>
         <el-pagination
           v-model:current-page="auditPage"
@@ -145,8 +156,14 @@ import { Search, Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { adminGetStats, adminListUsers, adminUpdateUser, adminResetPassword, adminQueryAuditLogs } from '@/api/auth'
 import { extractMessage } from '@/api'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 const activeTab = ref('stats')
+// 用户列表 / 审计日志各有一份失败态(两个页签各自加载)
+const { loadError: usersError, loadOk: usersOk, loadFail: usersFail } = useLoadError()
+const { loadError: auditError, loadOk: auditOk, loadFail: auditFail } = useLoadError()
 
 // ===== 系统统计 =====
 const statsLoading = ref(false)
@@ -193,8 +210,9 @@ async function loadUsers() {
     const resp = await adminListUsers(userPage.value - 1, userPageSize.value)
     users.value = resp.content || []
     userTotal.value = resp.totalElements || 0
+    usersOk()
   } catch (e) {
-    ElMessage.error('加载用户列表失败')
+    usersFail(e, '加载用户列表失败', users.value.length > 0)
   } finally {
     usersLoading.value = false
   }
@@ -299,8 +317,9 @@ async function loadAuditLogs() {
     const resp = await adminQueryAuditLogs(params)
     auditLogs.value = resp.content || []
     auditTotal.value = resp.totalElements || 0
+    auditOk()
   } catch (e) {
-    ElMessage.error('加载审计日志失败')
+    auditFail(e, '加载审计日志失败', auditLogs.value.length > 0)
   } finally {
     auditLoading.value = false
   }
@@ -328,7 +347,9 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.admin-container { height: 100%; overflow: auto; }
+/* .app-main 是 flex 容器: 不给 flex:1 时本页宽度按内容撑, 表格和分页只占左侧一小块,
+   右侧留出一大片空白。min-width:0 是让内部 el-table 能正常收缩出横向滚动而不是撑破容器 */
+.admin-container { flex: 1; min-width: 0; height: 100%; overflow: auto; }
 /* 页签的胶囊样式已在 styles/element.css 统一收口，这里只留页面自己的内外边距 */
 .admin-tabs :deep(.el-tabs__header) { margin: 0; padding: 0 24px; }
 .admin-tabs :deep(.el-tabs__item) { margin: 10px 0; }

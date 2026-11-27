@@ -41,7 +41,7 @@
       </div>
     </div>
 
-    <div class="cc-table" v-loading="loading">
+    <div class="cc-table">
       <div class="cc-head">
         <span>时间</span>
         <span>事件</span>
@@ -53,6 +53,8 @@
         <span class="ta-r">耗时</span>
         <span class="cc-note-h">说明</span>
       </div>
+
+      <SkeletonState v-if="loading && !rows.length" variant="rows" :rows="7" :columns="9" />
 
       <template v-for="r in rows" :key="r.id">
         <div class="cc-row" :class="{ open: expanded.has(r.id) }" @click="toggle(r.id)">
@@ -102,7 +104,8 @@
         </div>
       </template>
 
-      <div v-if="!loading && !rows.length" class="empty-tip">
+      <ErrorState v-if="loadError" :message="loadError" @retry="load" />
+      <div v-else-if="!loading && !rows.length" class="empty-tip">
         暂无压缩记录<br />
         会话历史超过触发阈值、被压缩或降级时, 这里会留下一条
       </div>
@@ -118,12 +121,15 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
-import { getContextCompactions, extractMessage } from '@/api'
+import { getContextCompactions } from '@/api'
 import { useAuthStore } from '@/stores/auth'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 const authStore = useAuthStore()
 const loading = ref(false)
+const { loadError, loadOk, loadFail } = useLoadError()
 const rows = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -184,8 +190,9 @@ async function load() {
     })
     rows.value = data.content || []
     total.value = data.totalElements || 0
+    loadOk()
   } catch (e) {
-    ElMessage.error(extractMessage(e) || '加载压缩记录失败')
+    loadFail(e, '加载压缩记录失败', rows.value.length > 0)
   } finally {
     loading.value = false
   }

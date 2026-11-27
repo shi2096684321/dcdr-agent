@@ -48,7 +48,7 @@
     </div>
 
     <!-- 行式列表: 一行一条判断, 点行展开「判断依据」——那才是调阈值时要读的东西 -->
-    <div class="rt-table" v-loading="loading">
+    <div class="rt-table">
       <div class="rt-head">
         <span>时间</span>
         <span>路由</span>
@@ -58,6 +58,8 @@
         <span class="ta-r">Token</span>
         <span class="ta-r">判定</span>
       </div>
+
+      <SkeletonState v-if="loading && !logs.length" variant="rows" :rows="7" :columns="7" />
 
       <template v-for="log in logs" :key="log.id">
         <div class="rt-row" :class="{ open: expanded.has(log.id), low: !log.highConfidence }" @click="toggle(log.id)">
@@ -89,7 +91,8 @@
         </div>
       </template>
 
-      <div v-if="!loading && !logs.length" class="empty-tip">
+      <ErrorState v-if="loadError" :message="loadError" @retry="loadLogs" />
+      <div v-else-if="!loading && !logs.length" class="empty-tip">
         暂无路由记录<br />
         在对话页面直接输入需求（不手动选专家 / 工作流），系统会自动判断路由并记录在此
       </div>
@@ -190,15 +193,18 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
-import { getRoutingLogs, extractMessage } from '@/api'
+import { getRoutingLogs } from '@/api'
 import { useAuthStore } from '@/stores/auth'
+import ErrorState from '@/components/ErrorState.vue'
+import SkeletonState from '@/components/SkeletonState.vue'
+import { useLoadError } from '@/composables/useLoadError'
 
 const authStore = useAuthStore()
 
 /** 与后端智能路由的高置信阈值一致(0.8); 仅用于详情页的「差多少」文案 */
 const ROUTE_CONFIDENCE_THRESHOLD = 0.8
 const loading = ref(false)
+const { loadError, loadOk, loadFail } = useLoadError()
 const logs = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -306,8 +312,9 @@ async function loadLogs() {
     const data = await getRoutingLogs(params)
     logs.value = Array.isArray(data) ? data : (data.content || [])
     total.value = Array.isArray(data) ? data.length : (data.totalElements || data.length)
+    loadOk()
   } catch (e) {
-    ElMessage.error(extractMessage(e) || '加载路由记录失败')
+    loadFail(e, '加载路由记录失败', logs.value.length > 0)
   } finally {
     loading.value = false
   }
