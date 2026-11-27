@@ -2,7 +2,8 @@
 
 本项目采用 **PostgreSQL 16 + PgVector** 作为唯一数据库（生产级向量库，支撑 RAG 检索与用户隔离），并配套 **Redis**（缓存 / 会话）。
 
-> ⚠️ 开发与生产**一律**走 `pg` profile（`application.yml` 默认 `spring.profiles.active=pg`）；
+> ⚠️ 开发与生产**一律**用 PostgreSQL + pgvector，数据源写在主配置 `application.yml`（原 `pg` profile 已并入主配置）；
+> 本机要连远端/内网库时写 `application-local.yml`（profile=local，默认激活且不入库），存在即覆盖主配置；
 > **H2 已退出开发/生产路径**，仅作为测试期的装配替身（`pom.xml` 中为 `test` scope，见
 > `src/test/resources/application-test.yml`）。本文写于 V2.0 时期，库名/用户名以 `docker-compose.yml` 为准（`dcdr_agent`）。
 
@@ -81,7 +82,7 @@ docker exec dcdr-agent-redis redis-cli ping   # 预期返回 PONG
 | PostgreSQL 端口 | `5432` |
 | Redis 端口 | `6379` |
 
-应用侧对应配置在 `src/main/resources/application-pg.yml`。
+应用侧对应配置在 `src/main/resources/application.yml` 的 `spring.datasource` 段。
 
 ---
 
@@ -106,15 +107,16 @@ docker exec -it dcdr-agent-redis redis-cli ping
 
 ---
 
-## 五、启动应用（pg profile）
+## 五、启动应用
 
 ```bash
-mvn spring-boot:run -Dspring-boot.run.profiles=pg
+mvn spring-boot:run
 # 或打包后：
-java -jar target/dcdr-agent-<version>.jar --spring.profiles.active=pg   # 产物名随 pom 的 version 变化
+java -jar target/dcdr-agent-<version>.jar   # 产物名随 pom 的 version 变化
 ```
 
-> `application-pg.yml` 中 `ddl-auto: update`：表结构的**规范来源**仍是 `docs/sql/*.sql`，但 JPA 会在应用启动时自动补齐**新增**的表 / 列 / 索引（只做 ADD，不删列、不改已存在列的类型）。
+> 连接信息在主配置 `application.yml`（默认 `localhost:5432`）；要连其它库用 `SPRING_DATASOURCE_URL` 等环境变量，或 `profile=local` 覆盖（`application-local.yml`）。
+> 其中 `ddl-auto: update`：表结构的**规范来源**仍是 `docs/sql/*.sql`，但 JPA 会在应用启动时自动补齐**新增**的表 / 列 / 索引（只做 ADD，不删列、不改已存在列的类型）。
 > 脚本需要保留并执行一次的场景：补齐 JPA 不生成的部分（`COMMENT`、部分索引 `WHERE`、`DESC` 排序索引）。脚本均为 `IF NOT EXISTS` 写法，可重复执行。
 
 ---
@@ -140,8 +142,8 @@ docker compose up -d
 
 编辑根目录 `docker-compose.yml`：
 
-- **改密码**：同时修改 `POSTGRES_PASSWORD` 与 `application-pg.yml` 的 `spring.datasource.password`
-- **改库名**：修改 `POSTGRES_DB`，并同步 `application-pg.yml` 的 URL
+- **改密码**：同时修改 `POSTGRES_PASSWORD` 与 `application.yml` 的 `spring.datasource.password`
+- **改库名**：修改 `POSTGRES_DB`，并同步 `application.yml` 的 URL
 - **仅本机访问**：端口映射 `"5432:5432"` 已限定本机；如需局域网访问保持不变即可
 - **修改 schema**：编辑 `docs/sql/` 下对应版本的脚本后执行 `docker compose down -v && docker compose up -d` 重新建库（initdb 只在数据卷为空时执行）
 

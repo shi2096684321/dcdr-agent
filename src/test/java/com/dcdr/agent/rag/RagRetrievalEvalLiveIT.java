@@ -14,7 +14,6 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.test.context.ActiveProfiles;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -63,8 +62,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
                 "agent.rag.retrieval.hybrid.enabled=false",
                 "agent.rag.retrieval.rerank.enabled=false"
         })
-// 连真实 PostgreSQL: 用 pg profile(其数据源指向本地库), 而非 test profile 的 H2 内存库。
-@ActiveProfiles("pg")
+// 连真实 PostgreSQL: 不激活任何 profile, 直接用 application.yml 的数据源(本机库; 若本机用
+// profile=local 指向内网那台, 同样是真实库), 而非 test profile 的 H2 内存库。
 class RagRetrievalEvalLiveIT {
 
     private static final String KB_CONFIG = "eval/live/kb.json";

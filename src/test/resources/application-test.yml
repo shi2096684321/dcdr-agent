@@ -4,14 +4,13 @@
 #  由测试类上的 @ActiveProfiles("test") 激活, 叠加在 src/main/resources/application.yml 之上。
 #
 #  为什么需要这个文件:
-#   1. application.yml 里 spring.profiles.active 被写死为 pg(本地开发用 PostgreSQL),
-#      @ActiveProfiles("test") 会覆盖它, 避免测试去连真实 PostgreSQL;
-#   2. application.yml 的数据源默认是 H2 文件库(./data/database/agent),
-#      测试必须换成内存库, 否则会写脏本地开发数据;
+#   1. application.yml 的数据源已直接指向 PostgreSQL(localhost:5432; 原 pg profile 已并入主配置),
+#      @ActiveProfiles("test") 由本文件把它覆盖成内存库, 避免测试去连真实 PostgreSQL;
+#   2. 测试必须换成内存库, 否则会写脏本地开发数据;
 #   3. 追踪默认会向 Zipkin(localhost:9411) 上报, 测试环境无该服务, 关闭以免噪声日志。
 #
 #  H2 在此的角色: **仅为装配测试的替身**, 不是"开发数据库"(生产/开发一律走 PostgreSQL,
-#  见 application-pg.yml)。它是目前唯一能"零依赖、秒级"启动 Spring 上下文的方案 ——
+#  见 application.yml 的数据源段)。它是目前唯一能"零依赖、秒级"启动 Spring 上下文的方案 ——
 #  但能力有边界, 见下方「已知限制」。
 #
 #  ⚠️ 已知限制: H2 不认识 pgvector 的 VECTOR 类型, document_chunks 表建不出来

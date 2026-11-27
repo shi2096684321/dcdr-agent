@@ -72,7 +72,7 @@
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
         <!-- H2 (test scope): 仅作测试期的"装配测试替身"(见 src/test/resources/application-test.yml)。
-             生产与本地开发一律走 PostgreSQL + pgvector (见 application-pg.yml)。
+             生产与本地开发一律走 PostgreSQL + pgvector (数据源见 application.yml)。
              用 test scope 而非 runtime, 使打包产物中不再包含 H2。 -->
         <dependency>
             <groupId>com.h2database</groupId>
@@ -80,7 +80,7 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- PostgreSQL: V2.0/V2.1 生产级 RAG 向量检索, 通过 pg profile 启用。
+        <!-- PostgreSQL: V2.0/V2.1 生产级 RAG 向量检索, 开发/生产唯一数据库(主配置 application.yml)。
              向量类型用项目内置的 VectorType (Hibernate UserType) 实现, 零第三方 jar 依赖。 -->
         <dependency>
             <groupId>org.postgresql</groupId>

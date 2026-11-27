@@ -266,7 +266,7 @@ Main configuration is in `src/main/resources/application.yml`:
       enabled: true
       api-key: ${WEATHER_API_KEY:demo-key}
   ```
-- **Datasource**: PostgreSQL (+pgvector for RAG) via the `pg` profile — the only database for development and production (`application-pg.yml`; `docker compose up` starts it). H2 is a **test-only substitute** (`test` scope). Database setup and the incremental `docs/sql/v3.1_*.sql` scripts (run manually, in order) are described in `docs/sql/README.md`.
+- **Datasource**: PostgreSQL (+pgvector for RAG) configured in the main `application.yml` (the former `pg` profile has been merged into it) — the only database for development and production (`docker compose up` starts it); use `-Dspring-boot.run.profiles=local` to point at a remote DB. H2 is a **test-only substitute** (`test` scope). Database setup and the incremental `docs/sql/v3.1_*.sql` scripts (run manually, in order) are described in `docs/sql/README.md`.
 - **V3 switches**: routing / retry / webhook base URL are under `agent.v3.*`; each capability can be toggled independently (with routing disabled, chat behaves exactly as v2.3).
 - **Web search (built-in, since v3.1)**: no third-party search API and no MCP — `web_search` calls a self-hosted **SearXNG** instance and `web_extract` fetches page content (`agent-tools.web.*`). The compose file ships a `searxng` service; when running the jar locally the default URL is `http://localhost:8888`.
 

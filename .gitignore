@@ -44,6 +44,8 @@ frontend/.env.*.local
 # 变体与临时备份同样不入库 —— 否则"备份一份 .env"就会变成新的泄露路径
 .env.*
 !.env.example
+# 本地私有 profile：连接远端中间件（如 Tailscale 内的主机）等本机专属配置，不入库
+src/main/resources/application-local.yml
 
 # ===== Runtime artifacts (不应入库) =====
 # 应用运行时数据整体不入库: 知识库文档/上传文件/生成图片/H2 数据库等均为用户运行时数据

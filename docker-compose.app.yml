@@ -37,9 +37,8 @@ services:
     ports:
       - "8080:8080"
     environment:
-      # 激活 pg profile（PostgreSQL + PgVector），与 application.yml 默认 profile 一致
-      SPRING_PROFILES_ACTIVE: pg
-      # 覆盖 application-pg.yml 里写死的 localhost，指向 dcdr-net 上的 postgres 服务
+      # 不激活任何 profile：数据源已在 application.yml 主配置里（原 pg profile 已并入）
+      # 覆盖 application.yml 里写死的 localhost，指向 dcdr-net 上的 postgres 服务
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/dcdr_agent?currentSchema=public
       SPRING_DATASOURCE_USERNAME: dcdr_agent
       SPRING_DATASOURCE_PASSWORD: dcdr_agent

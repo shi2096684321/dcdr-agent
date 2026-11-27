@@ -91,7 +91,7 @@ public class RagProperties {
 
     @Data
     public static class RetrievalConfig {
-        /** 检索 Top-K (与 application-pg.yml agent.vector-store.top-k 一致) */
+        /** 检索 Top-K (配置键 agent.rag.retrieval.top-k, 见 application.yml) */
         private int topK = 5;
         /** 最小余弦相似度, 低于此值的片段过滤掉 */
         private double minScore = 0.3;

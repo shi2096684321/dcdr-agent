@@ -28,7 +28,7 @@
 |---|---|---|
 | 后端 | Spring Boot 3.3.5 + **WebFlux（响应式）** + Java 17 | 业务链路默认返回 `Mono`/`Flux`，禁止在事件循环线程上阻塞 |
 | AI | LangChain4j 1.19.0（core）+ 1.19.0-beta29（community） | 两套 BOM 主版本必须配对，升级时一起动 |
-| 持久化 | Spring Data JPA + PostgreSQL 16 + pgvector | H2 仅 `test` scope，**不是**开发库；开发/生产一律 `pg` profile |
+| 持久化 | Spring Data JPA + PostgreSQL 16 + pgvector | H2 仅 `test` scope，**不是**开发库；数据源在主配置 `application.yml`（原 `pg` profile 已并入） |
 | 缓存/协调 | Redis（可选） | `agent.v3.cluster.backend=memory` 时不建立任何连接 |
 | 前端 | Vue 3 + Vite 5 + Element Plus + Pinia + ECharts | Node 必须 18+（Vite 5 限制） |
 | 沙箱 | opensandbox-server（自托管） | 应用只连 HTTP，**不持有 docker.sock** |
@@ -54,7 +54,7 @@ src/main/java/com/dcdr/agent/
   entity/ dto/ repository/ service/ config/ common/ admin/ audit/ cluster/ eval/ notify/ skill/
 src/main/resources/
   application.yml        主配置（几乎所有开关都在这里，且每条都写了"为什么"）
-  application-pg.yml     pg profile：数据源、Hikari、JPA
+  application-local.yml  本机私有覆盖（gitignore；profile=local，如连内网/远端库）
   prompts/               system prompt 外置文件（identity / chat / runtime-*）
 src/test/java/...        包结构与主代码镜像；*Test = surefire，*IT = failsafe
 frontend/src/            views/（页面）· api/（接口封装）· components/ · stores/ · composables/
@@ -91,7 +91,7 @@ $env:PATH = "D:\app\jdk17\bin;$env:PATH"
 ```powershell
 mvn -q -o compile -DskipTests      # 离线快编（依赖已缓存时最快）
 mvn -q compile -DskipTests         # 首次/依赖有变更
-mvn spring-boot:run                # 启动，默认 profile=pg，连 localhost:5432
+mvn spring-boot:run                # 启动，默认 profile=local（有 application-local.yml 就连它的库，否则 localhost:5432）
 mvn test                           # 单元 + 装配测试：零外部依赖、秒级，可随手跑
 mvn verify                         # 集成测试（*IT，Testcontainers 起真实 PG+pgvector；缺 Key 自动跳过）
 ```

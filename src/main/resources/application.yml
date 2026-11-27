@@ -17,19 +17,52 @@ spring:
   config:
     import: optional:file:.env[.properties]
 
+  # 默认激活本机 profile: application-local.yml 被 .gitignore 忽略, **存在就生效**(覆盖数据源等连接地址),
+  # 不存在时 Spring 不报错、完全等同于没激活 —— 所以别人 clone、以及容器部署(docker-compose 不挂该文件)
+  # 的行为都与不加这行一致。优先级仍是: 命令行参数 > 环境变量 > application-local.yml > 本文件。
+  # 想临时忽略 local 跑一次, 启动参数加 --spring.profiles.active=default("default" 即"无 profile")。
+  profiles:
+    active: local
+
   # 优雅停机每阶段等待上限 (可结合停机事件把 running 工作流标记为 interrupted)
   lifecycle:
     timeout-per-shutdown-phase: 30s
 
-  # 数据库连接一律由 profile 提供, 此处不再内置数据源:
-  #   pg   → PostgreSQL + pgvector (生产与本地开发的唯一选择, 连接见 application-pg.yml)
-  #   test → H2 内存库 (仅供测试, 见 src/test/resources/application-test.yml)
-  # 故必须激活其中之一, 否则启动时会因找不到数据源而失败; 此处写死 pg,
-  # 避免"忘记指定 profile 时静默回退到另一个库"这类隐患。
-  profiles:
-    active: pg
-  # 说明: H2 已不再作为开发/生产数据库(仅测试期使用, 见 pom.xml 中该依赖的 test scope),
-  #       原先此处的 H2 datasource 与 h2.console 配置已移除。
+  # ===== 数据源: PostgreSQL + pgvector (开发/生产唯一选择) =====
+  # 2026-11: 原 `pg` profile 已并入主配置 —— H2 只剩测试替身, 没有第二套数据库可切换,
+  #  profile 的唯一作用变成"改个连接地址还得多叠一层", 故取消。分层现在是:
+  #    application.yml                          → 默认连本机 compose 的 PG (localhost:5432)
+  #    application-local.yml (profile=local)    → 本机私有覆盖(如连 Tailscale 内网那台机器)
+  #    src/test/resources/application-test.yml  → H2 内存库(@ActiveProfiles("test"), 仅装配测试)
+  #    容器部署                                  → SPRING_DATASOURCE_URL 等环境变量覆盖
+  #                                              (见 docker-compose.app.yml, 指向 dcdr-net 的 postgres)
+  # 需先建库并执行 docs/sql/v2.0_schema.sql (含 pgvector 扩展)。
+  datasource:
+    url: jdbc:postgresql://localhost:5432/dcdr_agent?currentSchema=public
+    driver-class-name: org.postgresql.Driver
+    username: dcdr_agent
+    password: dcdr_agent
+    # F-40.10 性能与扩展性: Hikari 连接池调优
+    hikari:
+      pool-name: dcdr-agent-pg
+      # 池大小 = (核数 × 2) + 磁盘数, WebFlux 阻塞调用走 boundedElastic, 池不宜过大。
+      # 2026-11 由 10 上调到 20: 一轮 Agent 对话的准备阶段就要跑 6~10 次查询(历史消息 /
+      # 知识库列表 / 工作区绑定 / token 聚合 / 摘要读取), 工具循环里每轮回灌消息还各写一次。
+      # 10 条连接在单请求下勉强够, 一旦两三个会话并发就在池上排队, 表现为"没在算却在等"。
+      # 20 仍远小于 PostgreSQL 默认 max_connections(100), 不会顶到库侧上限。
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 30000       # 获取连接最大等待
+      validation-timeout: 3000        # 校验连接毫秒数
+      idle-timeout: 600000            # 10 分钟空闲回收
+      max-lifetime: 1800000           # 30 分钟达到生命周期上限(需 < DB wait_timeout)
+      leak-detection-threshold: 8000  # 8 秒未归还视为泄漏, 输出告警(生产建议开启定位连接泄漏)
+  # V3.1: 表结构仍以 docs/sql/*.sql 为规范来源, 但启动时由 JPA 自动补齐"新增"的表/列/索引,
+  #       免去每次加字段都要手工执行迁移脚本。update 只做 ADD(建缺失的表/列/索引), 不删列、
+  #       不改已存在列的类型, 与"只新增"的预期一致; pgvector 的 vector(1536) 列因实体侧显式
+  #       声明了 columnDefinition, 不会被误改。
+  #       代价: JPA 生成的 DDL 不含 COMMENT、部分索引(WHERE)与 DESC 排序索引 —— 需要这些特性时
+  #       仍执行 docs/sql/*.sql 补齐(脚本均为 IF NOT EXISTS, 重复执行安全)。
   jpa:
     hibernate:
       ddl-auto: update
@@ -538,7 +571,7 @@ agent:
       - /actuator/prometheus
 
   # ===== V2.1 RAG 知识库配置 =====
-  # 真实向量检索依赖 pgvector, 仅在 pg profile 下可用(生产与本地开发均走 pg)。
+  # 真实向量检索依赖 pgvector, 只在 PostgreSQL 下可用(开发/生产都是, 见上方数据源)。
   # 测试期的 H2 不支持 VECTOR 类型, 相关能力改由 RagVectorStoreIT(Testcontainers) 覆盖。
   rag:
     enabled: true

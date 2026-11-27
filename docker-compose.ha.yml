@@ -73,7 +73,7 @@ services:
     ports:
       - "8082:8080"
     environment:
-      SPRING_PROFILES_ACTIVE: pg
+      # 不激活任何 profile：数据源已在 application.yml 主配置里（原 pg profile 已并入）
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/dcdr_agent?currentSchema=public
       SPRING_DATASOURCE_USERNAME: dcdr_agent
       SPRING_DATASOURCE_PASSWORD: dcdr_agent

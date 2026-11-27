@@ -10,7 +10,7 @@
 #    更测不出脚本里 JPA 生成不了的部分 —— 如 COMMENT、部分索引(WHERE)、DESC 排序索引,
 #    以及混合检索 FTS 所依赖的 pg_trgm 扩展与 trigram GIN 索引
     #    （该 DDL 已于 2026-10-15 从 v3.2_rag_hybrid_schema.sql 并入 v3.1_schema.sql）。
-#    本 profile 让集成测试走"脚本建表 + JPA update 补齐", 与 application-pg.yml 完全同构。
+#    本 profile 让集成测试走"脚本建表 + JPA update 补齐", 与主配置 application.yml 完全同构。
 #
 #  注意: schema-locations 用 file: 相对路径, 相对工作目录(项目根)。
 #        脚本均为 IF NOT EXISTS 幂等写法, 重复执行安全。
@@ -19,7 +19,7 @@
 spring:
   jpa:
     hibernate:
-      # 与 application-pg.yml 保持一致: 建库脚本是规范来源, JPA 仅补齐脚本未覆盖的部分
+      # 与 application.yml 保持一致: 建库脚本是规范来源, JPA 仅补齐脚本未覆盖的部分
       ddl-auto: update
   sql:
     init:

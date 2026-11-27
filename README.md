@@ -76,7 +76,7 @@ docker ps             # 等 postgres、redis 变成 healthy
 
 ```bash
 mvn -q compile -DskipTests    # 首次会下载依赖
-mvn spring-boot:run           # 默认 profile=pg，连本机 5432
+mvn spring-boot:run           # 默认 profile=local；没有 application-local.yml 时连本机 5432
 ```
 
 看到 `Netty started on port 8080` 即成功。此时：
