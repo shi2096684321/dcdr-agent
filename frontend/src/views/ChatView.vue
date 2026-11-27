@@ -411,6 +411,7 @@
       :model="currentModel"
       :web-search="webSearch"
       :thinking-enabled="thinkingEnabled"
+      :thinking-effort="thinkingEffort"
       :turns="turns"
       :agent-name="currentAgentName"
       :kb-ids="selectedKbIds"
@@ -516,6 +517,7 @@ import { stablePrefixLength } from '@/utils/streamMarkdown'
 import { useMarkdown } from '@/composables/useMarkdown'
 import { useCodeBlock } from '@/composables/useCodeBlock'
 import { useAuthStore } from '@/stores/auth'
+import { useModelStore } from '@/stores/model'
 
 const { renderBubbleHtml } = useMarkdown()
 // 流式正文实时渲染 Markdown(含引用角标), 与最终落库的 MessageBubble 完全一致
@@ -564,6 +566,26 @@ const toolCapable = computed(() => {
 })
 
 const authStore = useAuthStore()
+const modelStore = useModelStore()
+/**
+ * 当前模型可调的思考档位(后端按模型声明: Qwen3.8 是 low/medium/xhigh, OpenAI o 系是 low/medium/high)。
+ * 空数组 = 该模型不支持调档。
+ */
+const currentReasoningEfforts = computed(() => {
+  const m = (props.models || []).find((x) => x.name === props.currentModel)
+  return Array.isArray(m?.reasoningEfforts) ? m.reasoningEfforts : []
+})
+/**
+ * 当前模型的思考强度(在模型列表里按模型设置, 见 ModelPicker)。
+ * <p>不再由父组件传进来: 档位是"模型属性", 换模型就该跟着变; 走 store 能让输入区、
+ * 右侧面板与请求体读到同一份值, 不会出现"面板显示中、实际发的是低"。
+ * <p>换模型后残留的旧档位(如 Qwen 的 xhigh 切到 OpenAI)不属于当前模型, 这里按未设置处理,
+ * 后端也会忽略这种值 —— 两边口径一致, 不会出现"界面显示已设置、实际没发"。
+ */
+const thinkingEffort = computed(() => {
+  const v = modelStore.thinkingEffortOf(props.currentModel)
+  return currentReasoningEfforts.value.includes(v) ? v : ''
+})
 
 const sessions = ref([])
 const currentSessionId = ref(null)
@@ -2199,6 +2221,8 @@ async function send(opts = {}) {
       images: (userMsg.images || []).map(i => i.url),
       webSearch: props.webSearch,
       thinkingEnabled: props.thinkingEnabled,
+      // 档位只在开启思考时有意义(后端关闭优先), 但照原样发: 用户取消再打开不该丢选择
+      thinkingEffort: thinkingEffort.value || undefined,
       // 总是传数组: 空数组 = 用户明确没挂库, 后端据此把会话的挂载一起清掉;
       // 传 undefined 会让后端"沿用会话里挂的", 用户清空后仍会被强制检索
       knowledgeBaseIds: selectedKbIds.value.slice(),

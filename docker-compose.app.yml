@@ -56,6 +56,10 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-sk-demo-key}
       ZHIPU_API_KEY: ${ZHIPU_API_KEY:-demo-key}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-demo-key}
+      MOONSHOT_API_KEY: ${MOONSHOT_API_KEY:-demo-key}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-demo-key}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-demo-key}
+      ARK_API_KEY: ${ARK_API_KEY:-demo-key}
       KLING_API_KEY: ${KLING_API_KEY:-demo-key}
       # 分布式追踪：指向 dcdr-net 内的 zipkin 服务
       ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}

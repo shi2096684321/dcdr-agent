@@ -44,6 +44,14 @@ public class UserModelConfigDTO {
     @Schema(description = "最大输出 token", example = "2000")
     private Integer maxTokens;
 
+    /**
+     * 思考档位声明: {@code auto}(默认, 按 base-url 识别厂商口径) / {@code none}(不能调档) /
+     * 逗号分隔的档位名(如 {@code low,medium,xhigh})。
+     */
+    @Schema(description = "思考档位声明", example = "auto",
+            allowableValues = {"auto", "none", "low,medium,high", "low,medium,xhigh", "low,high,max"})
+    private String thinkingEfforts;
+
     @Schema(description = "是否启用", defaultValue = "true")
     private boolean enabled = true;
 

@@ -68,6 +68,15 @@ public class UserModelConfigEntity implements OwnedEntity {
     @Column(name = "max_tokens")
     private Integer maxTokens;
 
+    /**
+     * 思考档位声明(逗号分隔, 如 {@code low,medium,xhigh})。
+     * <p>{@code null} = 自动(按 base-url 识别到的厂商口径); {@code none} = 用户明确声明该模型不能调档。
+     * 存字符串而不是枚举/固定集合: 档位由模型决定, 平台不该维护一份会过期的全集。
+     */
+    @Schema(description = "思考档位声明(auto/none/逗号分隔档位)", example = "low,medium,xhigh")
+    @Column(name = "thinking_efforts", length = 128)
+    private String thinkingEfforts;
+
     @Schema(description = "是否启用 (禁用则路由时不可用)", defaultValue = "true")
     @Column(nullable = false)
     private boolean enabled = true;

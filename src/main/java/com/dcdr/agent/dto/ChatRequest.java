@@ -24,7 +24,7 @@ public class ChatRequest {
     private String message;
 
     /** 指定模型(可选,不传则用会话默认或系统默认) */
-    @Schema(description = "指定模型名称（可选，不传则用会话默认或系统默认）", example = "openai-chat")
+    @Schema(description = "指定模型名称（可选，不传则用会话默认或系统默认）", example = "deepseek-chat")
     private String model;
 
     /**
@@ -126,6 +126,23 @@ public class ChatRequest {
     private Boolean thinkingEnabled;
 
     /**
+     * 思考强度档位(可选, 仅思考型模型生效)。
+     * <p>语义:
+     * <ul>
+     *   <li>{@code null}/空: 不指定, 走模型默认(Qwen3.8 默认最高档)</li>
+     *   <li>其余: 原样作为厂商的 {@code reasoning_effort} 下发。取值<b>由模型决定</b>,
+     *       不是固定三档 —— Qwen3.8 是 low/medium/xhigh, OpenAI o 系是 low/medium/high,
+     *       以模型列表返回的 {@code reasoningEfforts} 为准</li>
+     * </ul>
+     * <b>与 {@link #thinkingEnabled} 的优先级</b>: {@code false}(关闭)优先, 此时档位被忽略 ——
+     * 关闭是为了"不思考", 再谈想多深没有意义。
+     * <p>不在该模型声明集合里的值会被 Provider 静默忽略(换模型后残留的旧档位不该让整轮对话 400)。
+     */
+    @Schema(description = "思考强度（可选，取值由模型决定，见模型列表的 reasoningEfforts；thinkingEnabled=false 时忽略）",
+            example = "medium")
+    private String thinkingEffort;
+
+    /**
      * 知识库 ID 列表(RAG 检索增强, 可选)。
      * <p>非空时, 后端在调用模型前会从这些知识库检索与用户问题相关的文档片段,
      * 拼装为 system prompt 上下文注入, 使模型基于知识库内容作答。
@@ -223,6 +240,7 @@ public class ChatRequest {
         copy.regenerate = regenerate;
         copy.webSearch = webSearch;
         copy.thinkingEnabled = thinkingEnabled;
+        copy.thinkingEffort = thinkingEffort;
         copy.knowledgeBaseIds = knowledgeBaseIds;
         copy.skillNames = skillNames;
         copy.agentId = agentId;

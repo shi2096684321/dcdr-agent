@@ -15,7 +15,7 @@ import java.util.List;
 public class ModelInfo {
 
     /** 模型唯一标识 */
-    @Schema(description = "模型唯一标识", example = "openai-chat")
+    @Schema(description = "模型唯一标识", example = "deepseek-chat")
     private String name;
     /** 模型类型 */
     @Schema(description = "模型类型", allowableValues = {"CHAT", "IMAGE", "VIDEO", "AUDIO"}, example = "CHAT")
@@ -35,6 +35,14 @@ public class ModelInfo {
     /** 能力标签 */
     @Schema(description = "能力标签", example = "[\"vision\",\"function_calling\"]")
     private List<String> capabilities;
+    /**
+     * 该模型可调的思考强度档位(取值由厂商/型号决定: Qwen3.8 为 low/medium/xhigh,
+     * OpenAI o 系为 low/medium/high)。
+     * <p>空列表 = 这个模型不能按档位调整(前端显示为不可调), 与"支持但用户没设置"是两件事 ——
+     * 后者由请求里 thinkingEffort 为空表示。
+     */
+    @Schema(description = "可调的思考强度档位；空数组表示该模型不支持按档位调整", example = "[\"low\",\"medium\",\"xhigh\"]")
+    private List<String> reasoningEfforts;
     /** 是否启用 */
     @Schema(description = "是否启用")
     private boolean enabled;

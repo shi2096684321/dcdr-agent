@@ -148,3 +148,13 @@ COMMENT ON COLUMN sessions.plan_text IS
 -- =============================================================================
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_messages_session_seq ON messages(session_id, seq);
+
+-- =============================================================================
+-- 用户自定义模型的思考档位声明 (V4.0)
+--   NULL   = 自动: 按 base-url 识别厂商口径(DashScope/OpenAI/DeepSeek 有档位, 其余为空)
+--   'none' = 用户明确声明该模型不能调档(前端强度条置灰)
+--   其余   = 逗号分隔的档位名, 如 'low,medium,xhigh'
+-- 加列用 IF NOT EXISTS 保证脚本可重复执行; ddl-auto=update 也能补列, 但补不出 COMMENT。
+-- =============================================================================
+ALTER TABLE user_model_configs ADD COLUMN IF NOT EXISTS thinking_efforts VARCHAR(128);
+COMMENT ON COLUMN user_model_configs.thinking_efforts IS '思考档位声明: NULL=按端点自动, none=不支持, 其余为逗号分隔档位名';

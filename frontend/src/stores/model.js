@@ -1,15 +1,48 @@
 import { defineStore, acceptHMRUpdate } from 'pinia'
 import { getModels } from '@/api'
 
+/** 每模型思考档位的本地存储键: { "<模型标识>": "low" | "medium" | "xhigh" | ... } */
+const THINKING_EFFORT_KEY = 'dcdr:thinking-effort'
+
+/**
+ * 档位取值由**模型**决定(后端 ModelInfo.reasoningEfforts), 不是平台固定集合, 所以这里不做枚举校验;
+ * 只校验形状(短标识符), 范围由后端按模型判断 —— 不属于该模型的值会被忽略并回到默认。
+ */
+const isValidEffort = (v) => typeof v === 'string' && /^[a-z][a-z0-9_-]{1,15}$/i.test(v)
+
+/**
+ * 读本地档位表。
+ * <p>解析失败/隐私模式禁用 localStorage 时退化成空表 —— 档位是偏好, 丢了只是回到模型默认,
+ * 绝不能因为它让整页模型列表渲染不出来。
+ */
+function readThinkingEfforts() {
+  try {
+    const raw = localStorage.getItem(THINKING_EFFORT_KEY)
+    const map = raw ? JSON.parse(raw) : {}
+    if (!map || typeof map !== 'object') return {}
+    const clean = {}
+    for (const [name, effort] of Object.entries(map)) {
+      if (typeof name === 'string' && isValidEffort(effort)) clean[name] = effort
+    }
+    return clean
+  } catch {
+    return {}
+  }
+}
+
 /**
  * 全局模型列表 store (F-规范)。
  * 模型列表属于跨页面共享数据, 统一在此加载与缓存, 避免各视图重复请求。
+ * <p>每个模型的思考强度也放这里: 它是"模型属性"(跟模型一起被选中/切换),
+ * 且输入区与右侧面板都要读同一份值, 放组件里迟早会两处不一致。
  */
 export const useModelStore = defineStore('model', {
   state: () => ({
     models: [],
     loaded: false,
-    loading: false
+    loading: false,
+    /** 模型标识 → 思考档位(low/medium/high); 不在表里 = 未设置, 走模型默认 */
+    thinkingEfforts: readThinkingEfforts()
   }),
   getters: {
     chatModels: (s) => s.models.filter(m => m.type === 'CHAT'),
@@ -33,6 +66,28 @@ export const useModelStore = defineStore('model', {
         this.loaded = true
       } finally {
         this.loading = false
+      }
+    },
+    /** 某个模型当前的思考档位; 未设置返回 ''(调用方据此不向请求里带字段) */
+    thinkingEffortOf(name) {
+      if (!name) return ''
+      return this.thinkingEfforts[name] || ''
+    },
+    /**
+     * 设置/清除某个模型的思考档位。
+     * @param {string} name   模型标识(name)
+     * @param {string} effort 该模型声明的档位(如 low/medium/xhigh); 传空串表示恢复"跟随模型默认"
+     */
+    setThinkingEffort(name, effort) {
+      if (!name) return
+      const next = { ...this.thinkingEfforts }
+      if (isValidEffort(effort)) next[name] = effort
+      else delete next[name]
+      this.thinkingEfforts = next
+      try {
+        localStorage.setItem(THINKING_EFFORT_KEY, JSON.stringify(next))
+      } catch {
+        // 写不进去(隐私模式/配额满)只影响"下次打开还在不在", 本次会话仍然生效
       }
     },
     /** 默认对话模型名 (优先 isDefault, 否则取第一个对话模型) */

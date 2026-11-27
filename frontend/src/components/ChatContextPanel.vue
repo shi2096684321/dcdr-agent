@@ -19,7 +19,7 @@
       </div>
       <div class="ctx-row">
         <span class="ctx-k">深度思考</span>
-        <span class="ctx-v" :class="{ on: thinkingEnabled }">{{ thinkingEnabled ? '已开启' : '关闭' }}</span>
+        <span class="ctx-v" :class="{ on: thinkingEnabled }">{{ thinkingEnabled ? (effortLabel ? '已开启 · ' + effortLabel : '已开启') : '关闭' }}</span>
       </div>
       <div class="ctx-row">
         <span class="ctx-k">对话消息</span>
@@ -94,12 +94,16 @@
 </template>
 
 <script setup>
-defineProps({
+import { computed } from 'vue'
+
+const props = defineProps({
   /** 面板是否展开; 用 v-model:open 双向绑定 */
   open: { type: Boolean, default: true },
   model: { type: String, default: '' },
   webSearch: { type: Boolean, default: false },
   thinkingEnabled: { type: Boolean, default: false },
+  /** 思考强度档位 low/medium/high; 空串=模型默认 */
+  thinkingEffort: { type: String, default: '' },
   turns: { type: Number, default: 0 },
   agentName: { type: String, default: '' },
   kbIds: { type: Array, default: () => [] },
@@ -112,6 +116,12 @@ defineProps({
 })
 
 defineEmits(['update:open', 'edit-summary', 'clear-summary', 'open-compactions'])
+
+/** 档位中文名; 未选档时为空串, 面板只显示"已开启"。取值由模型决定, 认不出的原样显示 */
+const effortLabel = computed(() => {
+  const text = { low: '低', medium: '中', high: '高', xhigh: '极高', minimal: '极简', max: '最大' }[props.thinkingEffort]
+  return text || props.thinkingEffort || ''
+})
 </script>
 
 <style scoped>

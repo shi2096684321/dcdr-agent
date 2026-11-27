@@ -650,6 +650,15 @@ SELECT session_id, seq, created_at FROM messages
 
 ### 已修复（近期）
 
+- ✅ **模型下拉里自定义模型的「编辑」图标比文字高约 10px**（2026-11-27）：`.um-opt-edit` 用 `float: right`
+  贴右，而 Element Plus 的 `.el-select-dropdown__item` 是 34px 行盒 —— 浮动框对齐的是**行盒顶边**，
+  不是文字中线，图标于是贴顶，和模型名差出一大截（实测约 10px）。
+  修复：整行内容包进 `.model-opt-row`（`display: flex; align-items: center; height: 100%`），
+  图标改 `margin-left: auto` 推到行尾。`height: 100%` 是必需的：只给 `display: flex` 时行容器按内容高度
+  贴在 li 顶部，居中仍不成立。同轮把两个分组里的「对话」「自定义」徽章都删了 —— 分组标题已经写明类别，
+  徽章是重复信息，内联标签又是另一套基线。
+  **防复发**：下拉项里的图标一律由行容器 `align-items: center` 统一，别再用 `float` 给行内元素定位。
+
 - ✅ **用户气泡、回答气泡与底部输入框永远对不齐**（2026-11-27）：三个独立占位叠在一起 ——
   ① 用户消息用 `flex-direction: row-reverse` 把头像挪到右侧，40px 头像 + 14px gap 从右侧吃掉内容列，
   用户气泡列比回答气泡列整体错开 54px（实测 336–762 vs 390–816），谁也不可能同时和输入框对齐；

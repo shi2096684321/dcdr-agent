@@ -70,6 +70,22 @@ public class CircuitBreakerChatProvider implements ChatModelProvider {
     @Override
     public Integer getMaxTokens() { return delegate.getMaxTokens(); }
 
+    /**
+     * 装饰器必须委托(档位声明是"模型属性", 不是调用行为)。
+     * <p>漏了这一条的后果不是少个字段: 接口默认实现返回空列表, 而注册表里存的是本装饰器,
+     * 于是 /api/models 把<b>所有内置模型</b>都报成"不支持调整思考强度", 前端强度条全部置灰 ——
+     * 配在 yml 里的 thinking-efforts 一条都传不出去。
+     */
+    @Override
+    public List<String> getReasoningEfforts() { return delegate.getReasoningEfforts(); }
+
+    /** 同理: 请求体快照由真实 Provider 用自己的组装逻辑产出, 装饰器无法自行拼装 */
+    @Override
+    public String describeWireRequest(ChatRequest request, List<Message> history,
+                                      boolean includeCurrentUser, boolean stream) {
+        return delegate.describeWireRequest(request, history, includeCurrentUser, stream);
+    }
+
     @Override
     public ChatResponse invoke(ChatRequest request, List<Message> history) {
         circuitBreaker.check(delegate.getName());

@@ -188,6 +188,14 @@ public class AgentProperties {
         private String modelI2v;
         private Double temperature;
         private Integer maxTokens;
+        /** 思考强度默认档(如 low/medium/xhigh, 空=不干预走模型默认)。
+         *  取值必须落在 {@link #thinkingEfforts} 的集合里, 否则请求期会被忽略。
+         *  请求里显式带了 thinkingEffort 时以请求为准 —— 这里只是"没选档"时的兜底。 */
+        private String thinkingEffort;
+        /** 该模型可调的思考档位(不同厂商/型号取值不同: Qwen3.8 为 low/medium/xhigh, OpenAI o 系为 low/medium/high)。
+         *  不填=按厂商默认; 显式配 {@code []}=该模型不能调档(前端置灰)。
+         *  这是"按模型来"的真值源, 前端模型列表照它渲染刻度。 */
+        private List<String> thinkingEfforts;
         private String size;
         private List<String> capabilities = new ArrayList<>();
     }

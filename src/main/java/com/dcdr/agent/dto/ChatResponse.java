@@ -15,7 +15,7 @@ public class ChatResponse {
     private String content;
 
     /** 使用的模型 */
-    @Schema(description = "使用的模型名称", example = "openai-chat")
+    @Schema(description = "使用的模型名称", example = "deepseek-chat")
     private String model;
 
     /** 使用的工具(JSON) */

@@ -84,6 +84,12 @@ public class LangChain4jChatProvider implements ChatModelProvider {
     private final Set<String> capabilities;
     /** 本厂商"关闭思考"的请求参数(null=厂商不支持关闭, 忽略用户开关) */
     private final Map<String, Object> thinkingDisableParams;
+    /** 本端点的思考参数方言(不认识=档位与关闭都不下发) */
+    private final ThinkingDialect thinkingDialect;
+    /** 本模型可调的档位(厂商/型号决定, 可被 yml 的 thinking-efforts 覆盖) */
+    private final List<String> reasoningEfforts;
+    /** 模型级默认思考档位(yml 的 thinking-effort); 请求未指定时用它 */
+    private final String defaultThinkingEffort;
 
     public LangChain4jChatProvider(AgentProperties.ModelConfig config) {
         // baseUrl 约定: 框架在 baseUrl 后追加 /chat/completions
@@ -128,31 +134,61 @@ public class LangChain4jChatProvider implements ChatModelProvider {
         this.temperature = config.getTemperature();
         this.maxTokens = config.getMaxTokens();
         this.capabilities = config.getCapabilities() != null ? Set.copyOf(config.getCapabilities()) : Set.of();
-        this.thinkingDisableParams = resolveThinkingDisableParams(config.getBaseUrl());
+        this.thinkingDialect = ThinkingDialect.of(config.getBaseUrl());
+        this.thinkingDisableParams = thinkingDialect.disableParams();
+        this.reasoningEfforts = resolveReasoningEfforts(config, thinkingDialect);
+        this.defaultThinkingEffort = config.getThinkingEffort();
     }
 
     /**
-     * 按 base-url 识别厂商, 返回"关闭思考"的请求参数。
-     * <p>各厂商参数不同(非 OpenAI 标准), 经框架 customParameters 透传:
-     * <ul>
-     *   <li>DashScope(Qwen3 混合推理): {@code enable_thinking=false}</li>
-     *   <li>智谱(GLM-4.5+): {@code thinking={type:disabled}}</li>
-     *   <li>其他(OpenAI/DeepSeek 等): 返回 null, 不干预(DeepSeek-V3 本就不思考,
-     *       deepseek-reasoner 官方不支持关闭)</li>
-     * </ul>
+     * 本模型可调的档位。
+     * <p>优先取 yml 的 {@code thinking-efforts}(不同型号档位不同, 部署方可以精确声明);
+     * 未配置时按厂商取文档口径的默认值。显式配 {@code [none]} 表示"这个模型不能调档"
+     * (例如同一 DashScope 端点下跑的是不支持档位的老模型)。
      */
-    private static Map<String, Object> resolveThinkingDisableParams(String baseUrl) {
-        if (baseUrl == null) {
+    private static List<String> resolveReasoningEfforts(AgentProperties.ModelConfig config, ThinkingDialect dialect) {
+        List<String> configured = config.getThinkingEfforts();
+        if (configured == null) {
+            return dialect.defaultReasoningEfforts();
+        }
+        List<String> cleaned = new ArrayList<>();
+        for (String effort : configured) {
+            if (effort != null && !effort.isBlank()) {
+                String v = effort.trim();
+                if (!cleaned.contains(v)) {
+                    cleaned.add(v);
+                }
+            }
+        }
+        // [none] = 明确声明"该模型不能调档"。用它而不是 [] 是因为空数组在部分绑定路径下
+        // 会被当成"没配置", 从而退回厂商默认 —— 那正好是反的
+        if (cleaned.size() == 1 && "none".equalsIgnoreCase(cleaned.get(0))) {
+            return List.of();
+        }
+        return List.copyOf(cleaned);
+    }
+
+    /**
+     * 本轮实际要下发的思考参数(null=不干预, 走模型默认)。
+     * <p>优先级: 关闭 &gt; 指定档位 &gt; 模型默认。关闭优先是因为"不思考"与"想多深"是互斥的两件事,
+     * 两个参数一起发只会让上游报冲突。
+     * <p>档位不在本模型声明的集合里时<b>静默忽略</b>: 前端不会给出这种组合, 只可能是换模型后残留的旧值
+     * 或直接调接口 —— 这时候"发一个上游不认的档位"必然 400, 不如回到模型默认。
+     */
+    private Map<String, Object> resolveThinkingParams(ChatRequest request) {
+        if (Boolean.FALSE.equals(request.getThinkingEnabled())) {
+            return thinkingDisableParams;
+        }
+        String effort = request.getThinkingEffort() != null && !request.getThinkingEffort().isBlank()
+                ? request.getThinkingEffort().trim() : defaultThinkingEffort;
+        if (effort == null || effort.isBlank()) {
             return null;
         }
-        String url = baseUrl.toLowerCase();
-        if (url.contains("dashscope.aliyuncs.com")) {
-            return Map.of("enable_thinking", false);
+        if (!reasoningEfforts.contains(effort)) {
+            log.debug("[{}] 忽略未声明的思考档位 {} (可选: {})", name, effort, reasoningEfforts);
+            return null;
         }
-        if (url.contains("open.bigmodel.cn")) {
-            return Map.of("thinking", Map.of("type", "disabled"));
-        }
-        return null;
+        return thinkingDialect.effortParams(effort);
     }
 
     @Override
@@ -183,6 +219,11 @@ public class LangChain4jChatProvider implements ChatModelProvider {
     @Override
     public boolean supportsFunctionCalling() {
         return capabilities.contains("function_calling");
+    }
+
+    @Override
+    public List<String> getReasoningEfforts() {
+        return reasoningEfforts;
     }
 
     @Override
@@ -375,12 +416,13 @@ public class LangChain4jChatProvider implements ChatModelProvider {
         if (temp != null) {
             builder.temperature(temp);
         }
-        // 用户级思考开关: false 时注入厂商关闭参数真关闭(省思考 token 与首字延迟);
-        // null/true 不干预走模型默认。customParameters 无 flat 字段, 须走 parameters 对象
+        // 用户级思考控制: false 真关闭(省思考 token 与首字延迟), 否则按档位下发强度参数,
+        // 都没有则不干预走模型默认。customParameters 无 flat 字段, 须走 parameters 对象
         // (框架将 flat 字段与 parameters 逐字段合并, 与 toolSpecifications 等共存无冲突)
-        if (Boolean.FALSE.equals(request.getThinkingEnabled()) && thinkingDisableParams != null) {
+        Map<String, Object> thinkingParams = resolveThinkingParams(request);
+        if (thinkingParams != null) {
             builder.parameters(OpenAiChatRequestParameters.builder()
-                    .customParameters(thinkingDisableParams)
+                    .customParameters(thinkingParams)
                     .build());
         }
         if (request.getToolSpecifications() != null && !request.getToolSpecifications().isEmpty()
@@ -621,8 +663,9 @@ public class LangChain4jChatProvider implements ChatModelProvider {
                 capture.params.put("json_schema", request.getJsonSchema());
             }
         }
-        if (Boolean.FALSE.equals(request.getThinkingEnabled()) && thinkingDisableParams != null) {
-            capture.params.put("customParameters", thinkingDisableParams);
+        Map<String, Object> thinkingParams = resolveThinkingParams(request);
+        if (thinkingParams != null) {
+            capture.params.put("customParameters", thinkingParams);
         }
     }
 

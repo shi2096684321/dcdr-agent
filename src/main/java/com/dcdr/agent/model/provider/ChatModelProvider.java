@@ -60,6 +60,17 @@ public interface ChatModelProvider {
     }
 
     /**
+     * 本模型可调的思考强度档位。
+     * <p>档位名由厂商/型号决定, <b>不是平台统一的固定集合</b>: Qwen3.8 是 low/medium/xhigh,
+     * OpenAI o 系是 low/medium/high。前端模型列表按这份声明渲染刻度, 也据此判断该模型能不能调。
+     *
+     * @return 可调档位; 空列表 = 不支持按档位调整(前端置灰, 请求里的 thinkingEffort 会被忽略)
+     */
+    default List<String> getReasoningEfforts() {
+        return List.of();
+    }
+
+    /**
      * 本 provider 实际发给上游的输出上限(max_tokens)。
      * <p>
      * <b>只用于把"为什么被截断"讲清楚</b>: finish_reason=length 时, 编排层要在提示里报出

@@ -13,6 +13,7 @@ import com.dcdr.agent.entity.UserModelConfigEntity;
 import com.dcdr.agent.model.circuitbreaker.CircuitBreakerChatProvider;
 import com.dcdr.agent.model.circuitbreaker.LlmCircuitBreaker;
 import com.dcdr.agent.model.langchain4j.LangChain4jChatProvider;
+import com.dcdr.agent.model.langchain4j.ThinkingDialect;
 import com.dcdr.agent.model.provider.ChatModelProvider;
 import com.dcdr.agent.repository.UserModelConfigRepository;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -163,6 +165,8 @@ public class UserModelService {
         config.setModel(e.getModel());
         config.setTemperature(e.getTemperature());
         config.setMaxTokens(e.getMaxTokens());
+        // 档位声明与列表接口同源(同一个 resolveEfforts), 否则会出现"列表显示可调、实际不发"
+        config.setThinkingEfforts(resolveEfforts(e.getThinkingEfforts(), e.getBaseUrl()));
         // 与 toModelInfo 的对外口径对齐: 自定义模型是 OpenAI 兼容对话端点, 必须真的把 tools 发出去。
         // 此前漏设导致 supportsFunctionCalling() 恒为 false, Provider 会静默丢弃工具定义 ——
         // 模型拿不到 schema 只能按训练习惯瞎猜参数名(如把 maxResults 猜成 count), 表现为
@@ -194,6 +198,7 @@ public class UserModelService {
         e.setModel(dto.getModel().trim());
         e.setTemperature(dto.getTemperature());
         e.setMaxTokens(dto.getMaxTokens());
+        e.setThinkingEfforts(normalizeEfforts(dto.getThinkingEfforts()));
         if (dto.getMaxTokens() != null && dto.getMaxTokens() < HEALTHY_OUTPUT_TOKENS) {
             // 思考型模型的思维链与正文共用这份预算: 过小会"想完就没了"(正文零输出 + finish_reason=length),
             // 用户只会看到一句没有数字的截断提示, 然后去改"总上下文"—— 那与此毫无关系, 改了也没用
@@ -205,6 +210,48 @@ public class UserModelService {
         if (applyApiKey) {
             e.setApiKeyEncrypted(cipher.encrypt(dto.getApiKey()));
         }
+    }
+
+    /**
+     * 表单值 → 存储值。
+     * <p>{@code auto}/空 → {@code null}(按端点自动识别); {@code none} → 原样存(明确不可调);
+     * 其余按逗号清洗去重后存。
+     */
+    private static String normalizeEfforts(String raw) {
+        if (raw == null || raw.isBlank() || "auto".equalsIgnoreCase(raw.trim())) {
+            return null;
+        }
+        if ("none".equalsIgnoreCase(raw.trim())) {
+            return "none";
+        }
+        List<String> list = parseEfforts(raw);
+        return list.isEmpty() ? "none" : String.join(",", list);
+    }
+
+    /**
+     * 存储值 + base-url → 实际档位列表(列表接口与 Provider 共用, 保证"显示"与"实际下发"一致)。
+     * <p>{@code null}/空 = 按端点取厂商口径; {@code none} = 空列表(不可调); 其余按逗号拆。
+     */
+    private static List<String> resolveEfforts(String stored, String baseUrl) {
+        if (stored == null || stored.isBlank()) {
+            return ThinkingDialect.of(baseUrl).defaultReasoningEfforts();
+        }
+        if ("none".equalsIgnoreCase(stored.trim())) {
+            return List.of();
+        }
+        return List.copyOf(parseEfforts(stored));
+    }
+
+    /** 逗号分隔 → 去空去重; 只留短标识(挡掉空格、中文、以及手滑粘进来的整段说明) */
+    private static List<String> parseEfforts(String raw) {
+        List<String> list = new ArrayList<>();
+        for (String part : raw.split(",")) {
+            String v = part.trim();
+            if (v.matches("[a-zA-Z][a-zA-Z0-9_-]{1,15}") && !list.contains(v)) {
+                list.add(v);
+            }
+        }
+        return list;
     }
 
     private static void validateFields(UserModelConfigDTO dto) {
@@ -232,6 +279,9 @@ public class UserModelService {
         info.setModel(e.getModel());
         info.setLabel(e.getName() != null ? e.getName() : e.getModel());
         info.setCapabilities(List.of("function_calling"));
+        // 档位声明: 用户显式声明优先; 没声明(auto)时按 base-url 识别(DashScope/OpenAI/DeepSeek 有档位,
+        // 中转站与本地端点识别不出 → 空 → 前端置灰, 避免发一个上游不认的字段被 400)
+        info.setReasoningEfforts(resolveEfforts(e.getThinkingEfforts(), e.getBaseUrl()));
         info.setEnabled(e.isEnabled());
         info.setUiMode("chat");
         info.setDefault(false);
@@ -250,6 +300,7 @@ public class UserModelService {
         dto.setHasApiKey(e.getApiKeyEncrypted() != null && !e.getApiKeyEncrypted().isBlank());
         dto.setTemperature(e.getTemperature());
         dto.setMaxTokens(e.getMaxTokens());
+        dto.setThinkingEfforts(e.getThinkingEfforts());
         dto.setEnabled(e.isEnabled());
         dto.setCreatedAt(e.getCreatedAt());
         dto.setUpdatedAt(e.getUpdatedAt());

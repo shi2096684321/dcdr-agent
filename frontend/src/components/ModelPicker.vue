@@ -11,22 +11,31 @@
       <template #prefix>
         <span v-if="currentIcon" class="model-logo trigger-logo" aria-hidden="true" v-html="currentIcon" />
       </template>
-      <el-option-group label="对话模型">
+      <el-option-group label="内置模型">
         <el-option v-for="m in platformChatModels" :key="m.name" :label="m.label" :value="m.name">
-          <span class="model-opt">
-            <span v-if="iconOf(m)" class="model-logo" aria-hidden="true" v-html="iconOf(m)" />
-            <span>{{ m.label }}</span>
-          </span><el-tag size="small" style="margin-left: 8px">对话</el-tag>
+          <!-- 不再挂「对话」徽章: 分组标题已经写了「内置模型」, 徽章是重复信息, 还会和文字基线打架 -->
+          <span class="model-opt-row">
+            <span class="model-opt">
+              <span v-if="iconOf(m)" class="model-logo" aria-hidden="true" v-html="iconOf(m)" />
+              <span>{{ m.label }}</span>
+            </span>
+            <ModelEffortControl :model="m.name" :efforts="m.reasoningEfforts || []" />
+          </span>
         </el-option>
       </el-option-group>
       <el-option-group v-if="customModels.length" label="我的自定义模型">
         <el-option v-for="m in customModels" :key="m.name" :label="m.label" :value="m.name">
-          <span class="model-opt">
-            <span v-if="iconOf(m)" class="model-logo" aria-hidden="true" v-html="iconOf(m)" />
-            <span>{{ m.label }}</span>
-          </span><el-tag size="small" type="warning" style="margin-left: 8px">自定义</el-tag>
-          <!-- 就地编辑: 不必先跳「管理自定义模型」再找那一行。click.stop 阻止 li 的选中逻辑, 否则点编辑会顺带切模型 -->
-          <el-icon class="um-opt-edit" title="编辑这个模型" @click.stop="editCustomModel(m)"><Edit /></el-icon>
+          <!-- 名称与编辑图标必须同处一条 flex 轴线: li 是 34px 行盒, 靠 inline 布局时图标会贴到行盒顶边。
+               分组标题已写明「我的自定义模型」, 不再挂「自定义」徽章 -->
+          <span class="model-opt-row">
+            <span class="model-opt">
+              <span v-if="iconOf(m)" class="model-logo" aria-hidden="true" v-html="iconOf(m)" />
+              <span>{{ m.label }}</span>
+            </span>
+            <ModelEffortControl :model="m.name" :efforts="m.reasoningEfforts || []" />
+            <!-- 就地编辑: 不必先跳「管理自定义模型」再找那一行。click.stop 阻止 li 的选中逻辑, 否则点编辑会顺带切模型 -->
+            <el-icon class="um-opt-edit" title="编辑这个模型" @click.stop="editCustomModel(m)"><Edit /></el-icon>
+          </span>
         </el-option>
       </el-option-group>
       <el-option :value="MANAGE_MODELS" label="管理自定义模型">
@@ -88,6 +97,12 @@
           </el-select>
           <div class="um-tip">模型一次最多能写多少。思考型模型的思考与正文<b>共用</b>这份预算，选小了会「想完就没、正文空白」；拿不准就留在「自动」。</div>
         </el-form-item>
+        <el-form-item label="思考档位">
+          <el-select v-model="umForm.thinkingEfforts" style="width: 100%">
+            <el-option v-for="o in THINKING_EFFORT_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
+          </el-select>
+          <div class="um-tip">决定这个模型在模型列表里能调哪几档（即厂商的 <code>reasoning_effort</code>）。「自动」按 Base URL 识别厂商，识别不出就不可调；明确知道型号支持哪些档位时再手选。</div>
+        </el-form-item>
         <el-form-item label="启用">
           <el-switch v-model="umForm.enabled" />
         </el-form-item>
@@ -105,6 +120,7 @@ import { reactive, ref, computed, watch } from 'vue'
 import { Edit } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useModelStore } from '@/stores/model'
+import ModelEffortControl from '@/components/ModelEffortControl.vue'
 import { useModelIcons } from '@/composables/useModelIcons'
 import { resolveModelBrand } from '@/utils/modelLogo'
 import { getUserModels, createUserModel, updateUserModel, deleteUserModel, extractMessage } from '@/api'
@@ -130,7 +146,9 @@ const PRESETS = [
   { label: '通义千问 (DashScope)', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
   { label: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-plus' },
   { label: 'Kimi (Moonshot)', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
-  { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o' },
+  { label: '百度文心 (千帆)', baseUrl: 'https://qianfan.baidubce.com/v2', model: 'ernie-5.1' },
+  { label: '腾讯混元 (TokenHub)', baseUrl: 'https://tokenhub.tencentmaas.com/v1', model: 'hy4' },
+  { label: 'MiniMax', baseUrl: 'https://api.minimax.cn/v1', model: 'MiniMax-M3.1-Flash' },
   { label: 'Ollama (本地)', baseUrl: 'http://localhost:11434/v1', model: 'llama3' },
   { label: 'SiliconFlow', baseUrl: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3' }
 ]
@@ -178,7 +196,16 @@ const umSaving = ref(false)
 const umPreset = ref('')
 const anyPreset = computed(() => PRESETS.find((p) => p.label === umPreset.value))
 const defaultModelPlaceholder = computed(() => (anyPreset.value ? `如: ${anyPreset.value.model}` : 'deepseek-chat'))
-const umForm = reactive({ id: '', name: '', baseUrl: '', apiKey: '', model: '', temperature: 0.7, limitChoice: 'auto', enabled: true })
+const umForm = reactive({ id: '', name: '', baseUrl: '', apiKey: '', model: '', temperature: 0.7, limitChoice: 'auto', thinkingEfforts: 'auto', enabled: true })
+// 思考档位声明: 与后端 UserModelConfigDTO.thinkingEfforts 同口径('auto' / 'none' / 逗号分隔档位名)。
+// 做成预设项而不是让用户手填逗号串: 档位名是厂商词表, 写错一个字母就等于没配。
+const THINKING_EFFORT_OPTIONS = [
+  { value: 'auto', label: '自动（按 Base URL 识别厂商）' },
+  { value: 'none', label: '不支持（该模型没有思考档位）' },
+  { value: 'low,medium,high', label: '低 / 中 / 高' },
+  { value: 'low,medium,xhigh', label: '低 / 中 / 极高（Qwen3.8）' },
+  { value: 'low,high,max', label: '低 / 高 / 最大（DeepSeek）' }
+]
 // 单次输出上限(max_tokens): 刻意不让用户填数字 —— 这是"模型的输出能力", 不是业务参数,
 // 而填错的后果(正文空白)与那个数字之间没有任何直观联系。做成档位, 与「总上下文」下拉同构。
 const OUTPUT_LIMITS = [
@@ -214,6 +241,7 @@ function emptyUm() {
   umForm.model = ''
   umForm.temperature = 0.7
   umForm.limitChoice = 'auto'
+  umForm.thinkingEfforts = 'auto'
   umForm.enabled = true
 }
 
@@ -249,6 +277,8 @@ function openUmEdit(m) {
     model: m.model,
     temperature: m.temperature,
     limitChoice: m.maxTokens ?? 'auto',
+    // 存量数据没有该字段(null=自动), 回填成 'auto' 才不会出现空白下拉
+    thinkingEfforts: m.thinkingEfforts || 'auto',
     enabled: m.enabled
   })
   umFormVisible.value = true
@@ -288,6 +318,7 @@ async function submitUm() {
       model: umForm.model.trim(),
       temperature: umForm.temperature,
       maxTokens: umForm.limitChoice === 'auto' ? null : umForm.limitChoice,
+      thinkingEfforts: umForm.thinkingEfforts,
       enabled: umForm.enabled
     }
     if (umForm.id) await updateUserModel(umForm.id, payload)
@@ -387,6 +418,17 @@ function deleteUm(m) {
   gap: 6px;
 }
 
+/* 自定义模型行的整行容器: 名称与编辑图标共用一条垂直中线。
+   li 自身是 34px 高的行盒, 元素按 inline 基线摆放时名称在中间、图标却会贴到行盒顶边;
+   height: 100% 让这行撑满 li, align-items: center 才能真正居中 */
+.model-opt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+}
+
 .model-logo {
   display: inline-flex;
   align-items: center;
@@ -460,11 +502,11 @@ function deleteUm(m) {
   gap: 4px;
 }
 
-/* 模型下拉里自定义模型行的「编辑」图标: 右对齐, 平时淡显, 悬停才亮
-   (float 与 margin-left:auto 并列写 —— li 在 Element Plus 各版本里 flex/block 都出现过) */
+/* 模型下拉里自定义模型行的「编辑」图标: 靠右, 平时淡显, 悬停才亮。
+   右侧的自动留白交给 .effort-cell(它在编辑图标左边), 这里不再抢 margin-left:auto ——
+   两个 auto 会把行内空白对半分, 强度条与图标之间出现一道突兀的空档 */
 .um-opt-edit {
-  float: right;
-  margin-left: auto;
+  margin-left: 0;
   color: var(--dcdr-text-3);
   cursor: pointer;
   opacity: 0.55;

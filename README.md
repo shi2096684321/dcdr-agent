@@ -122,8 +122,9 @@ docker compose -f docker-compose.app.yml up -d --build # 2) 应用（含前端�
 
 ### 1.8 想接入真实模型？
 
-在 `.env` 里补上对应厂商的 Key（`DASHSCOPE_API_KEY` / `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` /
-`ZHIPU_API_KEY` / `KLING_API_KEY`），重启后端即可。不配 Key 时接口都能通，但
+在 `.env` 里补上对应厂商的 Key（`DASHSCOPE_API_KEY` / `DEEPSEEK_API_KEY` / `MOONSHOT_API_KEY` /
+`ARK_API_KEY` / `ZHIPU_API_KEY` / `QIANFAN_API_KEY` / `HUNYUAN_API_KEY` / `MINIMAX_API_KEY` /
+`KLING_API_KEY`），重启后端即可。不配 Key 时接口都能通，但
 **对话、向量化、检索、图片生成会调用失败**——这是外部依赖缺失，不是应用缺陷。
 
 ---

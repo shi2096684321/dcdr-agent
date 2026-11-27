@@ -14,7 +14,7 @@ public class ImageRequest {
     @Schema(description = "项目 ID（可选）")
     private String projectId;
     /** 模型名称 */
-    @Schema(description = "模型名称", example = "openai-image", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "模型名称", example = "qwen-image", requiredMode = Schema.RequiredMode.REQUIRED)
     private String model;
     /** 提示词 */
     @Schema(description = "提示词", example = "一只可爱的橘猫", requiredMode = Schema.RequiredMode.REQUIRED)
