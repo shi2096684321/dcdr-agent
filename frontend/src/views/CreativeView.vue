@@ -1162,7 +1162,7 @@ onUnmounted(() => { stopVideoPolling() })
 
 .gen-btn {
   width: 100%; height: 44px; border: none;
-  border-radius: var(--dcdr-radius-pill); font-size: 14.5px; font-weight: 600;
+  border-radius: var(--dcdr-radius-pill); font-size: 14px; font-weight: 600;
   color: #fff; cursor: pointer; letter-spacing: 0.02em;
   box-shadow: 0 6px 22px rgba(46, 167, 255, 0.26);
   transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props);
@@ -1193,7 +1193,7 @@ onUnmounted(() => { stopVideoPolling() })
 .pv-btn {
   height: 30px; padding: 0 14px; border-radius: var(--dcdr-radius-pill);
   border: 1px solid var(--dcdr-border); background: var(--cv-surface); color: var(--dcdr-text-2);
-  font-size: 12.5px; cursor: pointer; white-space: nowrap;
+  font-size: 12px; cursor: pointer; white-space: nowrap;
   transition: 0.18s var(--cv-ease); transition-property: var(--dcdr-transition-props);
 }
 .pv-btn:hover { color: var(--dcdr-text-1); border-color: var(--dcdr-border-strong); background: var(--cv-surface-2); }
@@ -1293,7 +1293,7 @@ onUnmounted(() => { stopVideoPolling() })
 .pv-info {
   flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 9px 20px; border-top: 1px solid var(--dcdr-border);
-  font-family: var(--dcdr-font-mono); font-size: 10.5px; letter-spacing: 0.04em;
+  font-family: var(--dcdr-font-mono); font-size: 11px; letter-spacing: 0.04em;
   color: var(--dcdr-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .pv-info .pi-variant { color: var(--dcdr-text-2); flex: none; }
@@ -1301,8 +1301,8 @@ onUnmounted(() => { stopVideoPolling() })
 /* ===== 胶片条 ===== */
 .filmstrip { flex: none; padding: 14px 20px 18px; border-top: 1px solid var(--dcdr-border); }
 .film-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.film-title { font-size: 12.5px; font-weight: 600; color: var(--dcdr-text-2); }
-.film-count { font-family: var(--dcdr-font-mono); font-size: 10.5px; color: var(--dcdr-accent); font-variant-numeric: tabular-nums; }
+.film-title { font-size: 12px; font-weight: 600; color: var(--dcdr-text-2); }
+.film-count { font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-accent); font-variant-numeric: tabular-nums; }
 .film-nav { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .hist-nav {
   width: 26px; height: 26px; flex-shrink: 0; border: 1px solid var(--dcdr-border);

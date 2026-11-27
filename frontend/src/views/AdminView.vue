@@ -5,12 +5,7 @@
       <el-tab-pane label="系统概览" name="stats">
         <SkeletonState v-if="statsLoading" variant="stats" :rows="8" />
         <div v-else class="stats-grid">
-          <div class="stat-card" v-for="item in statCards" :key="item.label">
-            <div class="stat-info">
-              <div class="stat-value">{{ item.value }}</div>
-              <div class="stat-label">{{ item.label }}</div>
-            </div>
-          </div>
+          <StatCard v-for="item in statCards" :key="item.label" :label="item.label">{{ item.value }}</StatCard>
         </div>
       </el-tab-pane>
 
@@ -35,7 +30,7 @@
             </template>
           </el-table-column>
           <el-table-column prop="createdAt" label="注册时间" min-width="160">
-            <template #default="{ row }"><span class="cell-mono">{{ formatDate(row.createdAt) }}</span></template>
+            <template #default="{ row }"><span class="cell-mono">{{ fmtDateTime(row.createdAt) }}</span></template>
           </el-table-column>
           <el-table-column label="操作" width="220" fixed="right">
             <template #default="{ row }">
@@ -49,7 +44,7 @@
           </el-table-column>
           <template #empty>
             <ErrorState v-if="usersError" :message="usersError" @retry="loadUsers" />
-            <span v-else>暂无数据</span>
+            <EmptyState v-else size="sm" icon="search" title="没有匹配的用户" hint="换个关键字，或清空搜索条件" />
           </template>
         </el-table>
         <el-pagination
@@ -75,7 +70,7 @@
         <SkeletonState v-if="auditLoading && !auditLogs.length" variant="table" :rows="8" :columns="5" />
         <el-table v-else :data="auditLogs" stripe style="width:100%">
           <el-table-column prop="createdAt" label="时间" min-width="160">
-            <template #default="{ row }">{{ formatDate(row.createdAt) }}</template>
+            <template #default="{ row }">{{ fmtDateTime(row.createdAt) }}</template>
           </el-table-column>
           <el-table-column prop="userId" label="用户 ID" min-width="160" show-overflow-tooltip />
           <el-table-column prop="action" label="动作" min-width="140">
@@ -89,7 +84,7 @@
           <el-table-column prop="detail" label="详情" min-width="240" show-overflow-tooltip />
           <template #empty>
             <ErrorState v-if="auditError" :message="auditError" @retry="loadAuditLogs" />
-            <span v-else>暂无数据</span>
+            <EmptyState v-else size="sm" icon="search" title="没有匹配的审计记录" hint="放宽时间范围或清空筛选条件" />
           </template>
         </el-table>
         <el-pagination
@@ -158,7 +153,10 @@ import { adminGetStats, adminListUsers, adminUpdateUser, adminResetPassword, adm
 import { extractMessage } from '@/api'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
+import StatCard from '@/components/StatCard.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import { useLoadError } from '@/composables/useLoadError'
+import { fmtDateTime } from '@/utils/format'
 
 const activeTab = ref('stats')
 // 用户列表 / 审计日志各有一份失败态(两个页签各自加载)
@@ -333,11 +331,6 @@ function resetAuditFilter() {
   loadAuditLogs()
 }
 
-function formatDate(s) {
-  if (!s) return '-'
-  const d = new Date(s)
-  return d.toLocaleString('zh-CN', { hour12: false })
-}
 
 onMounted(() => {
   loadStats()
@@ -356,15 +349,14 @@ onMounted(() => {
 .admin-tabs :deep(.el-tabs__content) { padding: 18px 24px 24px; }
 .toolbar { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
 .stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.stat-info { display: flex; flex-direction: column-reverse; gap: 7px; }
-.stat-card { display: flex; flex-direction: column; gap: 7px; padding: 16px; background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); }
-.stat-info { flex: 1; }
-.stat-value { font-family: var(--dcdr-font-mono); font-size: 24px; font-weight: 700; letter-spacing: -0.5px; color: var(--dcdr-text-1); }
-.stat-label { font-family: var(--dcdr-font-mono); font-size: 10.5px; letter-spacing: 1px; color: var(--dcdr-text-3); }
+
+@media (max-width: 1280px) {
+  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .cell-role { font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-2); }
 .cell-role.admin { color: var(--dcdr-danger); }
 .cell-status { font-family: var(--dcdr-font-mono); font-size: 10px; }
 .cell-status.on { color: var(--dcdr-success); }
 .cell-status.off { color: var(--dcdr-warning); }
-.cell-mono { font-family: var(--dcdr-font-mono); font-size: 10.5px; color: var(--dcdr-text-3); }
+.cell-mono { font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-text-3); }
 </style>

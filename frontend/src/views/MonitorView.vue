@@ -1,9 +1,7 @@
 <template>
   <div class="monitor-mode">
-    <div class="monitor-header">
-      <h2>监控与成本</h2>
-      <p class="subtitle">工作流执行监控 / LLM token 成本统计 / 配额使用情况 / 回答反馈 (V3.0-beta F-34 / F-39, V3.1 F-48)</p>
-    </div>
+    <PageHeader block title="监控与成本"
+                subtitle="工作流执行监控 / LLM token 成本统计 / 配额使用情况 / 回答反馈" />
 
     <div class="toolbar">
       <el-select v-model="days" size="small" style="width:130px" @change="reloadAll">
@@ -50,50 +48,26 @@
         <div class="quota-item">
           <div class="q-label">今日</div>
           <el-progress :percentage="dailyPercent" :status="dailyPercent >= 100 ? 'exception' : undefined" />
-          <div class="q-text">{{ fmt(quota.dailyUsed) }} / {{ quota.dailyLimit ? fmt(quota.dailyLimit) : '不限' }}</div>
+          <div class="q-text">{{ fmtCompact(quota.dailyUsed) }} / {{ quota.dailyLimit ? fmtCompact(quota.dailyLimit) : '不限' }}</div>
         </div>
         <div class="quota-item">
           <div class="q-label">本月</div>
           <el-progress :percentage="monthlyPercent" :status="monthlyPercent >= 100 ? 'exception' : undefined" />
-          <div class="q-text">{{ fmt(quota.monthlyUsed) }} / {{ quota.monthlyLimit ? fmt(quota.monthlyLimit) : '不限' }}</div>
+          <div class="q-text">{{ fmtCompact(quota.monthlyUsed) }} / {{ quota.monthlyLimit ? fmtCompact(quota.monthlyLimit) : '不限' }}</div>
         </div>
       </div>
     </div>
 
     <!-- 执行监控卡片 -->
     <div class="stat-cards">
-      <div class="stat-card">
-        <div class="s-value">{{ overview ? overview.totalExecutions : '-' }}</div>
-        <div class="s-label">总执行次数</div>
-      </div>
-      <div class="stat-card success">
-        <div class="s-value">{{ overview?.successCount ?? '-' }}</div>
-        <div class="s-label">成功</div>
-      </div>
-      <div class="stat-card danger">
-        <div class="s-value">{{ overview?.failedCount ?? '-' }}</div>
-        <div class="s-label">失败</div>
-      </div>
-      <div class="stat-card warn">
-        <div class="s-value">{{ overview?.pausedCount ?? '-' }}</div>
-        <div class="s-label">暂停待审批</div>
-      </div>
-      <div class="stat-card">
-        <div class="s-value">{{ overview ? (overview.successRate == null ? '-' : (overview.successRate * 100).toFixed(1) + '%') : '-' }}</div>
-        <div class="s-label">成功率</div>
-      </div>
-      <div class="stat-card">
-        <div class="s-value">{{ overview && overview.avgDurationMs != null ? (overview.avgDurationMs / 1000).toFixed(1) + 's' : '-' }}</div>
-        <div class="s-label">平均耗时</div>
-      </div>
-      <div class="stat-card">
-        <div class="s-value">{{ cost ? fmt(cost.totalTokens) : '-' }}</div>
-        <div class="s-label">总 Token</div>
-      </div>
-      <div class="stat-card">
-        <div class="s-value">{{ cost ? fmt(cost.callCount) : '-' }}</div>
-        <div class="s-label">LLM 调用次数</div>
-      </div>
+      <StatCard label="总执行次数">{{ overview ? overview.totalExecutions : '-' }}</StatCard>
+      <StatCard label="成功" tone="success">{{ overview?.successCount ?? '-' }}</StatCard>
+      <StatCard label="失败" tone="danger">{{ overview?.failedCount ?? '-' }}</StatCard>
+      <StatCard label="暂停待审批" tone="warn">{{ overview?.pausedCount ?? '-' }}</StatCard>
+      <StatCard label="成功率">{{ overview ? (overview.successRate == null ? '-' : (overview.successRate * 100).toFixed(1) + '%') : '-' }}</StatCard>
+      <StatCard label="平均耗时">{{ overview && overview.avgDurationMs != null ? (overview.avgDurationMs / 1000).toFixed(1) + 's' : '-' }}</StatCard>
+      <StatCard label="总 Token">{{ cost ? fmtCompact(cost.totalTokens) : '-' }}</StatCard>
+      <StatCard label="LLM 调用次数">{{ cost ? fmtCompact(cost.callCount) : '-' }}</StatCard>
     </div>
 
     <div class="charts">
@@ -104,13 +78,13 @@
           <div v-for="d in dailyRows" :key="d.date" class="bar-row">
             <span class="bar-date">{{ d.date.slice(5) }}</span>
             <div class="bar-track">
-              <div class="bar-fill in" :style="{ width: pct(d.inputTokens) }" :title="'输入 ' + fmt(d.inputTokens)"></div>
-              <div class="bar-fill out" :style="{ width: pct(d.outputTokens) }" :title="'输出 ' + fmt(d.outputTokens)"></div>
+              <div class="bar-fill in" :style="{ width: pct(d.inputTokens) }" :title="'输入 ' + fmtCompact(d.inputTokens)"></div>
+              <div class="bar-fill out" :style="{ width: pct(d.outputTokens) }" :title="'输出 ' + fmtCompact(d.outputTokens)"></div>
             </div>
-            <span class="bar-val">{{ fmt(d.totalTokens) }}</span>
+            <span class="bar-val">{{ fmtCompact(d.totalTokens) }}</span>
           </div>
         </div>
-        <div v-else class="empty-tip">窗口内暂无用量记录</div>
+        <EmptyState v-else size="sm" title="窗口内暂无用量记录" />
       </div>
 
       <!-- 按模型用量 -->
@@ -123,10 +97,10 @@
               <div class="bar-fill in" :style="{ width: pctModel(m.inputTokens) }"></div>
               <div class="bar-fill out" :style="{ width: pctModel(m.outputTokens) }"></div>
             </div>
-            <span class="bar-val">{{ fmt(m.totalTokens) }}</span>
+            <span class="bar-val">{{ fmtCompact(m.totalTokens) }}</span>
           </div>
         </div>
-        <div v-else class="empty-tip">窗口内暂无用量记录</div>
+        <EmptyState v-else size="sm" title="窗口内暂无用量记录" />
       </div>
     </div>
 
@@ -147,31 +121,22 @@
           <template #default="{ row }">{{ row.avgDurationMs == null ? '-' : (row.avgDurationMs / 1000).toFixed(1) + 's' }}</template>
         </el-table-column>
         <el-table-column label="Token" width="100">
-          <template #default="{ row }">{{ fmt(row.totalTokens) }}</template>
+          <template #default="{ row }">{{ fmtCompact(row.totalTokens) }}</template>
         </el-table-column>
         <el-table-column label="最近执行" min-width="150">
-          <template #default="{ row }">{{ fmtTime(row.lastExecutedAt) }}</template>
+          <template #default="{ row }">{{ fmtDateTime(row.lastExecutedAt) }}</template>
         </el-table-column>
       </el-table>
-      <div v-if="!overview?.byWorkflow?.length" class="empty-tip">窗口内暂无工作流执行记录</div>
+      <EmptyState v-if="!overview?.byWorkflow?.length" size="sm" title="窗口内暂无工作流执行记录" />
     </div>
 
     <!-- LLM 服务调用与熔断 (F-40.2/F-40.4, 内置监控面板) -->
     <div class="chart-card">
       <div class="c-title">LLM 服务调用与熔断</div>
       <div class="stat-cards">
-        <div class="stat-card">
-          <div class="s-value">{{ llm ? llm.totalCalls : '-' }}</div>
-          <div class="s-label">LLM 调用总数</div>
-        </div>
-        <div class="stat-card" :class="{ danger: (llm?.totalErrors || 0) > 0 }">
-          <div class="s-value">{{ llm ? llm.totalErrors : '-' }}</div>
-          <div class="s-label">失败总数</div>
-        </div>
-        <div class="stat-card" :class="{ danger: (llm?.overallErrorRate || 0) > 0.05 }">
-          <div class="s-value">{{ llm ? (llm.overallErrorRate * 100).toFixed(1) + '%' : '-' }}</div>
-          <div class="s-label">总体失败率</div>
-        </div>
+        <StatCard label="LLM 调用总数">{{ llm ? llm.totalCalls : '-' }}</StatCard>
+        <StatCard label="失败总数" :tone="(llm?.totalErrors || 0) > 0 ? 'danger' : 'default'">{{ llm ? llm.totalErrors : '-' }}</StatCard>
+        <StatCard label="总体失败率" :tone="(llm?.overallErrorRate || 0) > 0.05 ? 'danger' : 'default'">{{ llm ? (llm.overallErrorRate * 100).toFixed(1) + '%' : '-' }}</StatCard>
       </div>
       <el-table :data="llmRows" size="small" style="margin-top: 12px">
         <el-table-column prop="provider" label="模型" min-width="150">
@@ -197,7 +162,7 @@
           </template>
         </el-table-column>
       </el-table>
-      <div v-if="!llmRows.length" class="empty-tip">暂无 LLM 调用记录（发一条对话后出现）</div>
+      <EmptyState v-if="!llmRows.length" size="sm" title="暂无 LLM 调用记录（发一条对话后出现）" />
     </div>
 
     </template>
@@ -230,26 +195,11 @@
         </template>
         <template v-else>
         <div class="stat-cards">
-          <div class="stat-card">
-            <div class="s-value">{{ costReport ? fmt(costReport.totalTokens) : '-' }}</div>
-            <div class="s-label">总 Token</div>
-          </div>
-          <div class="stat-card">
-            <div class="s-value">{{ costReport ? fmt(costReport.inputTokens) : '-' }}</div>
-            <div class="s-label">输入 Token</div>
-          </div>
-          <div class="stat-card">
-            <div class="s-value">{{ costReport ? fmt(costReport.outputTokens) : '-' }}</div>
-            <div class="s-label">输出 Token</div>
-          </div>
-          <div class="stat-card">
-            <div class="s-value">{{ costReport ? costReport.callCount : '-' }}</div>
-            <div class="s-label">调用次数</div>
-          </div>
-          <div class="stat-card" :class="{ warn: costReport && !costReport.costDataAvailable }">
-            <div class="s-value">{{ costReport && costReport.costDataAvailable ? money(costReport.totalCost) : '—' }}</div>
-            <div class="s-label">金额合计</div>
-          </div>
+          <StatCard label="总 Token">{{ costReport ? fmtCompact(costReport.totalTokens) : '-' }}</StatCard>
+          <StatCard label="输入 Token">{{ costReport ? fmtCompact(costReport.inputTokens) : '-' }}</StatCard>
+          <StatCard label="输出 Token">{{ costReport ? fmtCompact(costReport.outputTokens) : '-' }}</StatCard>
+          <StatCard label="调用次数">{{ costReport ? costReport.callCount : '-' }}</StatCard>
+          <StatCard label="金额合计" :tone="costReport && !costReport.costDataAvailable ? 'warn' : 'default'">{{ costReport && costReport.costDataAvailable ? money(costReport.totalCost) : '—' }}</StatCard>
         </div>
 
         <el-alert v-if="costReport && !costReport.costDataAvailable" type="info" :closable="false" show-icon
@@ -270,14 +220,14 @@
               <div v-for="p in trendRows" :key="p.period" class="bar-row">
                 <span class="bar-date">{{ p.period }}</span>
                 <div class="bar-track">
-                  <div class="bar-fill in" :style="{ width: pctTrend(p.inputTokens) }" :title="'输入 ' + fmt(p.inputTokens)"></div>
-                  <div class="bar-fill out" :style="{ width: pctTrend(p.outputTokens) }" :title="'输出 ' + fmt(p.outputTokens)"></div>
+                  <div class="bar-fill in" :style="{ width: pctTrend(p.inputTokens) }" :title="'输入 ' + fmtCompact(p.inputTokens)"></div>
+                  <div class="bar-fill out" :style="{ width: pctTrend(p.outputTokens) }" :title="'输出 ' + fmtCompact(p.outputTokens)"></div>
                 </div>
-                <span class="bar-val">{{ fmt(p.totalTokens) }}</span>
+                <span class="bar-val">{{ fmtCompact(p.totalTokens) }}</span>
                 <span class="bar-money">{{ money(p.cost) }}</span>
               </div>
             </div>
-            <div v-else class="empty-tip">窗口内暂无用量记录</div>
+            <EmptyState v-else size="sm" title="窗口内暂无用量记录" />
           </div>
 
           <!-- 模型成本占比 -->
@@ -294,11 +244,11 @@
                   <div class="bar-fill in" :style="{ width: pctCostModel(m.inputTokens) }"></div>
                   <div class="bar-fill out" :style="{ width: pctCostModel(m.outputTokens) }"></div>
                 </div>
-                <span class="bar-val">{{ fmt(m.totalTokens) }}</span>
+                <span class="bar-val">{{ fmtCompact(m.totalTokens) }}</span>
                 <span class="bar-money">{{ ratioText(m) }}</span>
               </div>
             </div>
-            <div v-else class="empty-tip">窗口内暂无用量记录</div>
+            <EmptyState v-else size="sm" title="窗口内暂无用量记录" />
           </div>
         </div>
 
@@ -317,13 +267,13 @@
             </el-table-column>
             <el-table-column prop="calls" label="调用" width="90" />
             <el-table-column label="Token" width="110">
-              <template #default="{ row }">{{ fmt(row.totalTokens) }}</template>
+              <template #default="{ row }">{{ fmtCompact(row.totalTokens) }}</template>
             </el-table-column>
             <el-table-column label="金额(元)" width="120">
               <template #default="{ row }">{{ money(row.cost) }}</template>
             </el-table-column>
           </el-table>
-          <div v-if="!(costReport?.byUser || []).length" class="empty-tip">窗口内暂无用户维度数据</div>
+          <EmptyState v-if="!(costReport?.byUser || []).length" size="sm" title="窗口内暂无用户维度数据" />
         </div>
 
         <!-- 调用来源 -->
@@ -337,13 +287,13 @@
             <el-table-column prop="sourceLabel" label="来源" width="140" />
             <el-table-column prop="calls" label="调用" width="100" />
             <el-table-column label="Token" width="130">
-              <template #default="{ row }">{{ fmt(row.totalTokens) }}</template>
+              <template #default="{ row }">{{ fmtCompact(row.totalTokens) }}</template>
             </el-table-column>
             <el-table-column label="金额(元)" width="130">
               <template #default="{ row }">{{ money(row.cost) }}</template>
             </el-table-column>
           </el-table>
-          <div v-if="!(costReport?.bySource || []).length" class="empty-tip">窗口内暂无来源维度数据</div>
+          <EmptyState v-if="!(costReport?.bySource || []).length" size="sm" title="窗口内暂无来源维度数据" />
         </div>
         </template>
       </el-tab-pane>
@@ -370,22 +320,10 @@
       </div>
 
       <div class="stat-cards">
-        <div class="stat-card">
-          <div class="s-value">{{ stats ? stats.total : '-' }}</div>
-          <div class="s-label">反馈总数</div>
-        </div>
-        <div class="stat-card success">
-          <div class="s-value">{{ stats ? stats.up : '-' }}</div>
-          <div class="s-label">点赞</div>
-        </div>
-        <div class="stat-card danger">
-          <div class="s-value">{{ stats ? stats.down : '-' }}</div>
-          <div class="s-label">点踩</div>
-        </div>
-        <div class="stat-card" :class="{ warn: stats && stats.total > 0 && stats.satisfaction < 0.8 }">
-          <div class="s-value">{{ stats ? (stats.satisfaction * 100).toFixed(1) + '%' : '-' }}</div>
-          <div class="s-label">好评率</div>
-        </div>
+        <StatCard label="反馈总数">{{ stats ? stats.total : '-' }}</StatCard>
+        <StatCard label="点赞" tone="success">{{ stats ? stats.up : '-' }}</StatCard>
+        <StatCard label="点踩" tone="danger">{{ stats ? stats.down : '-' }}</StatCard>
+        <StatCard label="好评率" :tone="stats && stats.total > 0 && stats.satisfaction < 0.8 ? 'warn' : 'default'">{{ stats ? (stats.satisfaction * 100).toFixed(1) + '%' : '-' }}</StatCard>
       </div>
 
       <div class="charts" style="margin-top: 16px">
@@ -402,7 +340,7 @@
               <span class="bar-val">{{ d.total }}</span>
             </div>
           </div>
-          <div v-else class="empty-tip">窗口内暂无反馈</div>
+          <EmptyState v-else size="sm" title="窗口内暂无反馈" />
         </div>
 
         <!-- 点踩原因分布 -->
@@ -417,7 +355,7 @@
               <span class="reason-count">{{ r.count }}</span>
             </div>
           </div>
-          <div v-else class="empty-tip">窗口内暂无点踩记录</div>
+          <EmptyState v-else size="sm" title="窗口内暂无点踩记录" />
         </div>
       </div>
 
@@ -435,7 +373,7 @@
           </template>
         </el-table-column>
       </el-table>
-      <div v-if="!stats?.modelStats?.length" class="empty-tip">窗口内暂无反馈</div>
+      <EmptyState v-if="!stats?.modelStats?.length" size="sm" title="窗口内暂无反馈" />
     </div>
 
     <!-- 反馈明细: 差评列表就是待处理的坏 case 清单 -->
@@ -450,7 +388,7 @@
       </div>
       <el-table :data="fbList?.content || []" size="small">
         <el-table-column label="时间" width="160">
-          <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+          <template #default="{ row }">{{ fmtDateTime(row.createdAt) }}</template>
         </el-table-column>
         <el-table-column label="评价" width="76">
           <template #default="{ row }">
@@ -492,7 +430,7 @@
           </template>
         </el-table-column>
       </el-table>
-      <div v-if="!fbList?.content?.length" class="empty-tip">窗口内暂无反馈记录（在对话里点「赞 / 踩」后出现）</div>
+      <EmptyState v-if="!fbList?.content?.length" size="sm" title="窗口内暂无反馈记录（在对话里点「赞 / 踩」后出现）" />
       <el-pagination v-if="(fbList?.totalElements || 0) > 0" small background
                      layout="prev, pager, next, total" :total="fbList.totalElements"
                      :page-size="fbPageSize" :current-page="fbPage + 1" @current-change="onFbPage"
@@ -517,6 +455,10 @@ import { useModelStore } from '@/stores/model'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
+import PageHeader from '@/components/PageHeader.vue'
+import StatCard from '@/components/StatCard.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import { fmtCompact, fmtDateTime } from '@/utils/format'
 
 const authStore = useAuthStore()
 const modelStore = useModelStore()
@@ -562,13 +504,6 @@ const cbType = (s) => (s === 'OPEN' ? 'danger' : s === 'HALF_OPEN' ? 'warning' :
 
 const pct = (v) => Math.min(90, (v / maxTotal.value) * 90) + '%'
 const pctModel = (v) => Math.min(90, (v / maxModelTotal.value) * 90) + '%'
-const fmt = (v) => {
-  const n = Number(v || 0)
-  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M'
-  if (n >= 1000) return (n / 1000).toFixed(1) + 'k'
-  return String(n)
-}
-const fmtTime = (t) => (t ? new Date(t).toLocaleString('zh-CN') : '-')
 
 const dailyPercent = computed(() => {
   if (!quota.value || !quota.value.dailyLimit) return 0
@@ -751,8 +686,9 @@ onMounted(() => {
 
 <style scoped>
 .monitor-mode { flex: 1; overflow-y: auto; padding: 24px 28px; background: var(--dcdr-bg-subtle); display: flex; flex-direction: column; gap: 16px; }
-.monitor-header h2 { margin: 0 0 3px; font-size: 15px; font-weight: 600; color: var(--dcdr-text-1); }
-.subtitle { margin: 0; font-size: 11.5px; color: var(--dcdr-text-3); line-height: 1.6; }
+.subtitle { margin: 0; font-size: 11px; color: var(--dcdr-text-3); line-height: 1.6; }
+/* 本页用 gap 排版，页头不再自带下边距，否则叠成 30px */
+.monitor-mode > .ph { margin-bottom: 0; }
 .toolbar { display: flex; align-items: center; gap: 10px; }
 
 .quota-card { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px; padding: 16px 20px; }
@@ -762,14 +698,18 @@ onMounted(() => {
 .q-text { font-size: 12px; color: var(--dcdr-text-3); margin-top: 4px; }
 
 .stat-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.stat-card { display: flex; flex-direction: column-reverse; gap: 7px; padding: 15px 16px; background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); }
-.stat-card .s-value { font-family: var(--dcdr-font-mono); font-size: 23px; font-weight: 700; letter-spacing: -0.5px; color: var(--dcdr-text-1); }
-.stat-card .s-label { font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.8px; color: var(--dcdr-text-3); }
-.stat-card.success .s-value { color: var(--dcdr-success); }
-.stat-card.danger .s-value { color: var(--dcdr-danger); }
-.stat-card.warn .s-value { color: var(--dcdr-warning); }
+
+/* 窄屏：统计卡 4 → 2 列，图表上下堆叠；否则数字被压到换行 */
+@media (max-width: 1280px) {
+  .stat-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* 卡片外观在 StatCard 里，这里只管排布 */
 
 .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+@media (max-width: 1280px) {
+  .charts { grid-template-columns: 1fr; }
+}
 .chart-card { background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); padding: 16px 18px; }
 .c-title { font-weight: 600; font-size: 14px; color: var(--dcdr-text-1); margin-bottom: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .c-sub { font-size: 13px; font-weight: 600; color: var(--dcdr-text-2); margin-bottom: 10px; }
@@ -783,7 +723,6 @@ onMounted(() => {
 .bar-fill.in { background: linear-gradient(90deg, var(--dcdr-accent), #8b9cf5); border-radius: 6px 0 0 6px; }
 .bar-fill.out { background: linear-gradient(90deg, var(--dcdr-accent-2), #9d78c9); border-radius: 0 6px 6px 0; }
 .bar-val { width: 56px; font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-2); flex-shrink: 0; }
-.empty-tip { text-align: center; color: var(--dcdr-text-3); padding: 32px 0; line-height: 1.8; font-size: 13px; }
 
 /* ===== V3.1 F-48 回答反馈看板 ===== */
 .bar-fill.up { background: linear-gradient(90deg, var(--dcdr-success), #95d475); border-radius: 6px 0 0 6px; }
@@ -796,7 +735,7 @@ onMounted(() => {
 .reason-count { width: 40px; font-size: 12px; color: var(--dcdr-text-2); flex-shrink: 0; }
 .fb-bad { color: var(--dcdr-danger); font-weight: 600; }
 .fb-tag { margin-right: 4px; margin-bottom: 2px; }
-.fb-comment { font-size: 12.5px; color: var(--dcdr-text-2); word-break: break-word; }
+.fb-comment { font-size: 12px; color: var(--dcdr-text-2); word-break: break-word; }
 .fb-dim { font-size: 12px; color: var(--dcdr-text-3); }
 
 /* ===== V3.1 F-44.2 成本分析页签 ===== */

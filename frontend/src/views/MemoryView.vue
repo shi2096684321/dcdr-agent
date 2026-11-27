@@ -1,17 +1,18 @@
 <template>
   <div class="memory-mode">
-    <div class="memory-header">
-      <h2>长期记忆</h2>
-      <p class="subtitle">
-        跨会话生效的记忆。用户级记忆对所有专家通用；专家级记忆仅在该专家下生效，冲突时以专家级为准。
-        记忆只在相关内容出现时作为背景注入，不会主动复述。
-      </p>
-      <!-- 与知识库的分工: 两者都会进上下文, 用户会问"这条该放哪" —— 在这里给出判据, 而不是靠猜 -->
-      <p class="subtitle scope-tip">
-        这里放<b>关于你的稳定结论</b>：偏好、习惯、纠正、长期在做的事（一条一结论，越短越好）。
-        <b>成篇资料请放进「知识库」</b> —— 那里保留原文、按需检索引用，不需要你先总结成一句话。
-      </p>
-    </div>
+    <PageHeader block title="长期记忆">
+      <template #subtitle>
+        <p class="subtitle">
+          跨会话生效的记忆。用户级记忆对所有专家通用；专家级记忆仅在该专家下生效，冲突时以专家级为准。
+          记忆只在相关内容出现时作为背景注入，不会主动复述。
+        </p>
+        <!-- 与知识库的分工: 两者都会进上下文, 用户会问"这条该放哪" —— 在这里给出判据, 而不是靠猜 -->
+        <p class="subtitle scope-tip">
+          这里放<b>关于你的稳定结论</b>：偏好、习惯、纠正、长期在做的事（一条一结论，越短越好）。
+          <b>成篇资料请放进「知识库」</b> —— 那里保留原文、按需检索引用，不需要你先总结成一句话。
+        </p>
+      </template>
+    </PageHeader>
 
     <div class="toolbar">
       <el-button type="primary" size="small" @click="openCreate">新增记忆</el-button>
@@ -64,21 +65,21 @@
             {{ m.sourceKindLabel }}
           </el-tag>
           <span class="mc-importance">重要度 {{ Number(m.importance).toFixed(2) }}</span>
-          <span class="mc-time">{{ formatTime(m.updatedAt) }}</span>
+          <span class="mc-time">{{ fmtDateTime(m.updatedAt) }}</span>
         </div>
         <div class="mc-content">{{ m.content }}</div>
         <div class="mc-meta">
           <span v-if="m.topic">触发键: <b>{{ m.topic }}</b></span>
           <span v-if="m.tags && m.tags.length">标签: {{ m.tags.join(' / ') }}</span>
           <span v-if="m.hitCount">
-            已命中 {{ m.hitCount }} 次<span v-if="m.lastHitAt">（最近 {{ formatTime(m.lastHitAt) }}）</span>
+            已命中 {{ m.hitCount }} 次<span v-if="m.lastHitAt">（最近 {{ fmtDateTime(m.lastHitAt) }}）</span>
           </span>
           <!-- 之前 lastHitAt 有值却从不展示: 它是判断"这条还有没有用"的直接依据 -->
           <span v-else class="mc-never-hit" title="创建后从未被召回进上下文 —— 可能是触发键不对，也可能确实用不上">
             从未命中
           </span>
           <span v-if="m.expiresAt">
-            到期: {{ formatTime(m.expiresAt) }}
+            到期: {{ fmtDateTime(m.expiresAt) }}
             <!-- 过期后会被定时任务归档(不再参与召回) —— 标出来, 否则用户只会觉得"这条怎么不生效了" -->
             <el-tag v-if="isExpired(m)" size="small" type="warning" effect="plain">已过期</el-tag>
           </span>
@@ -215,6 +216,8 @@ import { AUTO_EXTRACT_CHOICE, MEMORY_ORIGIN } from '@/constants/enums'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
+import PageHeader from '@/components/PageHeader.vue'
+import { fmtDateTime } from '@/utils/format'
 
 // 类型选项: note 里的「常驻 / 按需触发」对应后端 MemoryType.resident(), 让用户理解注入行为
 const TYPE_OPTIONS = [
@@ -253,10 +256,6 @@ function typeTag(t) {
   return ({ PROFILE: 'primary', PREFERENCE: 'success', FEEDBACK: 'danger', PROJECT: 'warning', REFERENCE: 'info' })[t] || 'info'
 }
 
-function formatTime(t) {
-  if (!t) return ''
-  try { return new Date(t).toLocaleString('zh-CN') } catch { return t }
-}
 
 /** 日期 → 后端 LocalDateTime 字面量 (yyyy-MM-ddTHH:mm:ss)。
  *  不能用 toISOString()：它带 Z 与时区偏移，LocalDateTime 无法反序列化。 */
@@ -488,11 +487,9 @@ onMounted(() => {
 <style scoped>
 /* flex:1 + overflow-y:auto: 根容器自行滚动(父级 .app-main 为 overflow:hidden, 不加则内容超高被裁剪无法下滑) */
 .memory-mode { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 18px 24px 20px; }
-.memory-header { margin-bottom: 14px; }
-.memory-header h2 { margin: 0 0 3px; font-size: 15px; font-weight: 600; color: var(--dcdr-text-1); }
-.subtitle { margin: 0; font-size: 11.5px; color: var(--dcdr-text-3); line-height: 1.6; }
+.subtitle { margin: 0; font-size: 11px; color: var(--dcdr-text-3); line-height: 1.6; }
 /* 与知识库的选用指引: 常驻可见, 但只做一行小字, 不再用色块强调 —— 它解释的是边界, 不是告警 */
-.scope-tip { margin: 5px 0 0; padding: 0; font-size: 11.5px; color: var(--dcdr-text-3); background: none; line-height: 1.6; }
+.scope-tip { margin: 5px 0 0; padding: 0; font-size: 11px; color: var(--dcdr-text-3); background: none; line-height: 1.6; }
 .scope-tip b { color: var(--dcdr-text-2); font-weight: 500; }
 
 .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
@@ -532,7 +529,7 @@ onMounted(() => {
 .ms-stats .auto-switch { display: inline-flex; align-items: center; gap: 6px; }
 .ms-stats .auto-label { font-size: 10px; color: var(--dcdr-text-2); }
 .ms-stats .auto-label.auto-on { color: var(--dcdr-success); }
-.ms-stats .auto-note { font-size: 9.5px; color: var(--dcdr-text-3); }
+.ms-stats .auto-note { font-size: 10px; color: var(--dcdr-text-3); }
 .memory-card { background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); padding: 13px 14px; transition: border-color .18s, background .18s; }
 .memory-card:hover { border-color: var(--dcdr-accent-line); }
 
@@ -542,7 +539,7 @@ onMounted(() => {
 .mc-never-hit { font-size: 11px; color: var(--dcdr-text-3); }
 .mc-importance { font-size: 11px; color: var(--dcdr-text-3); }
 .mc-time { font-size: 11px; color: var(--dcdr-text-3); margin-left: auto; }
-.mc-content { font-size: 12.5px; color: var(--dcdr-text-1); line-height: 1.65; word-break: break-word; white-space: pre-wrap; }
+.mc-content { font-size: 12px; color: var(--dcdr-text-1); line-height: 1.65; word-break: break-word; white-space: pre-wrap; }
 .mc-meta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 7px; font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.2px; color: var(--dcdr-text-3); }
 .mc-meta b { color: var(--dcdr-text-2); font-weight: 500; }
 .mc-ops {
@@ -552,7 +549,7 @@ onMounted(() => {
 /* 全局把文字按钮压成了 0 内边距的纯文本, 卡片里需要一点点击热区, 但仍不抢正文注意力。
    颜色必须显式声明: is-text 按钮继承的是 EP 的 regular 文字色, 深色主题下会偏暗。 */
 .mc-ops :deep(.el-button.is-text) {
-  height: 24px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; font-weight: 400;
+  height: 24px; padding: 0 8px; border-radius: 6px; font-size: 11px; font-weight: 400;
   color: var(--dcdr-text-2);
 }
 .mc-ops :deep(.el-button.is-text:hover) { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
@@ -561,7 +558,7 @@ onMounted(() => {
 .mc-ops :deep(.el-button.is-text.el-button--danger) { color: var(--dcdr-danger); }
 
 /* 常驻标记: 等宽小字 + 左侧圆点, 替代原来的实心红块 */
-.mc-flag { display: inline-flex; align-items: center; gap: 4px; font-family: var(--dcdr-font-mono); font-size: 9.5px; letter-spacing: 0.4px; }
+.mc-flag { display: inline-flex; align-items: center; gap: 4px; font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.4px; }
 .mc-flag::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .mc-flag.pinned { color: var(--dcdr-accent-soft); }
 

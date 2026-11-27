@@ -176,7 +176,7 @@
         </el-table-column>
         <el-table-column prop="changeNote" label="变更说明" min-width="150" />
         <el-table-column label="时间" min-width="150">
-          <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+          <template #default="{ row }">{{ fmtDateTime(row.createdAt) }}</template>
         </el-table-column>
         <el-table-column label="操作" width="80">
           <template #default="{ row }">
@@ -196,6 +196,7 @@ import {
   getWorkflowVersions, rollbackWorkflowVersion, getAgents, extractMessage
 } from '@/api'
 import { registerUnsavedGuard, confirmLeave } from '@/utils/unsavedGuard'
+import { fmtDateTime } from '@/utils/format'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 
@@ -286,7 +287,6 @@ const nodeSub = (n) => {
   if (n.type === 'approval') return '人工审批门禁'
   return '合并汇聚'
 }
-const fmtTime = (t) => (t ? new Date(t).toLocaleString('zh-CN') : '-')
 
 function nodeCenter(n, side) {
   const x = side === 'out' ? n.position.x + NODE_W : n.position.x
@@ -566,7 +566,7 @@ onMounted(bootstrap)
 .dag-mode { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--dcdr-bg-subtle); }
 .dag-header { padding: 16px 24px 0; }
 .dag-header h2 { margin: 0 0 2px; font-size: 15px; font-weight: 600; color: var(--dcdr-text-1); }
-.subtitle { margin: 0; font-size: 11.5px; color: var(--dcdr-text-3); line-height: 1.6; }
+.subtitle { margin: 0; font-size: 11px; color: var(--dcdr-text-3); line-height: 1.6; }
 .dag-toolbar { display: flex; align-items: center; gap: 10px; padding: 12px 24px; }
 .dag-body { flex: 1; display: flex; min-height: 0; margin: 0 24px 20px; gap: 12px; }
 
@@ -576,7 +576,7 @@ onMounted(bootstrap)
   font-size: 13px; color: var(--dcdr-text-2); margin-bottom: 6px; border: 1px dashed transparent; }
 .p-item:hover { background: var(--dcdr-bg-subtle); border-color: var(--dcdr-border); }
 .p-icon { width: 16px; height: 16px; flex: none; }
-.p-text { font-size: 12.5px; color: var(--dcdr-text-2); }
+.p-text { font-size: 12px; color: var(--dcdr-text-2); }
 .p-item:hover .p-text { color: var(--dcdr-text-1); }
 .p-hint { margin-top: 12px; font-size: 12px; color: var(--dcdr-text-3); line-height: 1.8; }
 
@@ -597,8 +597,8 @@ onMounted(bootstrap)
 .node-box.selected { stroke: var(--dcdr-accent); stroke-width: 1.5; filter: drop-shadow(0 0 14px var(--dcdr-accent-wash)); }
 .node-box.linking { stroke-dasharray: 6 3; }
 .node-icon { color: var(--dcdr-accent); }
-.node-type { font-family: var(--dcdr-font-mono); font-size: 8.5px; letter-spacing: 0.6px; fill: var(--dcdr-text-3); }
-.node-name { font-size: 12.5px; font-weight: 500; fill: var(--dcdr-text-1); }
+.node-type { font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.6px; fill: var(--dcdr-text-3); }
+.node-name { font-size: 12px; font-weight: 500; fill: var(--dcdr-text-1); }
 .node-sub { font-size: 10px; fill: var(--dcdr-text-3); }
 .anchor { fill: var(--dcdr-accent); cursor: crosshair; opacity: 0.5; transition: opacity 0.15s; }
 .node:hover .anchor { opacity: 1; }
@@ -614,7 +614,7 @@ onMounted(bootstrap)
 .pi-merge { color: var(--dcdr-success); }
 .edge-path { stroke: var(--dcdr-accent); stroke-opacity: 0.45; }
 .edge-path.selected { stroke: var(--dcdr-danger); stroke-opacity: 1; stroke-width: 2; }
-.edge-label { font-family: var(--dcdr-font-mono); font-size: 9.5px; fill: var(--dcdr-text-3); }
+.edge-label { font-family: var(--dcdr-font-mono); font-size: 10px; fill: var(--dcdr-text-3); }
 .anchor:hover { r: 8; }
 .edge { cursor: pointer; }
 .edge:hover path { stroke: var(--dcdr-danger); }

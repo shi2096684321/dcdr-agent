@@ -64,7 +64,7 @@ defineEmits(['retry'])
 .es-message {
   margin: 0;
   max-width: 420px;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.6;
   color: var(--dcdr-text-3);
   word-break: break-all;

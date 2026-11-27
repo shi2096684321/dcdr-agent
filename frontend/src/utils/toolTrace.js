@@ -154,14 +154,6 @@ export function execBadge(name, result) {
   return null
 }
 
-/** 毫秒 → 人读的耗时（<1s 用 ms，其余保留一位小数秒） */
-export function formatCost(ms) {
-  if (ms == null || !Number.isFinite(Number(ms))) return ''
-  const n = Number(ms)
-  if (n < 1000) return n + 'ms'
-  return (n / 1000).toFixed(1) + 's'
-}
-
 /** 工具调用项 → 时间线里的工具段落（历史消息只有"已完成"这一种状态） */
 function toToolSegment(t) {
   return {

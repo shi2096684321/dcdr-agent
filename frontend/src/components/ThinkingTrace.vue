@@ -78,7 +78,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useMarkdown } from '@/composables/useMarkdown'
 import { useCodeBlock } from '@/composables/useCodeBlock'
-import { clipText, describeTool, execBadge, formatCost, prettyArgs } from '@/utils/toolTrace'
+import { clipText, describeTool, execBadge, prettyArgs } from '@/utils/toolTrace'
+import { fmtDuration } from '@/utils/format'
 
 const props = defineProps({
   /** 时间线段落：{kind:'reason', text} | {kind:'tool', name, args, result, status, ms, opId} | {kind:'note', text} */
@@ -135,7 +136,7 @@ const view = computed(() => props.segments.map((seg) => {
     label: info.label,
     target: info.target,
     icon: info.icon,
-    cost: formatCost(seg.ms),
+    cost: fmtDuration(seg.ms),
     // 命令步骤多一个小标(退出码/超时/拒绝): 命令是"撤不回"的操作, 结果状态必须不用展开就能看见。
     // 执行中不解析: 那时 result 还没到, 解析出来是空标, 只会闪一下
     exec: status === 'running' ? null : execBadge(seg.name, seg.result),
@@ -199,7 +200,7 @@ watch(tail, () => {
   border: none;
   cursor: pointer;
   text-align: left;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--dcdr-text-2);
 }
 .tt-head:hover { background: var(--dcdr-hover); }
@@ -208,7 +209,7 @@ watch(tail, () => {
 .tt-mark svg { width: 13px; height: 13px; }
 .tt-title { font-weight: 600; color: var(--dcdr-text-1); }
 .is-live .tt-title { color: var(--dcdr-accent); }
-.tt-meta { font-size: 11.5px; color: var(--dcdr-text-3); }
+.tt-meta { font-size: 11px; color: var(--dcdr-text-3); }
 .tt-meta + .tt-meta::before { content: '·'; margin-right: 6px; }
 .tt-chevron { width: 14px; height: 14px; margin-left: auto; color: var(--dcdr-text-3); transition: transform 0.2s var(--dcdr-ease); }
 .tt.is-open .tt-chevron { transform: rotate(180deg); }
@@ -236,15 +237,15 @@ watch(tail, () => {
 .tt-reason :deep(p) { margin: 4px 0; }
 .tt-reason :deep(ul), .tt-reason :deep(ol) { margin: 4px 0; padding-left: 20px; }
 .tt-reason :deep(li) { margin: 2px 0; }
-.tt-reason :deep(code) { background: var(--dcdr-bg-subtle); padding: 1px 6px; border-radius: 4px; font-size: 12.5px; }
+.tt-reason :deep(code) { background: var(--dcdr-bg-subtle); padding: 1px 6px; border-radius: 4px; font-size: 12px; }
 /* 代码块内的 <code> 让位给语法高亮 */
 .tt-reason :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; }
 .tt-reason :deep(a) { color: var(--dcdr-accent); }
-.tt-note { font-size: 12.5px; color: var(--dcdr-text-3); padding: 4px 0 4px 12px; }
+.tt-note { font-size: 12px; color: var(--dcdr-text-3); padding: 4px 0 4px 12px; }
 
 /* 思考里的代码块：复制/运行预览按钮照旧可用（与正文同一套 useCodeBlock 逻辑） */
 .tt-reason :deep(.code-block) { margin: 8px 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--dcdr-code-border); }
-.tt-reason :deep(.code-block pre) { margin: 0; padding: 12px; background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); overflow-x: auto; font-size: 12.5px; }
+.tt-reason :deep(.code-block pre) { margin: 0; padding: 12px; background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); overflow-x: auto; font-size: 12px; }
 .tt-reason :deep(.code-block-bar) { display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: var(--dcdr-code-bar); border-bottom: 1px solid var(--dcdr-code-border); }
 .tt-reason :deep(.code-lang) { font-size: 11px; color: var(--dcdr-code-dim); font-family: var(--dcdr-font-mono); }
 .tt-reason :deep(.code-actions) { margin-left: auto; display: flex; gap: 6px; }
@@ -266,7 +267,7 @@ watch(tail, () => {
   border-radius: 8px;
   cursor: pointer;
   text-align: left;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--dcdr-text-2);
 }
 .tt-tool-row:hover { background: var(--dcdr-hover); }
@@ -275,7 +276,7 @@ watch(tail, () => {
 .tt-tool-label { font-weight: 600; color: var(--dcdr-text-1); flex: none; }
 .tt-tool-target {
   font-family: var(--dcdr-font-mono);
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--dcdr-text-2);
   background: var(--dcdr-bg-subtle);
   border-radius: 5px;
@@ -288,7 +289,7 @@ watch(tail, () => {
 /* 命令步骤的退出码小标: 等宽小字, 成功用次级色、失败用警示色 —— 它是"能不能信这轮结果"的第一眼信息 */
 .tt-exec {
   flex: none; padding: 0 5px; border-radius: 4px;
-  font-family: var(--dcdr-font-mono); font-size: 10.5px;
+  font-family: var(--dcdr-font-mono); font-size: 11px;
   color: var(--dcdr-text-2); background: var(--dcdr-bg-subtle);
 }
 .tt-exec.bad { color: var(--dcdr-danger); }
@@ -308,7 +309,7 @@ watch(tail, () => {
   border: 1px solid var(--dcdr-border);
   border-radius: 6px;
   font-family: var(--dcdr-font-mono);
-  font-size: 11.5px;
+  font-size: 11px;
   line-height: 1.55;
   color: var(--dcdr-text-2);
   white-space: pre-wrap;
@@ -318,7 +319,7 @@ watch(tail, () => {
 }
 .tt-undo {
   margin-top: 8px;
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--dcdr-text-2);
   background: var(--dcdr-surface);
   border: 1px solid var(--dcdr-border);
@@ -329,7 +330,7 @@ watch(tail, () => {
 .tt-undo:hover { color: var(--dcdr-accent); border-color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 
 /* 实时提示 */
-.tt-live { display: flex; align-items: center; gap: 7px; padding: 6px 0 2px 2px; font-size: 12.5px; color: var(--dcdr-text-2); }
+.tt-live { display: flex; align-items: center; gap: 7px; padding: 6px 0 2px 2px; font-size: 12px; color: var(--dcdr-text-2); }
 
 /* 旋转圈：思考中与"正在执行"共用 */
 .tt-spin {

@@ -33,7 +33,7 @@
             <div class="tc-title" :title="s.title">{{ displayTitle(s) }}</div>
             <div class="tc-meta">
               <span class="src-tag" :class="s.source">{{ sourceLabel(s.source) }}</span>
-              <span class="time">{{ formatDate(s.createdAt) }}</span>
+              <span class="time">{{ fmtDateTime(s.createdAt) }}</span>
             </div>
           </div>
         </div>
@@ -66,7 +66,7 @@
             <!-- 最后一条是 user 消息 = Agent 还没回, 就是"执行中"最直接的证据 -->
             <el-tag v-if="executing" size="small" type="warning" effect="plain">执行中</el-tag>
             <span v-if="ownerLabel(current)" class="owner">{{ ownerLabel(current) }}</span>
-            <span class="created">{{ formatDate(current.createdAt) }}</span>
+            <span class="created">{{ fmtDateTime(current.createdAt) }}</span>
           </div>
           <div class="tc-toolbar-right">
             <el-button size="small" :loading="msgLoading" @click="loadMessages(current.id)">重新加载</el-button>
@@ -138,7 +138,7 @@ import CodePreviewModal from '@/components/CodePreviewModal.vue'
 import { getSessions, getMessages, deleteSession } from '@/api/chat'
 import { getScheduledTasks } from '@/api/scheduledTasks'
 import { getWorkflows } from '@/api/workflows'
-import { formatDate } from '@/utils/format'
+import { fmtDateTime } from '@/utils/format'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
@@ -432,7 +432,7 @@ watch(() => props.initialSessionId, async (sid) => {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .tc-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--dcdr-text-3); margin-top: 4px; }
-.src-tag { padding: 0 5px; border-radius: 4px; font-size: 10.5px; line-height: 16px; }
+.src-tag { padding: 0 5px; border-radius: 4px; font-size: 11px; line-height: 16px; }
 .src-tag.schedule { color: #b7791f; background: rgba(214, 158, 46, 0.14); }
 .src-tag.workflow { color: var(--dcdr-text-3); background: var(--dcdr-hover); }
 .empty-tip { text-align: center; color: var(--dcdr-text-3); font-size: 13px; padding: 40px 14px; line-height: 1.9; }

@@ -2634,21 +2634,21 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .cmp-item { padding: 10px 0 10px 12px; margin-left: 3px; border-left: 2px solid var(--dcdr-border); }
 .cmp-top { display: flex; align-items: center; gap: 8px; }
 .cmp-evt {
-  font-size: 10.5px; padding: 1px 7px; border-radius: 999px;
+  font-size: 11px; padding: 1px 7px; border-radius: 999px;
   border: 1px solid var(--dcdr-border); color: var(--dcdr-text-2);
 }
 .cmp-evt.evt-compacted { color: var(--dcdr-accent-soft); border-color: var(--dcdr-accent-line); }
 .cmp-evt.evt-degraded { color: var(--dcdr-warning); border-color: var(--dcdr-warning); }
 .cmp-evt.evt-invalidated { color: var(--dcdr-danger); border-color: var(--dcdr-danger); }
-.cmp-time { font-size: 10.5px; color: var(--dcdr-text-3); }
+.cmp-time { font-size: 11px; color: var(--dcdr-text-3); }
 .cmp-meta {
   display: flex; flex-wrap: wrap; gap: 10px; margin-top: 5px;
   font-size: 11px; color: var(--dcdr-text-2);
 }
-.cmp-reason { margin: 5px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--dcdr-text-3); }
+.cmp-reason { margin: 5px 0 0; font-size: 11px; line-height: 1.6; color: var(--dcdr-text-3); }
 .cmp-empty { padding: 40px 0; text-align: center; font-size: 12px; line-height: 2; color: var(--dcdr-text-3); }
 
-.new-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 36px; color: var(--dcdr-accent-soft); font-size: 12.5px; font-weight: 500; cursor: pointer; border-radius: var(--dcdr-radius-inner); border: 1px solid var(--dcdr-accent-line); background: var(--dcdr-accent-wash); transition: background 0.2s ease, border-color 0.2s ease; }
+.new-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 36px; color: var(--dcdr-accent-soft); font-size: 12px; font-weight: 500; cursor: pointer; border-radius: var(--dcdr-radius-inner); border: 1px solid var(--dcdr-accent-line); background: var(--dcdr-accent-wash); transition: background 0.2s ease, border-color 0.2s ease; }
 .new-btn:hover { background: var(--dcdr-active); border-color: var(--dcdr-accent); }
 .new-icon { width: 14px; height: 14px; flex: none; }
 /* 搜索框: label 包 input, 点图标也能聚焦; focus-within 才亮边框, 平时保持安静 */
@@ -2660,9 +2660,9 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .search-clear { flex: none; width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; cursor: pointer; color: var(--dcdr-text-2); background: var(--dcdr-hover); }
 .search-clear:hover { color: var(--dcdr-text-1); }
 /* 分组标签: 等宽小字, 与标题形成层级; 首个分组不留上边距, 否则列表顶部会空一块 */
-.session-group { padding: 8px 6px 4px; font-family: var(--dcdr-font-mono); font-size: 9.5px; letter-spacing: 0.6px; color: var(--dcdr-text-3); }
+.session-group { padding: 8px 6px 4px; font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.6px; color: var(--dcdr-text-3); }
 .session-group:first-child { padding-top: 2px; }
-.session-empty { padding: 18px 10px; text-align: center; font-size: 11.5px; line-height: 1.7; color: var(--dcdr-text-3); }
+.session-empty { padding: 18px 10px; text-align: center; font-size: 11px; line-height: 1.7; color: var(--dcdr-text-3); }
 .session-list { flex: 1; overflow-y: auto; padding: 12px 10px; }
 .session-list::-webkit-scrollbar { width: 4px; }
 .session-list::-webkit-scrollbar-thumb { background: var(--dcdr-bg); border-radius: 4px; }
@@ -2733,9 +2733,9 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .quick-card:hover { border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); transform: translateY(-1px); }
 .quick-icon { width: 18px; height: 18px; flex: none; color: var(--dcdr-accent); }
 .quick-text { display: flex; flex-direction: column; gap: 2px; }
-.quick-text b { font-size: 12.5px; font-weight: 500; color: var(--dcdr-text-1); }
-.quick-text i { font-size: 10.5px; font-style: normal; color: var(--dcdr-text-3); }
-.welcome-hint { margin-top: 22px; font-family: var(--dcdr-font-mono); font-size: 9.5px; letter-spacing: 0.2px; color: var(--dcdr-text-3); }
+.quick-text b { font-size: 12px; font-weight: 500; color: var(--dcdr-text-1); }
+.quick-text i { font-size: 11px; font-style: normal; color: var(--dcdr-text-3); }
+.welcome-hint { margin-top: 22px; font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.2px; color: var(--dcdr-text-3); }
 
 /* 提问卡片: 已并入消息正文列(由 MessageBubble 的插槽渲染), 只负责与上下文的间距 */
 .ask-slot { margin: 4px 0 12px; }
@@ -2777,8 +2777,8 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .pstep.active .pstep-no { background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); box-shadow: 0 0 0 4px var(--dcdr-accent-wash); }
 .pstep.done .pstep-no { background: linear-gradient(135deg, var(--dcdr-success) 0%, color-mix(in srgb, var(--dcdr-success) 70%, #000) 100%); }
 .pstep-text { display: flex; flex-direction: column; line-height: 1.35; }
-.pstep-text b { font-size: 13.5px; color: var(--dcdr-text-1); }
-.pstep-text i { font-size: 11.5px; color: var(--dcdr-text-3); font-style: normal; }
+.pstep-text b { font-size: 13px; color: var(--dcdr-text-1); }
+.pstep-text i { font-size: 11px; color: var(--dcdr-text-3); font-style: normal; }
 /* 思考中动画: 等待首个内容块期间显示(替代原先的单个闪烁光标)。
    三个圆点依次弹跳 + 文字渐变扫光, 让"模型正在工作"这件事在长时间准备阶段(记忆召回/检索/路由)可见 */
 .msg-thinking { display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 12px; background: var(--dcdr-accent-wash); border: 1px solid var(--dcdr-accent-wash); }

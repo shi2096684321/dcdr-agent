@@ -61,13 +61,13 @@
               <div class="card-meta">
                 {{ a.profession || a.model || '默认模型' }} · {{ (a.kbIds && a.kbIds.length) ? a.kbIds.length + ' 知识库' : '无知识库' }}
               </div>
-              <div class="card-meta dim">更新于 {{ relTime(a.updatedAt) }}</div>
+              <div class="card-meta dim">更新于 {{ fmtRelative(a.updatedAt) }}</div>
             </div>
           </div>
           <ErrorState v-else-if="loadError" :message="loadError" @retry="loadAgents" />
-          <div v-else-if="!loading" class="empty-tip">
-            暂无专家<br/>点击右上角「新建专家」开始，或去模板库克隆一个
-          </div>
+          <EmptyState v-else-if="!loading" class="empty-tip" icon="list"
+                      title="还没有专家"
+                      hint="点右上角「新建专家」从零配置，或去模板库克隆一个现成的" />
         </div>
 
         <!-- 右栏: 技能 + 运行概览 -->
@@ -101,7 +101,7 @@
             </div>
             <div class="stat-row">
               <span class="stat-label">最近一次调用</span>
-              <span class="stat-value">{{ stats.lastCallAt ? relTime(stats.lastCallAt) : '—' }}</span>
+              <span class="stat-value">{{ stats.lastCallAt ? fmtRelative(stats.lastCallAt) : '—' }}</span>
             </div>
           </div>
         </aside>
@@ -123,9 +123,9 @@
             </div>
             <el-button size="small" type="primary" plain @click="cloneAgent(t)">克隆为我的专家</el-button>
           </div>
-          <div v-if="!templates.length && !templatesLoading" class="empty-tip">
-            暂无预设模板
-          </div>
+          <EmptyState v-if="!templates.length && !templatesLoading" class="empty-tip" icon="file"
+                      title="暂无预设模板"
+                      hint="模板由管理员预置；现在也可以直接「新建专家」自己配一个" />
         </div>
       </div>
     </div>
@@ -291,7 +291,7 @@
           <template #default="{ row }">{{ row.changeNote || '—' }}</template>
         </el-table-column>
         <el-table-column label="时间" width="150">
-          <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+          <template #default="{ row }">{{ fmtDateTime(row.createdAt) }}</template>
         </el-table-column>
         <el-table-column label="操作" width="76" fixed="right">
           <template #default="{ row }">
@@ -310,7 +310,7 @@
       <div v-if="diff" class="diff-box">
         <div class="diff-head">
           <span>v{{ diff.leftVersion }} → v{{ diff.rightVersion }}</span>
-          <span class="diff-sub">{{ fmtTime(diff.leftCreatedAt) }} → {{ fmtTime(diff.rightCreatedAt) }}</span>
+          <span class="diff-sub">{{ fmtDateTime(diff.leftCreatedAt) }} → {{ fmtDateTime(diff.rightCreatedAt) }}</span>
         </div>
         <div v-if="changedFields.length" class="diff-list">
           <div v-for="f in changedFields" :key="f.field" class="diff-row">
@@ -344,7 +344,9 @@ import {
 } from '@/api'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import { useLoadError } from '@/composables/useLoadError'
+import { fmtCompact, fmtDateTime, fmtRelative } from '@/utils/format'
 
 const emit = defineEmits(['go-skills'])
 
@@ -438,25 +440,7 @@ function ownerLabel(agent) {
   return userNames.value[agent.userId] || agent.userId
 }
 
-/** 相对时间: 卡片上的"更新于 x 小时前" */
-function relTime(t) {
-  if (!t) return '—'
-  const d = new Date(t).getTime()
-  if (Number.isNaN(d)) return '—'
-  const min = Math.floor((Date.now() - d) / 60000)
-  if (min < 1) return '刚刚'
-  if (min < 60) return `${min} 分钟前`
-  const h = Math.floor(min / 60)
-  if (h < 24) return `${h} 小时前`
-  const day = Math.floor(h / 24)
-  if (day < 30) return `${day} 天前`
-  return new Date(t).toLocaleDateString('zh-CN')
-}
 
-function fmtTokens(n) {
-  if (n >= 1000) return (n / 1000).toFixed(1) + 'k'
-  return String(n)
-}
 
 async function loadAgents() {
   loading.value = true
@@ -538,7 +522,7 @@ async function loadUsage() {
       tokens += Number(l.totalInTokens || 0) + Number(l.totalOutTokens || 0)
     }
     stats.llmCalls = calls
-    stats.tokens = list.length ? fmtTokens(tokens) : ''
+    stats.tokens = list.length ? fmtCompact(tokens) : ''
   } catch (e) {
     console.warn('[AgentView] 加载调用统计失败:', e)
   }
@@ -549,19 +533,11 @@ function goSkills() {
   emit('go-skills')
 }
 
-function selectAgent(id) {
-  currentAgentId.value = id
-  activeTab.value = 'detail'
-}
-
 function switchToTemplates() {
   activeTab.value = 'templates'
   if (!templates.value.length) loadTemplates()
 }
 
-function onTabChange(tab) {
-  if (tab === 'templates' && !templates.value.length) loadTemplates()
-}
 
 /** 点卡片看详情 */
 function openAgentDetail(a) {
@@ -792,10 +768,6 @@ async function doRollback(row) {
   }
 }
 
-/** 时间展示 (后端 LocalDateTime 无时区, 直接本地化即可) */
-function fmtTime(t) {
-  return t ? new Date(t).toLocaleString('zh-CN') : '—'
-}
 
 onMounted(() => {
   // 确保全局模型列表已加载 (modelStore 内部幂等, 已加载则无副作用)
@@ -820,7 +792,7 @@ onMounted(() => {
 .seg { display: flex; gap: 4px; padding: 3px; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-pill); }
 .seg-item {
   height: 26px; line-height: 26px; padding: 0 14px; border-radius: var(--dcdr-radius-pill);
-  font-size: 12.5px; color: var(--dcdr-text-3); cursor: pointer; user-select: none;
+  font-size: 12px; color: var(--dcdr-text-3); cursor: pointer; user-select: none;
   transition: background 0.15s, color 0.15s;
 }
 .seg-item:hover { color: var(--dcdr-text-1); }
@@ -829,7 +801,7 @@ onMounted(() => {
 .back-btn {
   display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px 0 6px;
   border: 1px solid var(--dcdr-border); background: transparent; color: var(--dcdr-text-2);
-  border-radius: var(--dcdr-radius-inner); font-size: 12.5px; cursor: pointer;
+  border-radius: var(--dcdr-radius-inner); font-size: 12px; cursor: pointer;
   transition: color 0.15s, border-color 0.15s;
 }
 .back-btn svg { width: 14px; height: 14px; }
@@ -837,7 +809,7 @@ onMounted(() => {
 .plain-btn {
   height: 32px; padding: 0 14px; border-radius: var(--dcdr-radius-inner);
   border: 1px solid var(--dcdr-border); background: transparent;
-  color: var(--dcdr-text-2); font-size: 12.5px; cursor: pointer; white-space: nowrap;
+  color: var(--dcdr-text-2); font-size: 12px; cursor: pointer; white-space: nowrap;
   transition: color 0.15s, border-color 0.15s;
 }
 .plain-btn:hover { color: var(--dcdr-text-1); border-color: var(--dcdr-border-strong); }
@@ -852,7 +824,7 @@ onMounted(() => {
 .topbar-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--dcdr-text-1); font-size: 13px; }
 .topbar-search input::placeholder { color: var(--dcdr-text-3); }
 .topbar-spacer { flex: 1; }
-.agent-count { font-family: var(--dcdr-font-mono); font-size: 10.5px; letter-spacing: 0.5px; color: var(--dcdr-text-3); white-space: nowrap; }
+.agent-count { font-family: var(--dcdr-font-mono); font-size: 11px; letter-spacing: 0.5px; color: var(--dcdr-text-3); white-space: nowrap; }
 .new-btn {
   height: 32px; padding: 0 16px; border-radius: var(--dcdr-radius-inner);
   border: 1px solid var(--dcdr-accent-line); background: var(--dcdr-accent-wash);
@@ -897,7 +869,7 @@ onMounted(() => {
 .card-name { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--dcdr-text-1); }
 .card-name .tag { transform: scale(0.85); }
 .card-desc {
-  font-size: 12.5px; color: var(--dcdr-text-3); line-height: 1.55; min-height: 39px;
+  font-size: 12px; color: var(--dcdr-text-3); line-height: 1.55; min-height: 39px;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .card-tags { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -911,19 +883,19 @@ onMounted(() => {
 /* ===== 右栏 ===== */
 .agent-rail { width: 300px; flex: none; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding-bottom: 4px; }
 .rail-card { background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); padding: 13px 14px; }
-.rail-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 600; color: var(--dcdr-text-2); margin-bottom: 10px; }
-.rail-link { border: none; background: transparent; color: var(--dcdr-accent-soft); font-size: 11.5px; cursor: pointer; padding: 0; }
+.rail-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--dcdr-text-2); margin-bottom: 10px; }
+.rail-link { border: none; background: transparent; color: var(--dcdr-accent-soft); font-size: 11px; cursor: pointer; padding: 0; }
 .rail-link:hover { text-decoration: underline; }
 .rail-list { display: flex; flex-direction: column; gap: 8px; }
-.rail-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+.rail-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; }
 .rail-name { color: var(--dcdr-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail-state { font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-success); flex: none; }
 .rail-state.off { color: var(--dcdr-text-3); }
 .rail-empty { font-size: 12px; color: var(--dcdr-text-3); }
 .stat-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--dcdr-border); }
 .stat-row:last-child { border-bottom: none; }
-.stat-label { font-size: 12.5px; color: var(--dcdr-text-3); }
-.stat-label em { font-style: normal; font-size: 10.5px; opacity: 0.85; }
+.stat-label { font-size: 12px; color: var(--dcdr-text-3); }
+.stat-label em { font-style: normal; font-size: 11px; opacity: 0.85; }
 .stat-value { font-family: var(--dcdr-font-mono); font-size: 15px; font-weight: 600; color: var(--dcdr-text-1); }
 
 /* ===== 模板库 ===== */
@@ -934,7 +906,8 @@ onMounted(() => {
 .template-desc { font-size: 12px; color: var(--dcdr-text-3); line-height: 1.5; min-height: 36px; }
 .template-meta { font-size: 11px; color: var(--dcdr-text-3); }
 
-.empty-tip { grid-column: 1 / -1; text-align: center; color: var(--dcdr-text-3); font-size: 13px; padding: 48px 12px; line-height: 1.9; }
+/* 空态要跨满整行网格，外观由 EmptyState 提供 */
+.empty-tip { grid-column: 1 / -1; }
 
 /* ===== 详情弹窗 ===== */
 .detail-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 0 14px; border-bottom: 1px solid var(--dcdr-border); margin-bottom: 14px; flex-wrap: wrap; }

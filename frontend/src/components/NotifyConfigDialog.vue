@@ -44,7 +44,7 @@
             <!-- 已保存地址的回显: 凭据不回传明文, 所以只能给掩码 —— 但至少让人看得见"确实存下来了" -->
             <div v-if="c.configured" class="nc-saved">
               已保存：<code>{{ c.webhookMasked }}</code>
-              <span v-if="c.updatedAt" class="nc-updated">更新于 {{ formatDate(c.updatedAt) }}</span>
+              <span v-if="c.updatedAt" class="nc-updated">更新于 {{ fmtDateTime(c.updatedAt) }}</span>
             </div>
           </el-form-item>
           <el-form-item v-if="c.supportsSecret" label="加签密钥">
@@ -94,7 +94,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getNotifyConfigs, saveNotifyConfig, deleteNotifyConfig, testNotifyConfig, extractMessage
 } from '@/api'
-import { formatDate } from '@/utils/format'
+import { fmtDateTime } from '@/utils/format'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false }
@@ -208,7 +208,7 @@ async function remove(c) {
 
 <style scoped>
 .nc-tip {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.7;
   color: var(--dcdr-text-2);
   background: var(--dcdr-bg-subtle);
@@ -232,7 +232,7 @@ async function remove(c) {
 
 /* 输入框空着时的"沿用已保存"提示, 避免被理解成"没有回显" */
 .nc-keep {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--dcdr-text-3);
   white-space: nowrap;
 }
@@ -245,7 +245,7 @@ async function remove(c) {
 }
 .nc-saved code {
   font-family: var(--dcdr-font-mono);
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--dcdr-accent-soft, var(--dcdr-text-1));
   word-break: break-all;
 }

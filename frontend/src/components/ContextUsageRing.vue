@@ -288,7 +288,7 @@ function onSelect(value) {
 .ctx-tip {
   position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 40;
   padding: 5px 8px; border-radius: 8px; white-space: nowrap;
-  font-size: 11.5px; line-height: 1.4; color: var(--dcdr-text-1);
+  font-size: 11px; line-height: 1.4; color: var(--dcdr-text-1);
   background: var(--dcdr-surface-2); border: 1px solid var(--dcdr-border-strong);
   box-shadow: var(--dcdr-shadow-card);
   opacity: 0; pointer-events: none; transform: translateY(2px);
@@ -332,12 +332,12 @@ function onSelect(value) {
   display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
   margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--dcdr-border);
 }
-.cu-session-label { font-size: 11.5px; color: var(--dcdr-text-2); }
+.cu-session-label { font-size: 11px; color: var(--dcdr-text-2); }
 .cu-session-value {
   font-size: 13px; font-weight: 600; color: var(--dcdr-text-1);
   font-variant-numeric: tabular-nums;
 }
-.cu-note { margin-top: 8px; font-size: 10.5px; line-height: 1.5; color: var(--dcdr-text-3); }
+.cu-note { margin-top: 8px; font-size: 11px; line-height: 1.5; color: var(--dcdr-text-3); }
 .cu-row { display: flex; align-items: center; gap: 8px; height: 22px; }
 .cu-swatch { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; }
 .cu-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dcdr-text-1); }
@@ -345,7 +345,7 @@ function onSelect(value) {
 
 .cu-empty {
   padding: 10px 12px; margin-bottom: 4px; border-radius: 10px;
-  font-size: 11.5px; line-height: 1.6; color: var(--dcdr-text-3);
+  font-size: 11px; line-height: 1.6; color: var(--dcdr-text-3);
   background: var(--dcdr-surface-faint); border: 1px dashed var(--dcdr-border);
 }
 
@@ -360,5 +360,5 @@ function onSelect(value) {
   box-shadow: 0 0 0 1px var(--dcdr-border-strong) inset;
 }
 .foot-select :deep(.el-select__placeholder) { font-size: 12px; }
-.foot-hint { margin-top: 8px; font-size: 10.5px; line-height: 1.5; color: var(--dcdr-text-3); }
+.foot-hint { margin-top: 8px; font-size: 11px; line-height: 1.5; color: var(--dcdr-text-3); }
 </style>

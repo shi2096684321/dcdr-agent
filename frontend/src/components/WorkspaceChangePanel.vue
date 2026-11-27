@@ -551,7 +551,7 @@ defineExpose({ refresh: load })
 
 /* 后端版本较旧时的提示：宁可明说，也不要让用户对着一片空白猜 */
 .wc-legacy {
-  padding: 8px 18px; font-size: 11.5px; line-height: 1.6;
+  padding: 8px 18px; font-size: 11px; line-height: 1.6;
   color: var(--dcdr-warning);
   background: var(--dcdr-hover);
   border-bottom: 1px solid var(--dcdr-border);
@@ -568,7 +568,7 @@ defineExpose({ refresh: load })
   font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: .6px;
   color: var(--dcdr-text-2); flex: none;
 }
-.wc-group-hint { font-size: 10.5px; color: var(--dcdr-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wc-group-hint { font-size: 11px; color: var(--dcdr-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wc-file { border-bottom: 1px solid var(--dcdr-border); }
 /* 已撤销的行压到 .72 而不是更低：再淡就看不清"已撤销"这个标记和文件名了，
    而这两样正是用户确认"刚才撤对了没"的依据 */
@@ -589,7 +589,7 @@ defineExpose({ refresh: load })
 .wc-type.t-modified { color: var(--dcdr-accent); }
 .wc-type.t-deleted { color: var(--dcdr-danger); }
 .wc-path {
-  flex: 1; min-width: 0; font-size: 12.5px; color: var(--dcdr-text-1);
+  flex: 1; min-width: 0; font-size: 12px; color: var(--dcdr-text-1);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .wc-stat { display: inline-flex; gap: 6px; font-family: var(--dcdr-font-mono); font-size: 11px; flex: none; }
@@ -597,7 +597,7 @@ defineExpose({ refresh: load })
 .wc-stat .minus { color: var(--dcdr-danger); }
 .wc-undo {
   flex: none; height: 22px; padding: 0 8px; border-radius: 5px; cursor: pointer;
-  font-size: 11.5px; background: transparent;
+  font-size: 11px; background: transparent;
   border: 1px solid var(--dcdr-border-strong); color: var(--dcdr-text-2);
 }
 .wc-undo:hover:not(:disabled) { color: var(--dcdr-accent); border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); }
@@ -607,15 +607,15 @@ defineExpose({ refresh: load })
 /* 「后来改过」：这个标记很重要 —— 它提醒用户下面看到的是历史版本，不是文件此刻的内容 */
 .wc-ext {
   flex: none; padding: 0 6px; border-radius: var(--dcdr-radius-pill);
-  font-size: 10.5px; line-height: 16px;
+  font-size: 11px; line-height: 16px;
   color: var(--dcdr-warning); background: var(--dcdr-hover);
   border: 1px solid var(--dcdr-border);
 }
 
-.wc-note { margin: 0; padding: 0 18px 10px 44px; font-size: 11.5px; color: var(--dcdr-text-3); }
+.wc-note { margin: 0; padding: 0 18px 10px 44px; font-size: 11px; color: var(--dcdr-text-3); }
 /* 历史版本说明：撤销后 diff 仍有内容，不写这一句用户会把历史当成现状 */
 .wc-history {
-  margin: 0; padding: 6px 18px; font-size: 11.5px;
+  margin: 0; padding: 6px 18px; font-size: 11px;
   color: var(--dcdr-warning); background: var(--dcdr-hover);
   border-top: 1px solid var(--dcdr-border);
 }
@@ -629,7 +629,7 @@ defineExpose({ refresh: load })
 }
 .wc-tbl {
   border-collapse: collapse; min-width: 100%;
-  font-family: var(--dcdr-font-mono); font-size: 11.5px; line-height: 1.6;
+  font-family: var(--dcdr-font-mono); font-size: 11px; line-height: 1.6;
   color: var(--dcdr-code-fg);
 }
 .wc-tbl td { padding: 0 8px; white-space: pre; vertical-align: top; }
@@ -685,7 +685,7 @@ defineExpose({ refresh: load })
 .wc-warn { font-size: 11px; color: var(--dcdr-warning); }
 .wc-link {
   border: none; background: transparent; cursor: pointer;
-  font-size: 11.5px; color: var(--dcdr-accent); padding: 0;
+  font-size: 11px; color: var(--dcdr-accent); padding: 0;
 }
 .wc-link:hover:not(:disabled) { text-decoration: underline; }
 .wc-link:disabled { color: var(--dcdr-text-3); cursor: default; }

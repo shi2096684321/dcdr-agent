@@ -121,8 +121,8 @@
           </div>
 
           <div class="card-foot">
-            <span class="stat">↓ {{ fmtNum(s.downloads) }}</span>
-            <span class="stat">★ {{ fmtNum(s.stars) }}</span>
+            <span class="stat">↓ {{ fmtCompact(s.downloads) }}</span>
+            <span class="stat">★ {{ fmtCompact(s.stars) }}</span>
             <span class="stat src">{{ s.source || '—' }}</span>
           </div>
 
@@ -145,10 +145,10 @@
         </div>
 
         <ErrorState v-if="loadError" :message="loadError" @retry="load" />
-        <el-empty
-          v-else-if="!loading && !items.length"
-          :description="searchMode ? '没有匹配的技能' : '该分类下暂无技能'"
-        />
+        <EmptyState v-else-if="!loading && !items.length"
+                    :icon="searchMode ? 'search' : 'list'"
+                    :title="searchMode ? '没有匹配的技能' : '该分类下暂无技能'"
+                    :hint="searchMode ? '换个关键字，或清空搜索看全部' : '换个分类看看，或等作者发布后同步'" />
       </div>
 
       <el-pagination
@@ -176,9 +176,9 @@
         <p class="d-summary">{{ detail.summary || '（无简介）' }}</p>
 
         <div class="d-stats">
-          <span>下载 {{ fmtNum(detail.downloads) }}</span>
-          <span>安装 {{ fmtNum(detail.installs) }}</span>
-          <span>收藏 {{ fmtNum(detail.stars) }}</span>
+          <span>下载 {{ fmtCompact(detail.downloads) }}</span>
+          <span>安装 {{ fmtCompact(detail.installs) }}</span>
+          <span>收藏 {{ fmtCompact(detail.stars) }}</span>
           <span v-if="detail.publisher">发布者 {{ detail.publisher }}</span>
         </div>
 
@@ -215,7 +215,7 @@
           <el-table :data="detail.versions" size="small" border max-height="220">
             <el-table-column prop="version" label="版本" width="100" />
             <el-table-column label="时间" width="160">
-              <template #default="{ row }"><span class="muted">{{ fmtTime(row.createdAt) }}</span></template>
+              <template #default="{ row }"><span class="muted">{{ fmtDateTime(row.createdAt) }}</span></template>
             </el-table-column>
             <el-table-column label="安全结论" width="130">
               <template #default="{ row }">
@@ -295,6 +295,8 @@ import {
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
+import EmptyState from '@/components/EmptyState.vue'
+import { fmtCompact, fmtDateTime } from '@/utils/format'
 
 const emit = defineEmits(['go-manage'])
 
@@ -336,16 +338,7 @@ function categoryName(key) {
   return categoryMap.value[key] || key
 }
 
-function fmtNum(n) {
-  const v = Number(n || 0)
-  if (v >= 10000) return `${(v / 10000).toFixed(1)}w`
-  return String(v)
-}
 
-function fmtTime(t) {
-  if (!t) return '—'
-  return String(t).replace('T', ' ').slice(0, 16)
-}
 
 /** 结论 → tag 颜色。未知结论按"需注意"处理，与后端 severity 的口径一致 */
 function secTagType(status) {
@@ -501,7 +494,7 @@ onMounted(async () => {
 
 .cfg-card { background: var(--dcdr-surface); border-radius: 8px; padding: 16px 18px; margin-top: 12px; }
 .cfg-title { font-weight: 500; margin-bottom: 8px; }
-.cfg-code { background: var(--dcdr-bg-subtle); border-radius: 6px; padding: 12px; font-size: 12.5px; line-height: 1.8; margin: 0 0 8px; overflow-x: auto; }
+.cfg-code { background: var(--dcdr-bg-subtle); border-radius: 6px; padding: 12px; font-size: 12px; line-height: 1.8; margin: 0 0 8px; overflow-x: auto; }
 .hint { color: var(--dcdr-text-3); font-size: 12px; line-height: 1.6; }
 .hint.inline { margin-left: 10px; }
 
@@ -513,7 +506,7 @@ onMounted(async () => {
 
 .toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
 .toolbar .count { color: var(--dcdr-text-3); font-size: 13px; margin-left: auto; }
-.sort-hint { color: var(--dcdr-text-3); font-size: 12.5px; line-height: 1.6; margin: 0 0 14px; }
+.sort-hint { color: var(--dcdr-text-3); font-size: 12px; line-height: 1.6; margin: 0 0 14px; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; min-height: 200px; }
 .card { background: var(--dcdr-surface); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--dcdr-border); transition: box-shadow 0.2s, transform 0.2s; }
@@ -523,7 +516,7 @@ onMounted(async () => {
 .icon-ph { background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; }
 .head-main { min-width: 0; flex: 1; }
 .title-row { display: flex; align-items: center; gap: 6px; }
-.title { font-weight: 600; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub-row { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
 .publisher { color: var(--dcdr-text-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
 .verified { color: #00b42a; margin-left: 2px; }
@@ -539,10 +532,10 @@ onMounted(async () => {
 .d-top { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
 .d-id { font-family: ui-monospace, Consolas, monospace; color: var(--dcdr-text-2); font-size: 13px; }
 .d-summary { color: var(--dcdr-text-2); font-size: 13px; line-height: 1.7; margin: 0 0 10px; }
-.d-stats { display: flex; gap: 16px; color: var(--dcdr-text-3); font-size: 12.5px; margin-bottom: 14px; flex-wrap: wrap; }
+.d-stats { display: flex; gap: 16px; color: var(--dcdr-text-3); font-size: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .d-section { margin-bottom: 14px; }
-.d-title { font-weight: 500; font-size: 13.5px; margin-bottom: 8px; }
-.src-link { margin-top: 8px; font-size: 12.5px; color: var(--dcdr-text-3); word-break: break-all; }
+.d-title { font-weight: 500; font-size: 13px; margin-bottom: 8px; }
+.src-link { margin-top: 8px; font-size: 12px; color: var(--dcdr-text-3); word-break: break-all; }
 
 .ins-target { font-weight: 600; font-size: 15px; margin-bottom: 8px; }
 .ins-desc { color: var(--dcdr-text-2); font-size: 13px; line-height: 1.7; margin: 0 0 12px; }

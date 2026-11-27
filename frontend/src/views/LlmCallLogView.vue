@@ -1,12 +1,8 @@
 <template>
   <div class="llm-log-mode">
     <!-- 页头: 与外层 hub 页签呼应, 不重复"运维台"字样, 只说明这一页看什么 -->
-    <div class="log-toolbar">
-      <div class="tb-title">
-        调用链
-        <span class="tb-sub">每次请求的完整链路 · 路由判断 / 生成轮 / 工具步骤 / token / 耗时</span>
-      </div>
-      <div class="tb-actions">
+    <PageHeader title="调用链" subtitle="每次请求的完整链路 · 路由判断 / 生成轮 / 工具步骤 / token / 耗时">
+      <template #actions>
         <el-select v-if="authStore.isAdmin" v-model="filterUserId" size="small" style="width:132px" @change="onFilterChange">
           <!-- 取值必须非空: 空串会被 el-select 当作"未选择", 于是默认态下输入框什么都不显示,
                用户看不出当前查的是谁(而"全部用户"取值是 all, 标签能正常渲染 —— 两个选项表现不一致)。
@@ -18,31 +14,16 @@
           <el-option v-for="o in SOURCE_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
         </el-select>
         <el-button size="small" @click="loadLogs" :loading="loading">刷新</el-button>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
     <!-- 指标条: 全部由当前页样本算出, 标签上写清"本页", 不冒充全量 -->
     <div class="metric-row" v-if="logs.length">
-      <div class="metric">
-        <span class="m-label">总记录</span>
-        <span class="m-value">{{ total }}</span>
-      </div>
-      <div class="metric">
-        <span class="m-label">本页平均 LLM 调用</span>
-        <span class="m-value">{{ avgLlmCalls }}</span>
-      </div>
-      <div class="metric">
-        <span class="m-label">本页平均耗时</span>
-        <span class="m-value">{{ avgDuration }}</span>
-      </div>
-      <div class="metric">
-        <span class="m-label">本页工具步</span>
-        <span class="m-value">{{ totalToolSteps }}</span>
-      </div>
-      <div class="metric">
-        <span class="m-label">本页异常</span>
-        <span class="m-value" :class="{ bad: abnormalCount > 0 }">{{ abnormalCount }}</span>
-      </div>
+      <StatCard dense label="总记录">{{ total }}</StatCard>
+      <StatCard dense label="本页平均 LLM 调用">{{ avgLlmCalls }}</StatCard>
+      <StatCard dense label="本页平均耗时">{{ avgDuration }}</StatCard>
+      <StatCard dense label="本页工具步">{{ totalToolSteps }}</StatCard>
+      <StatCard dense label="本页异常" :tone="abnormalCount > 0 ? 'danger' : 'default'">{{ abnormalCount }}</StatCard>
     </div>
 
     <!-- 行式列表: 一行一条调用链, 点行在原地展开步骤明细(不跳页、不弹窗) -->
@@ -63,7 +44,7 @@
 
       <template v-for="log in logs" :key="log.id">
         <div class="lt-row" :class="{ open: expanded.has(log.id) }" @click="toggle(log.id)">
-          <span class="lt-time">{{ formatTime(log.createdAt) }}</span>
+          <span class="lt-time">{{ fmtDateTime(log.createdAt) }}</span>
           <span class="lt-turn">
             <svg class="lt-caret" :class="{ open: expanded.has(log.id) }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
             #{{ log.turnId }}
@@ -76,9 +57,9 @@
           <span class="lt-num">{{ log.llmCalls || 0 }}</span>
           <span class="lt-num">{{ log.toolSteps || 0 }}</span>
           <span class="lt-num">
-            {{ fmtTokens(log.totalInTokens) }}<i class="lt-sep">/</i>{{ fmtTokens(log.totalOutTokens) }}
+            {{ fmtNumber(log.totalInTokens) }}<i class="lt-sep">/</i>{{ fmtNumber(log.totalOutTokens) }}
           </span>
-          <span class="lt-num">{{ fmtDur(log.totalDurationMs) || '—' }}</span>
+          <span class="lt-num">{{ fmtDuration(log.totalDurationMs) || '—' }}</span>
           <!-- title 挂上失败原因: 列表里不用展开就能看到"这次为什么红" -->
           <span class="lt-state" :class="endClass(log.endSignal)"
                 :title="log.errorMessage ? `${log.failedStep || ''} ${log.errorMessage}`.trim() : ''">
@@ -105,8 +86,8 @@
               <span class="step-meta" v-if="s.query" :title="s.query">{{ s.query }}</span>
               <span class="step-meta" v-if="s.hits != null">命中 {{ s.hits }}</span>
               <span class="step-meta" v-if="s.kbCount != null">{{ s.kbCount }} 库</span>
-              <span class="step-meta" v-if="s.outputChars">输出 {{ fmtTokens(s.outputChars) }} 字</span>
-              <span class="step-cost" v-if="s.costMs != null">{{ fmtDur(s.costMs) }}</span>
+              <span class="step-meta" v-if="s.outputChars">输出 {{ fmtNumber(s.outputChars) }} 字</span>
+              <span class="step-cost" v-if="s.costMs != null">{{ fmtDuration(s.costMs) }}</span>
               <span class="step-interrupted" v-if="s.interrupted">已中断</span>
             </div>
           </div>
@@ -119,10 +100,9 @@
       </template>
 
       <ErrorState v-if="loadError" :message="loadError" @retry="loadLogs" />
-      <div v-else-if="!loading && !logs.length" class="empty-tip">
-        暂无调用链日志<br />
-        在对话页面任意提问一次即可生成一条完整调用链记录
-      </div>
+      <EmptyState v-else-if="!loading && !logs.length" icon="clock"
+                  title="暂无调用链日志"
+                  hint="在对话页面任意提问一次，即可生成一条完整调用链记录" />
     </div>
 
     <!-- 分页: 只要有一条数据就常显(不按"是否超过一页"隐藏) —— 否则数据不足 20 条时
@@ -150,21 +130,21 @@
             <div class="cd-metrics">
               <span class="cd-metric"><b>{{ detailLog.llmCalls || 0 }}</b> 次 LLM 调用</span>
               <span class="cd-metric"><b>{{ detailLog.toolSteps || 0 }}</b> 工具步</span>
-              <span class="cd-metric"><b>{{ fmtTokens(detailLog.totalInTokens) }}</b>↑ / <b>{{ fmtTokens(detailLog.totalOutTokens) }}</b>↓</span>
-              <span class="cd-metric"><b>{{ fmtDur(detailLog.totalDurationMs) || '—' }}</b></span>
-              <span class="cd-time">{{ formatTime(detailLog.createdAt) }}</span>
+              <span class="cd-metric"><b>{{ fmtNumber(detailLog.totalInTokens) }}</b>↑ / <b>{{ fmtNumber(detailLog.totalOutTokens) }}</b>↓</span>
+              <span class="cd-metric"><b>{{ fmtDuration(detailLog.totalDurationMs) || '—' }}</b></span>
+              <span class="cd-time">{{ fmtDateTime(detailLog.createdAt) }}</span>
             </div>
 
             <!-- 耗时构成: 先回答"这几秒花在模型、工具还是检索上", 再往下看逐步明细 -->
             <div v-if="phaseStats.length" class="cd-phase">
               <div class="cd-phase-bar">
                 <span v-for="p in phaseStats" :key="p.kind" class="cd-phase-seg" :class="'ph-' + p.kind"
-                      :style="{ width: p.pct + '%' }" :title="`${p.label} ${fmtDur(p.ms)}`"></span>
+                      :style="{ width: p.pct + '%' }" :title="`${p.label} ${fmtDuration(p.ms)}`"></span>
               </div>
               <div class="cd-phase-legend">
                 <span v-for="p in phaseStats" :key="p.kind" class="cd-phase-item">
                   <i class="cd-phase-dot" :class="'ph-' + p.kind"></i>{{ p.label }}
-                  <b>{{ fmtDur(p.ms) }}</b><em>{{ p.pct }}%</em>
+                  <b>{{ fmtDuration(p.ms) }}</b><em>{{ p.pct }}%</em>
                 </span>
               </div>
             </div>
@@ -193,9 +173,9 @@
                 <span v-if="g.tag" class="cd-group-tag">{{ g.tag }}</span>
                 <span class="cd-group-meta">
                   <span v-if="g.inTokens || g.outTokens" class="cd-group-tokens">
-                    {{ fmtTokens(g.inTokens) }}↑ / {{ fmtTokens(g.outTokens) }}↓
+                    {{ fmtNumber(g.inTokens) }}↑ / {{ fmtNumber(g.outTokens) }}↓
                   </span>
-                  <span class="cd-group-cost">{{ fmtDur(g.costMs) || '—' }}</span>
+                  <span class="cd-group-cost">{{ fmtDuration(g.costMs) || '—' }}</span>
                 </span>
               </button>
 
@@ -209,7 +189,7 @@
                       <span class="step-badge" :class="stepClass(sv.raw.kind)">{{ stepLabel(sv.raw) }}</span>
                       <span class="cd-seq">#{{ sv.no }}</span>
                       <span class="cd-name">{{ sv.title }}</span>
-                      <span class="cd-cost">{{ fmtDur(sv.cost) }}</span>
+                      <span class="cd-cost">{{ fmtDuration(sv.cost) }}</span>
                     </div>
 
                     <!-- 关键信息做成 chips(模型/token/上下文/命中…), 次要字段收进「其余字段」 -->
@@ -267,14 +247,14 @@
                           <span class="cd-web-idx">[{{ pg.index }}]</span>
                           <span class="cd-web-title">{{ pg.title || '(无标题)' }}</span>
                           <span class="cd-web-tag" :class="pg.ok ? 'is-ok' : 'is-bad'">
-                            {{ pg.ok ? fmtTokens(pg.chars) + ' 字' : '抓取失败' }}
+                            {{ pg.ok ? fmtNumber(pg.chars) + ' 字' : '抓取失败' }}
                           </span>
                         </div>
                         <a v-if="pg.url" class="cd-web-url" :href="pg.url" target="_blank" rel="noreferrer">{{ pg.url }}</a>
                         <p v-if="!pg.ok" class="cd-web-fail">{{ pg.reason || '未知原因' }}</p>
                         <!-- 正文默认折叠: 单篇可达数千字, 六篇全展开会把整条链路顶到屏幕外 -->
                         <details v-if="pg.content" class="cd-raw">
-                          <summary>正文全文 · {{ fmtTokens(pg.chars) }} 字</summary>
+                          <summary>正文全文 · {{ fmtNumber(pg.chars) }} 字</summary>
                           <pre class="cd-pre">{{ pg.content }}</pre>
                         </details>
                       </div>
@@ -283,7 +263,7 @@
                     <div v-if="sv.output" class="cd-out">
                       <div class="cd-out-head">
                         本轮模型输出
-                        <span v-if="sv.outputChars" class="cd-hint">{{ fmtTokens(sv.outputChars) }} 字</span>
+                        <span v-if="sv.outputChars" class="cd-hint">{{ fmtNumber(sv.outputChars) }} 字</span>
                         <span v-if="sv.outputChars > 500" class="cd-hint">仅前 500 字，完整正文见该会话消息</span>
                       </div>
                       <pre class="cd-pre">{{ sv.output }}</pre>
@@ -341,6 +321,10 @@ import { useModelStore } from '@/stores/model'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
+import PageHeader from '@/components/PageHeader.vue'
+import StatCard from '@/components/StatCard.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import { fmtDateTime, fmtDuration, fmtNumber } from '@/utils/format'
 
 const authStore = useAuthStore()
 const modelStore = useModelStore()
@@ -544,17 +528,17 @@ const STEP_LABELS = {
 
 /** 步骤字段值 → 可读文本(「其余字段」折叠区共用) */
 function fieldValue(k, v, s) {
-  if (k === 'costMs') return fmtDur(v) || '-'
+  if (k === 'costMs') return fmtDuration(v) || '-'
   // 模型: 显示人话名, 但原值留在括号里 —— 排障要拿 custom:<uuid> 去 grep 日志
   if (k === 'model') {
     const label = modelLabel(v)
     return label && label !== v ? `${label}（${v}）` : v
   }
-  if (k === 'inTokens' || k === 'outTokens') return v == null ? '-' : fmtTokens(v)
+  if (k === 'inTokens' || k === 'outTokens') return v == null ? '-' : fmtNumber(v)
   if (k === 'interrupted') return v ? '是' : '否'
   // 中文名取自后端，原值仍留在括号里：它是按日志/库侧聚合时要 grep 的东西，只留中文反而查不下去
   if (k === 'ragSource') return s.ragSourceLabel ? `${s.ragSourceLabel}（${v}）` : v
-  if (k === 'outputChars') return fmtTokens(v) + ' 字'
+  if (k === 'outputChars') return fmtNumber(v) + ' 字'
   if (v !== null && typeof v === 'object') return JSON.stringify(v)
   return (v == null || v === '') ? '-' : v
 }
@@ -636,7 +620,7 @@ function buildStepCard(s, no) {
       card.title = purposeTitle(s.purpose)
       if (s.model) card.chips.push({ text: modelLabel(s.model), mono: true, tone: 'model' })
       if (s.inTokens != null || s.outTokens != null) {
-        card.chips.push({ text: `${fmtTokens(s.inTokens)}↑ / ${fmtTokens(s.outTokens)}↓`, tone: 'tokens' })
+        card.chips.push({ text: `${fmtNumber(s.inTokens)}↑ / ${fmtNumber(s.outTokens)}↓`, tone: 'tokens' })
       }
       if (s.messageCount != null) card.chips.push({ text: `${s.messageCount} 条上下文` })
       if (s.toolSpecCount != null) card.chips.push({ text: `${s.toolSpecCount} 个工具` })
@@ -663,7 +647,7 @@ function buildStepCard(s, no) {
     case 'memory':
       card.title = '长期记忆召回'
       card.chips.push({ text: `召回 ${s.hits ?? 0} 条` })
-      if (s.chars != null) card.chips.push({ text: `注入 ${fmtTokens(s.chars)} 字` })
+      if (s.chars != null) card.chips.push({ text: `注入 ${fmtNumber(s.chars)} 字` })
       card.quote = s.query || ''
       break
     case 'web': {
@@ -678,7 +662,7 @@ function buildStepCard(s, no) {
           text: `成功 ${ok}/${ok + failed} 篇`,
           tone: failed > 0 ? 'warn' : (ok ? '' : 'bad')
         })
-        if (s.contentChars != null) card.chips.push({ text: `正文 ${fmtTokens(s.contentChars)} 字` })
+        if (s.contentChars != null) card.chips.push({ text: `正文 ${fmtNumber(s.contentChars)} 字` })
         // 薄页 = 抓到了但只有一两句话(登录页/验证码页), 成功率看着正常却对回答零贡献
         if (s.thinPages > 0) card.chips.push({ text: `薄页 ${s.thinPages}`, tone: 'warn' })
         if (card.pages.length) card.chips.push({ text: `${card.pages.length} 篇明细` })
@@ -716,7 +700,7 @@ function buildStepCard(s, no) {
     case 'prompt':
       card.title = 'System Prompt 指纹'
       if (s.systemPromptFingerprint) card.chips.push({ text: s.systemPromptFingerprint, mono: true })
-      if (s.systemPromptChars != null) card.chips.push({ text: `${fmtTokens(s.systemPromptChars)} 字` })
+      if (s.systemPromptChars != null) card.chips.push({ text: `${fmtNumber(s.systemPromptChars)} 字` })
       break
     case 'citation':
       card.title = '引用忠实度校验'
@@ -763,7 +747,7 @@ const avgDuration = computed(() => {
   const withDur = logs.value.filter((l) => l.totalDurationMs != null)
   if (!withDur.length) return '—'
   const sum = withDur.reduce((a, l) => a + Number(l.totalDurationMs || 0), 0)
-  return fmtDur(Math.round(sum / withDur.length))
+  return fmtDuration(Math.round(sum / withDur.length))
 })
 
 const totalToolSteps = computed(() =>
@@ -818,24 +802,6 @@ function stepClass(kind) {
   if (kind === 'error') return 'step-error'
   return kind === 'tool' ? 'step-tool' : 'step-llm'
 }
-function fmtTokens(n) {
-  if (n == null) return '-'
-  return Number(n).toLocaleString()
-}
-function fmtDur(ms) {
-  if (ms == null) return ''
-  if (ms >= 60000) return (ms / 60000).toFixed(1) + 'm'
-  if (ms >= 1000) return (ms / 1000).toFixed(1) + 's'
-  return ms + 'ms'
-}
-function formatTime(t) {
-  if (!t) return ''
-  try {
-    const d = new Date(t)
-    const p = (n) => String(n).padStart(2, '0')
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
-  } catch { return t }
-}
 function shortId(id) {
   if (!id) return ''
   return id.length > 12 ? id.slice(0, 6) + '…' + id.slice(-6) : id
@@ -874,26 +840,25 @@ onMounted(() => {
 
 /* ===== 页头 ===== */
 .log-toolbar { flex: none; display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
-.tb-title { display: flex; align-items: baseline; gap: 10px; font-size: 15px; font-weight: 600; color: var(--dcdr-text-1); }
-.tb-sub { font-size: 11.5px; font-weight: 400; color: var(--dcdr-text-3); }
-.tb-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-
-/* ===== 指标条 ===== */
+/* ===== 指标条：卡片样式在 StatCard 里，这里只管排布 ===== */
 .metric-row { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
-.metric {
-  display: flex; flex-direction: column-reverse; gap: 6px;
-  padding: 11px 13px; background: var(--dcdr-surface-faint);
-  border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner);
+
+/* 窄屏：五个指标卡降成三列 / 两列，数字不至于被压成「1…」 */
+@media (max-width: 1320px) {
+  .metric-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-.m-label { font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 1px; color: var(--dcdr-text-3); }
-.m-value { font-family: var(--dcdr-font-mono); font-size: 21px; font-weight: 600; color: var(--dcdr-text-1); line-height: 1.1; }
+
+@media (max-width: 980px) {
+  .metric-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .m-value.bad { color: var(--dcdr-danger); }
 
 /* ===== 行式列表 ===== */
 .log-table {
   /* flex:1 + min-height:0: 列表吃掉剩余高度并自己滚(父级是竖排 flex, 少了 min-height:0 会被内容撑开、
-     把分页器顶出可视区); overflow-y 交给列表, 表头才能 sticky 在本区域内而不是整页顶部 */
-  flex: 1; min-height: 0; overflow-y: auto;
+     把分页器顶出可视区); overflow-y 交给列表, 表头才能 sticky 在本区域内而不是整页顶部。
+     overflow-x 也是 auto: 九列在 900px 以下挤不开, 横向滚动比把「用户消息」压成 0 宽好。 */
+  flex: 1; min-height: 0; overflow: auto;
   background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border);
   border-radius: var(--dcdr-radius-inner);
 }
@@ -902,6 +867,13 @@ onMounted(() => {
   display: grid;
   grid-template-columns: 116px 104px 52px minmax(0, 1fr) 48px 48px 116px 62px 62px;
   gap: 12px; align-items: center; padding: 0 14px;
+  /* 列宽总额小于这个值时横向滚动, 而不是让消息列被压成一列省略号 */
+  min-width: 820px;
+}
+
+@media (max-width: 1320px) {
+  .lt-head,
+  .lt-row { gap: 8px; padding: 0 10px; }
 }
 .lt-head {
   position: sticky; top: 0; z-index: 1;
@@ -910,7 +882,7 @@ onMounted(() => {
   border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-bg-subtle);
 }
 .lt-row {
-  height: 40px; font-size: 12.5px; cursor: pointer;
+  height: 40px; font-size: 12px; cursor: pointer;
   border-bottom: 1px solid var(--dcdr-border);
   transition: background-color 0.14s var(--dcdr-ease);
 }
@@ -921,8 +893,8 @@ onMounted(() => {
   border-bottom-color: transparent;
   box-shadow: inset 2px 0 0 var(--dcdr-accent-line);
 }
-.lt-time { font-family: var(--dcdr-font-mono); font-size: 10.5px; color: var(--dcdr-text-3); }
-.lt-turn { display: flex; align-items: center; gap: 4px; font-family: var(--dcdr-font-mono); font-size: 10.5px; color: var(--dcdr-accent-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lt-time { font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-text-3); }
+.lt-turn { display: flex; align-items: center; gap: 4px; font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-accent-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lt-caret { width: 10px; height: 10px; flex: none; color: var(--dcdr-text-3); transition: transform 0.16s var(--dcdr-ease); }
 .lt-caret.open { transform: rotate(90deg); color: var(--dcdr-accent-soft); }
 .lt-msg { color: var(--dcdr-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -936,7 +908,7 @@ onMounted(() => {
 .lt-src {
   display: inline-flex; align-items: center; justify-content: center;
   height: 18px; padding: 0 6px; border-radius: 4px;
-  font-size: 10.5px; font-family: var(--dcdr-font-mono); letter-spacing: 0.2px;
+  font-size: 11px; font-family: var(--dcdr-font-mono); letter-spacing: 0.2px;
   border: 1px solid transparent; overflow: hidden; white-space: nowrap;
 }
 /* 用户对话不标色: 它是绝对多数, 每条都染色等于没有信息量 */
@@ -953,12 +925,12 @@ onMounted(() => {
 .ld-k { flex: none; width: 56px; font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.5px; color: var(--dcdr-text-3); }
 .ld-chain { font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-text-2); }
 .ld-out {
-  flex: 1; min-width: 0; font-size: 12.5px; color: var(--dcdr-text-1); line-height: 1.6;
+  flex: 1; min-width: 0; font-size: 12px; color: var(--dcdr-text-1); line-height: 1.6;
   display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 .ld-steps { display: flex; flex-direction: column; gap: 5px; margin-top: 2px; }
 .ld-step { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 5px 9px; background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border); border-radius: 6px; }
-.step-badge { font-family: var(--dcdr-font-mono); font-size: 9.5px; letter-spacing: 0.4px; border-radius: 4px; padding: 1px 6px; }
+.step-badge { font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.4px; border-radius: 4px; padding: 1px 6px; }
 .step-llm { color: var(--dcdr-accent-soft); background: var(--dcdr-accent-wash); }
 .step-route { color: var(--dcdr-text-2); background: var(--dcdr-hover); }
 .step-tool { color: var(--dcdr-success); background: color-mix(in srgb, var(--dcdr-success) 14%, transparent); }
@@ -969,22 +941,21 @@ onMounted(() => {
 .step-citation { color: var(--dcdr-accent-2); background: color-mix(in srgb, var(--dcdr-accent-2) 12%, transparent); }
 .step-ask { color: var(--dcdr-accent-2); background: color-mix(in srgb, var(--dcdr-accent-2) 18%, transparent); }
 .step-error { color: var(--dcdr-danger); background: color-mix(in srgb, var(--dcdr-danger) 14%, transparent); }
-.step-src { font-size: 10.5px; color: var(--dcdr-accent-2); background: color-mix(in srgb, var(--dcdr-accent-2) 12%, transparent); border-radius: 4px; padding: 0 5px; }
-.step-model { font-family: var(--dcdr-font-mono); font-size: 10.5px; color: var(--dcdr-text-2); }
-.step-purpose { font-size: 11.5px; color: var(--dcdr-text-2); }
+.step-src { font-size: 11px; color: var(--dcdr-accent-2); background: color-mix(in srgb, var(--dcdr-accent-2) 12%, transparent); border-radius: 4px; padding: 0 5px; }
+.step-model { font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-text-2); }
+.step-purpose { font-size: 11px; color: var(--dcdr-text-2); }
 .step-meta, .step-cost { font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-3); }
-.step-interrupted { font-size: 10.5px; color: var(--dcdr-warning); }
+.step-interrupted { font-size: 11px; color: var(--dcdr-warning); }
 .ld-foot { display: flex; align-items: center; gap: 12px; margin-top: 2px; }
 .ld-user { font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-3); }
 .ld-detail-btn {
   margin-left: auto; height: 26px; padding: 0 12px; border-radius: 6px; cursor: pointer;
-  font-size: 11.5px; color: var(--dcdr-accent-soft);
+  font-size: 11px; color: var(--dcdr-accent-soft);
   background: var(--dcdr-accent-wash); border: 1px solid var(--dcdr-accent-line);
   transition: border-color 0.15s var(--dcdr-ease);
 }
 .ld-detail-btn:hover { border-color: var(--dcdr-accent); }
 
-.empty-tip { text-align: center; color: var(--dcdr-text-3); padding: 60px 20px; font-size: 12.5px; line-height: 1.9; }
 .pager { flex: none; margin-top: 12px; display: flex; justify-content: center; }
 
 /* ===== 详情抽屉: 一次请求的时间轴 ===== */
@@ -1001,7 +972,7 @@ onMounted(() => {
   border-bottom: 1px solid var(--dcdr-border);
 }
 .cd-head-top { display: flex; align-items: center; gap: 10px; }
-.cd-title { font-size: 14.5px; font-weight: 600; color: var(--dcdr-text-1); }
+.cd-title { font-size: 14px; font-weight: 600; color: var(--dcdr-text-1); }
 .cd-turn { font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-accent-soft); }
 .cd-state { font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.4px; }
 .cd-state.is-ok { color: var(--dcdr-success); }
@@ -1017,17 +988,17 @@ onMounted(() => {
 .cd-close:hover { color: var(--dcdr-text-1); border-color: var(--dcdr-border); background: var(--dcdr-hover); }
 
 .cd-metrics { display: flex; align-items: baseline; gap: 14px; margin-top: 10px; flex-wrap: wrap; }
-.cd-metric { font-family: var(--dcdr-font-mono); font-size: 10.5px; color: var(--dcdr-text-3); }
+.cd-metric { font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-text-3); }
 .cd-metric b { font-size: 13px; font-weight: 600; color: var(--dcdr-text-1); margin-right: 2px; }
-.cd-time { margin-left: auto; font-family: var(--dcdr-font-mono); font-size: 10.5px; color: var(--dcdr-text-3); }
+.cd-time { margin-left: auto; font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-text-3); }
 
 .cd-msg {
-  margin-top: 10px; font-size: 12.5px; line-height: 1.65; color: var(--dcdr-text-1);
+  margin-top: 10px; font-size: 12px; line-height: 1.65; color: var(--dcdr-text-1);
   background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border);
   border-radius: 7px; padding: 8px 11px;
   display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
-.cd-sub { display: flex; align-items: center; gap: 16px; margin-top: 9px; flex-wrap: wrap; font-size: 10.5px; color: var(--dcdr-text-3); }
+.cd-sub { display: flex; align-items: center; gap: 16px; margin-top: 9px; flex-wrap: wrap; font-size: 11px; color: var(--dcdr-text-3); }
 .cd-sub code { font-family: var(--dcdr-font-mono); color: var(--dcdr-text-2); margin-left: 4px; }
 
 /* ===== 耗时构成条 ===== */
@@ -1040,9 +1011,9 @@ onMounted(() => {
 .ph-memory { background: var(--dcdr-accent-2); }
 .ph-other { background: var(--dcdr-border-strong); }
 .cd-phase-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 7px; }
-.cd-phase-item { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--dcdr-text-3); }
+.cd-phase-item { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--dcdr-text-3); }
 .cd-phase-item b { font-family: var(--dcdr-font-mono); font-size: 11px; font-weight: 600; color: var(--dcdr-text-2); }
-.cd-phase-item em { font-style: normal; font-family: var(--dcdr-font-mono); font-size: 9.5px; color: var(--dcdr-text-3); }
+.cd-phase-item em { font-style: normal; font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-3); }
 .cd-phase-dot { flex: none; width: 7px; height: 7px; border-radius: 2px; }
 
 /* ===== 失败横幅 ===== */
@@ -1053,7 +1024,7 @@ onMounted(() => {
   border: 1px solid color-mix(in srgb, var(--dcdr-danger) 28%, transparent);
 }
 .cd-fail-tag {
-  flex: none; font-family: var(--dcdr-font-mono); font-size: 9px; letter-spacing: 0.5px;
+  flex: none; font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.5px;
   padding: 1px 5px; border-radius: 3px; color: #fff; background: var(--dcdr-danger);
 }
 .cd-fail-step { flex: none; font-weight: 600; }
@@ -1067,11 +1038,11 @@ onMounted(() => {
   border-bottom: 1px dashed var(--dcdr-border); cursor: pointer;
   font-size: 12px; color: var(--dcdr-text-2); text-align: left;
 }
-.cd-group-caret { flex: none; font-size: 9px; color: var(--dcdr-text-3); transition: transform 0.16s var(--dcdr-ease); }
+.cd-group-caret { flex: none; font-size: 10px; color: var(--dcdr-text-3); transition: transform 0.16s var(--dcdr-ease); }
 .cd-group-caret.open { transform: rotate(90deg); color: var(--dcdr-accent-soft); }
 .cd-group-title { flex: none; font-weight: 600; color: var(--dcdr-text-1); }
 .cd-group-tag {
-  flex: none; font-family: var(--dcdr-font-mono); font-size: 9.5px; color: var(--dcdr-text-3);
+  flex: none; font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-3);
   background: var(--dcdr-hover); padding: 1px 6px; border-radius: 4px;
 }
 .cd-group-meta {
@@ -1084,7 +1055,7 @@ onMounted(() => {
 /* ===== 卡片内的关键字段(chips) ===== */
 .cd-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
 .cd-chip {
-  font-size: 10.5px; line-height: 1.75; padding: 0 7px; border-radius: 5px;
+  font-size: 11px; line-height: 1.75; padding: 0 7px; border-radius: 5px;
   color: var(--dcdr-text-2); background: var(--dcdr-hover); border: 1px solid transparent;
 }
 .cd-chip.mono { font-family: var(--dcdr-font-mono); }
@@ -1095,7 +1066,7 @@ onMounted(() => {
 
 .cd-quote {
   margin: 8px 0 0; padding-left: 8px; border-left: 2px solid var(--dcdr-border-strong);
-  font-size: 11.5px; color: var(--dcdr-text-2); line-height: 1.6; word-break: break-word;
+  font-size: 11px; color: var(--dcdr-text-2); line-height: 1.6; word-break: break-word;
 }
 .cd-error-msg { margin: 8px 0 0; font-size: 12px; color: var(--dcdr-danger); line-height: 1.65; word-break: break-word; }
 
@@ -1150,14 +1121,14 @@ onMounted(() => {
 }
 .cd-card-head { display: flex; align-items: center; gap: 8px; }
 .cd-seq { font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-3); }
-.cd-name { font-size: 12.5px; color: var(--dcdr-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cd-cost { margin-left: auto; font-family: var(--dcdr-font-mono); font-size: 10.5px; color: var(--dcdr-text-2); flex: none; }
+.cd-name { font-size: 12px; color: var(--dcdr-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-cost { margin-left: auto; font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-text-2); flex: none; }
 
 /* 字段: 行内紧凑排布, 一个字段一处, 不铺两列大网格 */
 .cd-fields { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 9px; }
 .cf { display: inline-flex; align-items: baseline; gap: 5px; }
-.cf i { font-style: normal; font-family: var(--dcdr-font-mono); font-size: 9.5px; letter-spacing: 0.4px; color: var(--dcdr-text-3); }
-.cf b { font-weight: 500; font-size: 11.5px; color: var(--dcdr-text-1); }
+.cf i { font-style: normal; font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.4px; color: var(--dcdr-text-3); }
+.cf b { font-weight: 500; font-size: 11px; color: var(--dcdr-text-1); }
 .cf b.mono { font-family: var(--dcdr-font-mono); }
 
 .cd-tool { margin-top: 10px; }
@@ -1171,21 +1142,21 @@ onMounted(() => {
 .cd-web-item-head { display: flex; align-items: baseline; gap: 6px; }
 .cd-web-idx { font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-3); flex: none; }
 .cd-web-title { font-size: 12px; color: var(--dcdr-text-1); line-height: 1.5; word-break: break-word; }
-.cd-web-tag { flex: none; margin-left: auto; font-family: var(--dcdr-font-mono); font-size: 9.5px; padding: 1px 5px; border-radius: 3px; }
+.cd-web-tag { flex: none; margin-left: auto; font-family: var(--dcdr-font-mono); font-size: 10px; padding: 1px 5px; border-radius: 3px; }
 .cd-web-tag.is-ok { color: var(--dcdr-success); background: color-mix(in srgb, var(--dcdr-success) 14%, transparent); }
 .cd-web-tag.is-bad { color: var(--dcdr-danger); background: color-mix(in srgb, var(--dcdr-danger) 14%, transparent); }
 .cd-web-url { display: block; margin-top: 2px; font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-accent-soft); text-decoration: none; word-break: break-all; }
 .cd-web-url:hover { text-decoration: underline; }
-.cd-web-text { margin: 4px 0 0; font-size: 11.5px; line-height: 1.65; color: var(--dcdr-text-2); word-break: break-word; }
-.cd-web-fail { margin: 4px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--dcdr-danger); word-break: break-word; }
+.cd-web-text { margin: 4px 0 0; font-size: 11px; line-height: 1.65; color: var(--dcdr-text-2); word-break: break-word; }
+.cd-web-fail { margin: 4px 0 0; font-size: 11px; line-height: 1.6; color: var(--dcdr-danger); word-break: break-word; }
 
 /* 提问明细: 与联网内容同构(一块标题 + 若干卡片), 不再单独发明一套排版 */
 .cd-ask { margin-top: 10px; }
 .cd-ask-item { padding: 7px 9px; margin-bottom: 5px; border: 1px solid var(--dcdr-border); border-radius: 6px; background: var(--dcdr-surface); }
 .cd-ask-q { font-size: 12px; line-height: 1.6; color: var(--dcdr-text-1); word-break: break-word; }
-.cd-ask-header { font-family: var(--dcdr-font-mono); font-size: 9.5px; color: var(--dcdr-accent-2); margin-right: 6px; }
+.cd-ask-header { font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-accent-2); margin-right: 6px; }
 .cd-ask-opts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
-.cd-ask-opt { font-size: 10.5px; padding: 1px 6px; border-radius: 4px; color: var(--dcdr-text-2); background: var(--dcdr-hover); }
+.cd-ask-opt { font-size: 11px; padding: 1px 6px; border-radius: 4px; color: var(--dcdr-text-2); background: var(--dcdr-hover); }
 
 .cd-out { margin-top: 10px; }
 .cd-out-head { display: flex; align-items: baseline; gap: 8px; font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.4px; color: var(--dcdr-text-3); margin-bottom: 4px; }
@@ -1211,7 +1182,7 @@ onMounted(() => {
 }
 .cd-raw > summary::-webkit-details-marker { display: none; }
 .cd-raw > summary::before {
-  content: '▸'; font-size: 9px; color: var(--dcdr-text-3);
+  content: '▸'; font-size: 10px; color: var(--dcdr-text-3);
   transition: transform 0.16s var(--dcdr-ease);
 }
 .cd-raw[open] > summary::before { transform: rotate(90deg); }
@@ -1221,13 +1192,13 @@ onMounted(() => {
 
 .cd-msg-item { margin-top: 6px; }
 .cd-msg-head { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
-.cd-role { font-family: var(--dcdr-font-mono); font-size: 9px; letter-spacing: 0.4px; border-radius: 3px; padding: 1px 5px; }
+.cd-role { font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.4px; border-radius: 3px; padding: 1px 5px; }
 .cd-role.role-system { color: var(--dcdr-warning); background: color-mix(in srgb, var(--dcdr-warning) 14%, transparent); }
 .cd-role.role-user { color: var(--dcdr-success); background: color-mix(in srgb, var(--dcdr-success) 14%, transparent); }
 .cd-role.role-assistant { color: var(--dcdr-accent-soft); background: var(--dcdr-accent-wash); }
 .cd-role.role-tool { color: var(--dcdr-accent-2); background: color-mix(in srgb, var(--dcdr-accent-2) 14%, transparent); }
-.cd-msg-name { font-family: var(--dcdr-font-mono); font-size: 9.5px; color: var(--dcdr-text-3); }
+.cd-msg-name { font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-3); }
 
-.cd-empty { padding: 40px 0; text-align: center; font-size: 12.5px; color: var(--dcdr-text-3); }
+.cd-empty { padding: 40px 0; text-align: center; font-size: 12px; color: var(--dcdr-text-3); }
 
 </style>

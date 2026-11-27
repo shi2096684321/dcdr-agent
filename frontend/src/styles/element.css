@@ -30,7 +30,7 @@
 .el-button--small {
   height: 28px;
   padding: 0 10px;
-  font-size: 12.5px;
+  font-size: 12px;
   border-radius: 7px;
 }
 
@@ -166,7 +166,7 @@
   height: auto;
   padding: 0 2px;
   border-radius: 4px;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .el-button.is-text:not(.is-disabled):hover {
@@ -204,7 +204,7 @@
   line-height: 26px;
   margin: 8px 0;
   padding: 0 12px !important;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--dcdr-text-3);
   border-radius: 999px;
   transition:
@@ -238,7 +238,7 @@
 .el-tag--small {
   height: 22px;
   padding: 0 8px;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
 /* 标签默认的浅色底在深色主题下几乎看不见，统一走 surface 底 + 描边 */
@@ -267,7 +267,7 @@
 
 /* ---------- 分页：等宽数字，弱化到"页脚"层级 ---------- */
 .el-pagination {
-  --el-pagination-font-size: 12.5px;
+  --el-pagination-font-size: 12px;
   font-family: var(--dcdr-font-mono);
 }
 

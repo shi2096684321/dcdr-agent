@@ -173,7 +173,7 @@ function toggleSkill(name) {
 .badge {
   position: absolute; top: -2px; right: -2px; min-width: 15px; height: 15px; padding: 0 4px;
   border-radius: 999px; background: var(--dcdr-accent); color: #fff;
-  font-size: 9.5px; line-height: 15px; text-align: center; font-family: var(--dcdr-font-mono);
+  font-size: 10px; line-height: 15px; text-align: center; font-family: var(--dcdr-font-mono);
 }
 
 /* 面板: 向上展开、向左生长(加号在输入行最左, 往右展开会顶到发送键) */
@@ -214,9 +214,9 @@ function toggleSkill(name) {
 .opt-check { flex: none; font-size: 11px; color: var(--dcdr-accent); }
 
 .pop-empty {
-  padding: 10px 12px; border-radius: 10px; font-size: 11.5px; line-height: 1.6;
+  padding: 10px 12px; border-radius: 10px; font-size: 11px; line-height: 1.6;
   color: var(--dcdr-text-3); background: var(--dcdr-surface-faint); border: 1px dashed var(--dcdr-border);
 }
 .pop-foot { padding-top: 8px; border-top: 1px solid var(--dcdr-border); }
-.pop-tip { font-size: 10.5px; line-height: 1.5; color: var(--dcdr-text-3); }
+.pop-tip { font-size: 11px; line-height: 1.5; color: var(--dcdr-text-3); }
 </style>

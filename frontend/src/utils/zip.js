@@ -1,12 +1,3 @@
-// 通用格式化工具
-export function formatDuration(ms) {
-  if (!ms && ms !== 0) return '-'
-  const s = Math.round(ms / 1000)
-  if (s < 60) return s + 's'
-  const m = Math.floor(s / 60)
-  return `${m}m${s % 60}s`
-}
-
 /**
  * 最小 ZIP 写入器（store 模式，不压缩）。
  *

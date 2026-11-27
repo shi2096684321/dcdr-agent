@@ -290,8 +290,8 @@ defineExpose({
   border: 1px solid var(--dcdr-border); border-left: 2px solid var(--dcdr-warning);
   border-radius: var(--dcdr-radius-inner); background: var(--dcdr-surface-faint);
 }
-.plan-tag { flex: none; font-size: 10.5px; font-weight: 600; color: var(--dcdr-warning); }
-.plan-text { flex: 1; min-width: 180px; font-size: 11.5px; line-height: 1.5; color: var(--dcdr-text-2); }
+.plan-tag { flex: none; font-size: 11px; font-weight: 600; color: var(--dcdr-warning); }
+.plan-text { flex: 1; min-width: 180px; font-size: 11px; line-height: 1.5; color: var(--dcdr-text-2); }
 .plan-approve {
   flex: none; height: 26px; padding: 0 12px; border-radius: 6px; border: none; cursor: pointer;
   background-image: var(--dcdr-accent-grad); color: var(--dcdr-text-inverse); font-size: 12px; font-weight: 600;
@@ -305,7 +305,7 @@ defineExpose({
   max-width: 844px; margin: 0 auto 8px; padding: 6px 12px;
   border: 1px solid var(--dcdr-border); border-left: 2px solid var(--dcdr-warning);
   border-radius: 8px; background: var(--dcdr-surface-faint);
-  font-size: 11.5px; line-height: 1.6; color: var(--dcdr-text-2);
+  font-size: 11px; line-height: 1.6; color: var(--dcdr-text-2);
 }
 
 .input-area { flex: none; padding: 16px 28px 20px; background: linear-gradient(180deg, transparent 0%, var(--dcdr-bg) 70%); }
@@ -327,7 +327,7 @@ defineExpose({
 .input-box:focus-within { border-color: var(--dcdr-accent-line); box-shadow: 0 4px 25px var(--dcdr-accent-wash); }
 .input-foot { display: flex; align-items: center; gap: 10px; }
 .input-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.input-meta { margin-left: auto; font-family: var(--dcdr-font-mono); font-size: 9.5px; color: var(--dcdr-text-3); white-space: nowrap; }
+.input-meta { margin-left: auto; font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-3); white-space: nowrap; }
 .action-btn { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; cursor: pointer; font-size: 18px; transition: 0.2s; transition-property: var(--dcdr-transition-props); color: var(--dcdr-text-2); background: var(--dcdr-bg-subtle); border: none; }
 .action-btn:hover { background: var(--dcdr-accent-wash); color: var(--dcdr-accent); }
 .action-btn .ic { width: 17px; height: 17px; }
@@ -339,11 +339,11 @@ defineExpose({
 .pchip {
   display: inline-flex; align-items: center; gap: 4px; max-width: 220px;
   padding: 3px 4px 3px 8px; border-radius: 999px;
-  font-size: 11.5px; color: var(--dcdr-text-1);
+  font-size: 11px; color: var(--dcdr-text-1);
   background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border);
 }
 .pchip.expert { border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); }
-.pchip-k { flex: none; font-size: 9.5px; letter-spacing: 0.3px; color: var(--dcdr-text-3); }
+.pchip-k { flex: none; font-size: 10px; letter-spacing: 0.3px; color: var(--dcdr-text-3); }
 .pchip-x {
   flex: none; width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%;
   background: transparent; color: var(--dcdr-text-3); cursor: pointer; font-size: 12px; line-height: 1;

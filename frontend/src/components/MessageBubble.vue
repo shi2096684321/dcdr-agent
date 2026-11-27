@@ -648,7 +648,7 @@ async function withdraw() {
 .msg-bubble :deep(.mmd-chart.is-panzoom.is-panning) { cursor: grabbing; }
 /* 源码页: 首次切到「代码」时由 JS 填入, 默认不占位。
    <code> 必须清掉正文行内代码的浅底/蓝字, 否则整段源码会被拆成一串小色块 */
-.msg-bubble :deep(.mmd-code) { display: none; margin: 0; border-radius: 0; background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 14px 16px; overflow-x: auto; text-align: left; font-size: 12.5px; }
+.msg-bubble :deep(.mmd-code) { display: none; margin: 0; border-radius: 0; background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 14px 16px; overflow-x: auto; text-align: left; font-size: 12px; }
 .msg-bubble :deep(.mmd-code code) { background: transparent; padding: 0; border-radius: 0; color: inherit; font-size: inherit; font-family: var(--dcdr-font-mono, Consolas, Monaco, monospace); white-space: pre; }
 .msg-bubble :deep(.mermaid-block.is-code .mmd-code) { display: block; }
 .msg-bubble :deep(.mermaid-block.is-code .mmd-chart) { display: none; }
@@ -660,7 +660,7 @@ async function withdraw() {
 .msg-bubble :deep(.mermaid-error-tip) { font-size: 12px; color: var(--dcdr-danger, #e5534b); margin-bottom: 8px; text-align: left; }
 .msg-bubble :deep(.mermaid-source) { margin: 0; text-align: left; font-size: 12px; }
 .msg-bubble :deep(h1) { font-size: 20px; font-weight: 700; margin: 16px 0 10px; color: var(--dcdr-text-1); border-bottom: 2px solid var(--dcdr-border); padding-bottom: 6px; }
-.msg-bubble :deep(h2) { font-size: 17px; font-weight: 700; margin: 14px 0 8px; color: var(--dcdr-text-1); }
+.msg-bubble :deep(h2) { font-size: 16px; font-weight: 700; margin: 14px 0 8px; color: var(--dcdr-text-1); }
 .msg-bubble :deep(h3) { font-size: 15px; font-weight: 600; margin: 12px 0 6px; color: var(--dcdr-text-1); }
 .msg-bubble :deep(ul), .msg-bubble :deep(ol) { margin: 8px 0; padding-left: 22px; }
 .msg-bubble :deep(li) { margin: 4px 0; }
@@ -677,7 +677,7 @@ async function withdraw() {
 
 /* 正文下方精简汇总行 */
 .search-summary-bottom { display: flex; align-items: center; gap: 8px; padding: 10px 0 4px; }
-.summary-count { font-size: 12.5px; color: var(--dcdr-text-3); }
+.summary-count { font-size: 12px; color: var(--dcdr-text-3); }
 .sources-toggle-mini { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 16px; cursor: pointer; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); }
 .sources-toggle-mini:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 
@@ -697,22 +697,22 @@ async function withdraw() {
 .source-snippet { font-size: 13px; line-height: 1.7; color: var(--dcdr-text-2); margin-top: 8px; word-break: break-word; }
 .source-snippet :deep(p) { margin: 4px 0; }
 .source-snippet :deep(strong) { color: var(--dcdr-text-1); }
-.source-snippet :deep(code) { background: var(--dcdr-bg-subtle); padding: 2px 6px; border-radius: 5px; font-size: 12.5px; color: var(--dcdr-accent-2); }
+.source-snippet :deep(code) { background: var(--dcdr-bg-subtle); padding: 2px 6px; border-radius: 5px; font-size: 12px; color: var(--dcdr-accent-2); }
 /* 抓取到的正文里也可能有代码块: 语法高亮是深色主题, 深底必须跟上, 否则浅底白字看不清 */
-.source-snippet :deep(pre) { background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 10px 12px; border-radius: 8px; overflow-x: auto; margin: 6px 0; font-size: 12.5px; }
+.source-snippet :deep(pre) { background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 10px 12px; border-radius: 8px; overflow-x: auto; margin: 6px 0; font-size: 12px; }
 .source-snippet :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; }
 .source-snippet :deep(.table-wrap) { overflow-x: auto; margin: 6px 0; }
 .source-snippet :deep(ul), .source-snippet :deep(ol) { margin: 4px 0; padding-left: 20px; }
 .source-snippet :deep(li) { margin: 2px 0; }
 .source-snippet :deep(a) { color: var(--dcdr-accent); }
 .source-empty { color: var(--dcdr-text-3); font-style: italic; }
-.source-toggle { margin-top: 6px; background: none; border: none; color: var(--dcdr-accent); font-size: 12.5px; cursor: pointer; padding: 2px 0; }
+.source-toggle { margin-top: 6px; background: none; border: none; color: var(--dcdr-accent); font-size: 12px; cursor: pointer; padding: 2px 0; }
 .source-toggle:hover { text-decoration: underline; }
 .msg-interrupted { margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dcdr-warning); background: color-mix(in srgb, var(--dcdr-warning) 10%, transparent); border: 1px solid color-mix(in srgb, var(--dcdr-warning) 32%, transparent); border-radius: 8px; padding: 4px 10px; }
 .msg-interrupted svg { width: 13px; height: 13px; flex: none; }
 
 /* V4.0 批 5: 插话标签与可视化组件 */
-.msg-interject-tag { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 6px; font-size: 11.5px; color: var(--dcdr-text-3); background: var(--dcdr-bg-subtle); border: 1px dashed var(--dcdr-border); border-radius: 8px; padding: 2px 8px; }
+.msg-interject-tag { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 6px; font-size: 11px; color: var(--dcdr-text-3); background: var(--dcdr-bg-subtle); border: 1px dashed var(--dcdr-border); border-radius: 8px; padding: 2px 8px; }
 .msg-interject-tag svg { width: 12px; height: 12px; flex: none; }
 .msg-widgets { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 
@@ -752,9 +752,9 @@ async function withdraw() {
 .fb-picker { margin-top: 8px; padding: 12px 14px; border: 1px solid var(--dcdr-border); border-radius: 12px; background: var(--dcdr-bg-subtle); box-shadow: var(--dcdr-shadow-xs); animation: fadeInUp 0.2s ease; }
 .fb-picker-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
 .fb-picker-title { font-size: 13px; font-weight: 600; color: var(--dcdr-text-1); }
-.fb-picker-tip { font-size: 11.5px; color: var(--dcdr-text-3); }
+.fb-picker-tip { font-size: 11px; color: var(--dcdr-text-3); }
 .fb-tags { display: flex; flex-wrap: wrap; gap: 8px; }
-.fb-tag { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: 12.5px; padding: 5px 12px; border-radius: 16px; cursor: pointer; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
+.fb-tag { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: 12px; padding: 5px 12px; border-radius: 16px; cursor: pointer; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .fb-tag:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); }
 .fb-tag.on { border-color: transparent; background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); color: #fff; }
 .fb-comment { width: 100%; margin-top: 10px; resize: vertical; border: 1px solid var(--dcdr-border); border-radius: 8px; background: var(--dcdr-surface); color: var(--dcdr-text-1); padding: 8px 10px; font-size: 13px; line-height: 1.6; outline: none; font-family: inherit; box-sizing: border-box; }

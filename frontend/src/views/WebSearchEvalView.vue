@@ -1,13 +1,11 @@
 <template>
   <div class="wse">
     <!-- 工具栏: 来源选择 + 运行。评测是"跑一次看数字"的动作, 所以主体是触发按钮而不是实时图表 -->
-    <div class="wse-toolbar">
-      <div class="wse-title">
-        <span class="h1">排序评测</span>
+    <PageHeader title="排序评测" subtitle="固定 20 条 query 的排序质量 · 只用于前后对比，不是实时监控">
+      <template #title-suffix>
         <el-tag size="small" type="info">仅管理员</el-tag>
-        <span class="sub">固定 20 条 query 的排序质量 · 只用于前后对比，不是实时监控</span>
-      </div>
-      <div class="wse-actions">
+      </template>
+      <template #actions>
         <el-select v-model="provider" size="default" style="width:150px" :disabled="running">
           <el-option label="两个源对比" value="both" />
           <el-option label="仅 SearXNG" value="searxng" :disabled="!available.searxng" />
@@ -16,8 +14,8 @@
         <el-button type="primary" :loading="running" :disabled="running" @click="run">
           {{ running ? '运行中…' : '运行评测' }}
         </el-button>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
     <!-- 运行状态: 三态各说一句话, 不要让用户猜"刚才点了到底跑没跑" -->
     <el-alert v-if="running" type="info" :closable="false" show-icon style="margin-bottom:12px"
@@ -33,14 +31,18 @@
       <aside class="wse-side">
         <div class="side-head">
           历史报告
-          <span class="side-count">{{ reports.length }}</span>
+          <span class="side-count">{{ reportTotal }}</span>
+        </div>
+        <div v-if="reports.length" class="side-search">
+          <el-input v-model="reportKeyword" size="small" placeholder="按时间 / 来源筛选" clearable />
         </div>
         <SkeletonState v-if="listLoading && !reports.length" variant="list" :avatar="false" :rows="5" />
         <ErrorState v-else-if="listError" :message="listError" @retry="loadReports(true)" />
-        <div v-else-if="!reports.length" class="side-empty">
-          还没有报告<br />点右上角「运行评测」生成第一份基线
-        </div>
-        <button v-for="r in reports" :key="r.file" class="report-item"
+        <EmptyState v-else-if="!reports.length" size="sm" icon="chart"
+                    title="还没有报告" hint="点右上角「运行评测」生成第一份基线" />
+        <EmptyState v-else-if="!reportItems.length" size="sm" icon="search"
+                    title="没有匹配的报告" hint="换个关键字，或清空搜索看全部" />
+        <button v-for="r in reportItems" :key="r.file" class="report-item"
                 :class="{ active: r.file === selected }" @click="select(r.file)">
           <span class="ri-time">{{ fmtStamp(r.timestamp) }}</span>
           <span class="ri-mrr">
@@ -49,6 +51,10 @@
             </span>
           </span>
         </button>
+        <div v-if="reportTotal > reportPageSize" class="side-pager">
+          <el-pagination small layout="prev, pager, next" :total="reportTotal"
+                         :page-size="reportPageSize" v-model:current-page="reportPage" />
+        </div>
       </aside>
 
       <!-- 右: 选中报告 -->
@@ -159,11 +165,26 @@ import { ElMessage } from 'element-plus'
 import { getEvalOverview, getEvalReport, listEvalReports, runEval } from '@/api/webSearchEval'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
+import { useListQuery } from '@/composables/useListQuery'
+import PageHeader from '@/components/PageHeader.vue'
+import EmptyState from '@/components/EmptyState.vue'
 
 const provider = ref('both')
 const available = ref({ searxng: true, deepseek: true })
 const state = ref({ status: 'IDLE', targets: [], done: 0, total: 0 })
 const reports = ref([])
+
+// 历史报告列表：接口一次返回全部报告文件，数量只增不减 —— 侧栏靠关键字过滤 + 分页控制
+const {
+  keyword: reportKeyword,
+  page: reportPage,
+  pageSize: reportPageSize,
+  items: reportItems,
+  total: reportTotal
+} = useListQuery(reports, {
+  search: (r) => [r.file, fmtStamp(r.timestamp), Object.keys(r.providers || {}).join(' ')],
+  pageSize: 12
+})
 const selected = ref('')
 const detail = ref(null)
 /** 明细区筛选: 默认只看未命中(改完代码最关心错的那几条), 但可以切到全部看这套题考了什么 */
@@ -323,11 +344,6 @@ onBeforeUnmount(stopPoll)
 /* 两栏: 左固定宽度放历史, 右侧滚动看明细。只有右侧滚, 是因为左侧是"选哪份"的索引 */
 .wse { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 18px 24px 16px; }
 
-.wse-toolbar { flex: none; display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
-.wse-title { display: flex; align-items: baseline; gap: 10px; }
-.wse-title .h1 { font-size: 15px; font-weight: 600; color: var(--dcdr-text-1); }
-.wse-title .sub { font-size: 11.5px; color: var(--dcdr-text-3); }
-.wse-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 
 .wse-body { flex: 1; display: flex; gap: 14px; min-height: 0; }
 
@@ -337,7 +353,10 @@ onBeforeUnmount(stopPoll)
   padding: 10px 12px; font-size: 11px; letter-spacing: .4px; color: var(--dcdr-text-3);
   border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-bg-subtle); }
 .side-count { font-family: var(--dcdr-font-mono); color: var(--dcdr-text-2); }
-.side-empty { padding: 18px 12px; font-size: 11.5px; line-height: 1.7; color: var(--dcdr-text-3); }
+.side-search { padding: 8px 10px; border-bottom: 1px solid var(--dcdr-border); }
+/* 分页贴住侧栏底部: 报告多时列表自身滚动，翻页入口始终可见 */
+.side-pager { position: sticky; bottom: 0; display: flex; justify-content: center; padding: 6px 0;
+  background: var(--dcdr-bg-subtle); border-top: 1px solid var(--dcdr-border); }
 /* 侧栏骨架: 与报告条目同样的左右内边距, 加载完不横向跳 */
 .wse-side .skeleton { padding: 8px 6px; }
 
@@ -347,30 +366,30 @@ onBeforeUnmount(stopPoll)
 .report-item:hover { background: var(--dcdr-hover); }
 .report-item.active { background: var(--dcdr-hover); box-shadow: inset 2px 0 0 var(--dcdr-accent); }
 .ri-time { font-size: 12px; color: var(--dcdr-text-1); font-family: var(--dcdr-font-mono); }
-.ri-mrr { display: flex; flex-wrap: wrap; gap: 8px; font-size: 10.5px; color: var(--dcdr-text-2); }
+.ri-mrr { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--dcdr-text-2); }
 .ri-src i { font-style: normal; color: var(--dcdr-text-3); margin-right: 3px; }
 .ri-src { font-family: var(--dcdr-font-mono); }
 
 .wse-main { flex: 1; min-width: 0; overflow-y: auto; padding-right: 4px; }
 
 .detail-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
-.dh-time { font-family: var(--dcdr-font-mono); font-size: 12.5px; color: var(--dcdr-text-1); }
-.dh-meta { font-size: 11.5px; color: var(--dcdr-text-3); }
+.dh-time { font-family: var(--dcdr-font-mono); font-size: 12px; color: var(--dcdr-text-1); }
+.dh-meta { font-size: 11px; color: var(--dcdr-text-3); }
 
-.cmp-note { margin: 0 0 10px; font-size: 11.5px; line-height: 1.7; color: var(--dcdr-text-3); }
+.cmp-note { margin: 0 0 10px; font-size: 11px; line-height: 1.7; color: var(--dcdr-text-3); }
 .cmp-note b { color: var(--dcdr-text-2); font-weight: 600; }
 .cmp-note code { padding: 0 4px; border-radius: 3px; background: var(--dcdr-bg-subtle);
-  border: 1px solid var(--dcdr-border); font-family: var(--dcdr-font-mono); font-size: 10.5px; }
+  border: 1px solid var(--dcdr-border); font-family: var(--dcdr-font-mono); font-size: 11px; }
 
-.cmp { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 18px; }
+.cmp { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 18px; }
 .cmp th, .cmp td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--dcdr-border); }
-.cmp th { font-size: 10.5px; letter-spacing: .5px; color: var(--dcdr-text-3); font-weight: 500;
+.cmp th { font-size: 11px; letter-spacing: .5px; color: var(--dcdr-text-3); font-weight: 500;
   background: var(--dcdr-bg-subtle); }
 .cmp td:first-child { color: var(--dcdr-text-2); }
 .cmp td { color: var(--dcdr-text-1); font-family: var(--dcdr-font-mono); }
 /* MRR 是主指标, 加粗一档让它在四个数字里有明确的视觉优先级 */
 .cmp .td-strong { font-weight: 700; color: var(--dcdr-text-1); }
-.th-note { margin-left: 6px; font-size: 9.5px; color: var(--dcdr-accent-soft);
+.th-note { margin-left: 6px; font-size: 10px; color: var(--dcdr-accent-soft);
   border: 1px solid var(--dcdr-accent-soft); border-radius: 3px; padding: 0 4px; }
 
 .miss-toolbar { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
@@ -378,13 +397,13 @@ onBeforeUnmount(stopPoll)
 .mt-sub { font-size: 11px; color: var(--dcdr-text-3); }
 
 .miss-block { margin-bottom: 16px; }
-.miss-head { font-size: 11.5px; color: var(--dcdr-text-2); margin-bottom: 6px; }
-.miss-none { font-size: 11.5px; color: var(--dcdr-success); padding: 4px 0 4px 2px; }
+.miss-head { font-size: 11px; color: var(--dcdr-text-2); margin-bottom: 6px; }
+.miss-none { font-size: 11px; color: var(--dcdr-success); padding: 4px 0 4px 2px; }
 .miss-row { display: flex; flex-direction: column; gap: 3px; padding: 7px 0;
-  border-bottom: 1px dashed var(--dcdr-border); font-size: 11.5px; }
+  border-bottom: 1px dashed var(--dcdr-border); font-size: 11px; }
 .mr-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 /* 第二行整体压暗一档: 它是"证据", 不该和 query 抢第一眼的注意力 */
-.mr-sub { padding-left: 68px; font-size: 10.5px; color: var(--dcdr-text-3); }
+.mr-sub { padding-left: 68px; font-size: 11px; color: var(--dcdr-text-3); }
 .mr-exp code { margin-left: 4px; padding: 0 4px; border-radius: 3px;
   background: var(--dcdr-bg-subtle); border: 1px solid var(--dcdr-border);
   font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-accent-soft); }
@@ -394,15 +413,15 @@ onBeforeUnmount(stopPoll)
   text-align: center; border-radius: 3px; padding: 1px 0; }
 .mr-hit.ok { color: var(--dcdr-success); border: 1px solid var(--dcdr-success); }
 .mr-hit.bad { color: var(--dcdr-text-3); border: 1px solid var(--dcdr-border); }
-.mr-id { font-family: var(--dcdr-font-mono); font-size: 10.5px; color: var(--dcdr-text-3); flex: none; width: 180px; }
+.mr-id { font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-text-3); flex: none; width: 180px; }
 .mr-type { flex: none; font-size: 10px; color: var(--dcdr-text-3); border: 1px solid var(--dcdr-border);
   border-radius: 3px; padding: 0 4px; }
 .mr-q { color: var(--dcdr-text-1); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mr-first { flex: 1; min-width: 0; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--dcdr-text-3); font-family: var(--dcdr-font-mono); font-size: 10.5px; }
-.mr-err { flex: none; color: var(--dcdr-danger); font-size: 10.5px; }
+  color: var(--dcdr-text-3); font-family: var(--dcdr-font-mono); font-size: 11px; }
+.mr-err { flex: none; color: var(--dcdr-danger); font-size: 11px; }
 
 .main-empty { height: 100%; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 8px; font-size: 12.5px; color: var(--dcdr-text-3); text-align: center; }
+  justify-content: center; gap: 8px; font-size: 12px; color: var(--dcdr-text-3); text-align: center; }
 .main-empty span { font-size: 11px; color: var(--dcdr-text-3); opacity: .8; }
 </style>

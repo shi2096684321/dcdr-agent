@@ -31,9 +31,10 @@
           <button v-if="canEditKb(kb)" class="kb-delete-btn" @click.stop="removeKb(kb)" title="删除" aria-label="删除"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 7.2H19.4"/><path d="M9.4 7.2V5.4C9.4 4.8 9.8 4.4 10.4 4.4H13.6C14.2 4.4 14.6 4.8 14.6 5.4V7.2"/><path d="M6.6 7.2L7.4 19C7.4 19.6 7.9 20 8.5 20H15.5C16.1 20 16.6 19.6 16.6 19L17.4 7.2"/></svg></button>
         </div>
         <ErrorState v-if="loadError" :message="loadError" @retry="loadKnowledgeBases" />
-        <div v-else-if="!knowledgeBases.length && !loading" class="empty-tip">
-          暂无知识库<br/>点击上方按钮创建
-        </div>
+        <EmptyState v-else-if="!knowledgeBases.length && !loading" class="empty-tip" size="sm"
+                    icon="file"
+                    title="还没有知识库"
+                    hint="点上方「新建知识库」，把成篇资料放进来再检索" />
       </div>
       <!-- 与「记忆」的分工: 常驻显示, 因为"这条该放哪"的疑问是在浏览时才产生的 -->
       <div class="kb-scope-tip">
@@ -84,7 +85,7 @@
             <div class="doc-list">
               <div v-for="doc in documents" :key="doc.id" class="doc-item">
                 <span class="doc-name" :title="doc.filename">{{ doc.filename }}</span>
-                <span class="doc-meta">{{ formatSize(doc.fileSize) }} · {{ doc.chunkCount || 0 }} 块</span>
+                <span class="doc-meta">{{ fmtBytes(doc.fileSize) }} · {{ doc.chunkCount || 0 }} 块</span>
                 <span class="doc-status" :class="'st-' + String(doc.status || '').toLowerCase()">
                   {{ statusLabel(doc.status) }}
                   <el-tooltip v-if="doc.errorMsg" :content="doc.errorMsg" placement="top">
@@ -109,10 +110,10 @@
               </div>
               <SkeletonState v-if="docsLoading && !documents.length" variant="list" :avatar="false" :rows="5" />
               <ErrorState v-if="docsError" :message="docsError" @retry="loadDocuments()" />
-              <div v-else-if="!documents.length && !docsLoading" class="empty-docs">
-                <p>暂无文档</p>
-                <span>支持 PDF / Word / TXT / Markdown / HTML</span>
-              </div>
+              <EmptyState v-else-if="!documents.length && !docsLoading" class="empty-docs" size="sm"
+                          icon="file"
+                          title="暂无文档"
+                          hint="支持 PDF / Word / TXT / Markdown / HTML" />
             </div>
           </div>
 
@@ -165,12 +166,13 @@
       </template>
 
       <SkeletonState v-else-if="loading" variant="table" :rows="6" :columns="4" class="kb-main-skel" />
-      <div v-else class="kb-empty">
-        <div class="empty-icon large"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.2C5 4 6 3.2 7.2 3.2H18.6V17.4H7.2C6 17.4 5 18.2 5 19.4V5.2Z"/><path d="M18.6 17.4V21H7.2"/><path d="M9 7.6H14.6"/></svg></div>
-        <h2>知识库管理</h2>
-        <p>选择左侧知识库或新建一个，开始管理文档与检索测试</p>
-        <button class="new-here-btn gradient-bg" @click="openCreateDialog">+ 新建知识库</button>
-      </div>
+      <EmptyState v-else class="kb-empty" size="lg" icon="file"
+                  title="知识库管理"
+                  hint="选择左侧知识库或新建一个，开始管理文档与检索测试">
+        <template #actions>
+          <button class="new-here-btn gradient-bg" @click="openCreateDialog">+ 新建知识库</button>
+        </template>
+      </EmptyState>
     </div>
 
     <!-- 创建知识库弹窗 -->
@@ -347,7 +349,9 @@ import {
 } from '@/api'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import { useLoadError } from '@/composables/useLoadError'
+import { fmtBytes } from '@/utils/format'
 
 const authStore = useAuthStore()
 // 当前用户是否为管理员(管理员可维护平台级知识库; 普通用户仅管理自己的用户级)
@@ -373,8 +377,6 @@ const { loadError, loadOk, loadFail } = useLoadError()
 const { loadError: docsError, loadOk: docsOk, loadFail: docsFail } = useLoadError()
 const sidebarCollapsed = ref(false)
 const fileInput = ref(null)
-const activeTab = ref('documents')
-
 // 可选切分策略(后端接口返回; 接口不可用时用内置兜底, 保证旧版后端也能建库)
 const DEFAULT_SPLITTERS = [
   { code: 'recursive', label: '递归字符', description: '段落→换行→句子→空格逐级降级，通用默认策略' },
@@ -772,33 +774,12 @@ async function runSearch() {
   }
 }
 
-// 知识库 ID → 名称(多库检索结果标注来源)
-function kbName(id) {
-  if (!id) return ''
-  const k = knowledgeBases.value.find(x => x.id === id)
-  return k ? k.name : id
-}
-
 // ===== 工具方法 =====
 
-function formatSize(bytes) {
-  if (!bytes) return '-'
-  if (bytes < 1024) return bytes + ' B'
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
-  return (bytes / 1024 / 1024).toFixed(1) + ' MB'
-}
 
-function formatDate(t) {
-  if (!t) return '-'
-  return String(t).replace('T', ' ').slice(0, 16)
-}
 
 function statusLabel(s) {
   return { pending: '待解析', indexing: '解析中', completed: '已就绪', failed: '失败' }[s] || s
-}
-
-function statusTagType(s) {
-  return { pending: 'info', indexing: 'warning', completed: 'success', failed: 'danger' }[s] || 'info'
 }
 
 function scoreColor(s) {
@@ -845,7 +826,7 @@ onMounted(() => {
 .kb-delete-btn:hover { color: var(--dcdr-danger); background: rgba(245,108,108,0.1); }
 .empty-tip { text-align: center; color: var(--dcdr-text-3); font-size: 13px; line-height: 1.8; padding: 40px 10px; }
 /* 与「记忆」的分工说明: 常驻在侧栏底部, 不占主区域; .kb-list 是 flex:1, 故它会自然沉底 */
-.kb-scope-tip { padding: 10px 14px; font-size: 11.5px; line-height: 1.6; color: var(--dcdr-text-3); border-top: 1px solid var(--dcdr-border); }
+.kb-scope-tip { padding: 10px 14px; font-size: 11px; line-height: 1.6; color: var(--dcdr-text-3); border-top: 1px solid var(--dcdr-border); }
 
 /* 主区域 */
 .kb-main { flex: 1; display: flex; flex-direction: column; background: var(--dcdr-bg-subtle); overflow: hidden; }
@@ -897,7 +878,7 @@ onMounted(() => {
   border-bottom: 1px solid var(--dcdr-border);
 }
 .doc-head span {
-  font-family: var(--dcdr-font-mono); font-size: 9.5px; letter-spacing: 1px;
+  font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 1px;
   color: var(--dcdr-text-3); text-transform: uppercase;
 }
 .dh-name { flex: 1; }
@@ -916,7 +897,7 @@ onMounted(() => {
 .doc-meta { width: 150px; flex: none; font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-3); }
 .doc-status {
   width: 68px; flex: none; display: flex; align-items: center; gap: 4px;
-  font-family: var(--dcdr-font-mono); font-size: 9.5px; color: var(--dcdr-success);
+  font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-success);
 }
 .doc-status.st-indexing { color: var(--dcdr-warning); }
 .doc-status.st-failed { color: var(--dcdr-danger); }
@@ -932,9 +913,7 @@ onMounted(() => {
 .doc-action-btn.danger:hover { background: var(--dcdr-accent-wash); color: var(--dcdr-danger); }
 .doc-action-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-.empty-docs { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 100%; min-height: 200px; color: var(--dcdr-text-3); }
-.empty-docs p { font-size: 13px; }
-.empty-docs span { font-size: 11px; color: var(--dcdr-text-3); }
+.empty-docs { height: 100%; min-height: 200px; justify-content: center; }
 
 /* 检索测试面板 */
 .search-panel {
@@ -945,9 +924,9 @@ onMounted(() => {
 }
 .sp-head { display: flex; align-items: center; justify-content: space-between; }
 .sp-title { font-size: 12px; font-weight: 500; color: var(--dcdr-text-1); }
-.sp-mode { font-family: var(--dcdr-font-mono); font-size: 9px; letter-spacing: 0.8px; color: var(--dcdr-text-3); }
+.sp-mode { font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.8px; color: var(--dcdr-text-3); }
 .sp-query {
-  width: 100%; resize: none; padding: 10px; font-family: inherit; font-size: 11.5px; line-height: 1.6;
+  width: 100%; resize: none; padding: 10px; font-family: inherit; font-size: 11px; line-height: 1.6;
   color: var(--dcdr-text-1); background: var(--dcdr-surface-faint);
   border: 1px solid var(--dcdr-accent-line); border-radius: 10px; outline: none;
 }
@@ -966,14 +945,14 @@ onMounted(() => {
 .result-item { padding: 10px; border-radius: 10px; background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border); }
 .result-item:hover { border-color: var(--dcdr-accent-line); }
 .result-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.result-score { font-family: var(--dcdr-font-mono); font-size: 9.5px; font-weight: 700; }
-.result-rank { font-family: var(--dcdr-font-mono); font-size: 9px; color: var(--dcdr-text-3); }
+.result-score { font-family: var(--dcdr-font-mono); font-size: 10px; font-weight: 700; }
+.result-rank { font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-3); }
 .result-file {
-  font-family: var(--dcdr-font-mono); font-size: 9px; color: var(--dcdr-text-3);
+  font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-3);
   margin-left: auto; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.result-content { font-size: 10.5px; line-height: 1.6; color: var(--dcdr-text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.empty-results { padding: 16px 4px; font-size: 10.5px; line-height: 1.7; color: var(--dcdr-text-3); }
+.result-content { font-size: 11px; line-height: 1.6; color: var(--dcdr-text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.empty-results { padding: 16px 4px; font-size: 11px; line-height: 1.7; color: var(--dcdr-text-3); }
 
 .search-results { display: flex; flex-direction: column; gap: 10px; }
 .result-item { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px; padding: 14px 16px; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
@@ -987,19 +966,16 @@ onMounted(() => {
 .empty-results { text-align: center; padding: 60px 20px; color: var(--dcdr-text-3); font-size: 13px; }
 
 /* 空状态 */
-.kb-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--dcdr-text-3); }
-.kb-empty .empty-icon.large svg { width: 44px; height: 44px; stroke: var(--dcdr-text-3); }
-.empty-icon.large { font-size: 72px; margin-bottom: 16px; }
-.kb-empty h2 { font-size: 22px; color: var(--dcdr-text-1); margin: 0 0 8px; }
-.kb-empty p { font-size: 14px; margin: 0 0 24px; }
+/* 空态外观交给 EmptyState，这里只负责占满主区 */
+.kb-empty { flex: 1; }
 .new-here-btn { height: 40px; padding: 0 24px; border: none; border-radius: 10px; color: #fff; font-size: 14px; cursor: pointer; box-shadow: 0 4px 15px var(--dcdr-accent-line); }
 
 /* 可见性提示 */
 .vis-tip { margin-top: 6px; font-size: 12px; color: var(--dcdr-text-3); line-height: 1.5; }
 
 /* 切分配置 */
-.split-tip { margin-top: 5px; font-size: 11.5px; line-height: 1.5; color: var(--dcdr-text-3); }
-.split-unit { margin-left: 8px; font-size: 11.5px; color: var(--dcdr-text-3); }
+.split-tip { margin-top: 5px; font-size: 11px; line-height: 1.5; color: var(--dcdr-text-3); }
+.split-unit { margin-left: 8px; font-size: 11px; color: var(--dcdr-text-3); }
 .chunk-dialog-tip {
   margin-bottom: 14px; padding: 10px 12px; border-radius: 8px;
   background: var(--dcdr-accent-wash); color: var(--dcdr-text-2);
@@ -1009,11 +985,11 @@ onMounted(() => {
 
 /* 切分预览 */
 .preview-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-.preview-hint { font-size: 11.5px; color: var(--dcdr-text-3); }
+.preview-hint { font-size: 11px; color: var(--dcdr-text-3); }
 .preview-stats {
   display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; padding: 8px 10px;
   border-radius: 8px; background: var(--dcdr-bg-subtle);
-  font-size: 11.5px; color: var(--dcdr-text-2);
+  font-size: 11px; color: var(--dcdr-text-2);
 }
 .preview-stats b { color: var(--dcdr-accent); }
 .preview-list {
@@ -1026,16 +1002,16 @@ onMounted(() => {
 }
 .preview-item-head {
   display: flex; justify-content: space-between; margin-bottom: 4px;
-  font-family: var(--dcdr-font-mono); font-size: 9.5px; color: var(--dcdr-text-3);
+  font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-3);
 }
 .preview-index { color: var(--dcdr-accent); font-weight: 700; }
 .preview-content {
-  font-size: 11.5px; line-height: 1.65; color: var(--dcdr-text-2);
+  font-size: 11px; line-height: 1.65; color: var(--dcdr-text-2);
   white-space: pre-wrap; word-break: break-word; max-height: 140px; overflow-y: auto;
 }
 .preview-ellipsis { color: var(--dcdr-text-3); }
 .preview-more { margin-top: 8px; text-align: center; font-size: 11px; color: var(--dcdr-text-3); }
-.preview-empty { padding: 18px 4px; font-size: 11.5px; color: var(--dcdr-text-3); line-height: 1.7; }
+.preview-empty { padding: 18px 4px; font-size: 11px; color: var(--dcdr-text-3); line-height: 1.7; }
 .chunk-view-list { max-height: 50vh; min-height: 80px; }
 .chunk-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
 .chunk-pager-info { font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-3); }

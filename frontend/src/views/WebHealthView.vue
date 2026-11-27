@@ -220,7 +220,7 @@
         <div v-if="!data?.weakSamples?.length" class="wh-empty">没有异常样本</div>
         <el-table v-else :data="data.weakSamples" size="small" style="width:100%">
           <el-table-column label="时间" width="170">
-            <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+            <template #default="{ row }">{{ fmtDateTimeSec(row.createdAt) }}</template>
           </el-table-column>
           <el-table-column prop="query" label="搜索词" min-width="260" show-overflow-tooltip />
           <el-table-column prop="rawCount" label="上游" width="80" />
@@ -245,7 +245,7 @@
         <div v-if="!data?.thinSamples?.length" class="wh-empty">没有薄页样本</div>
         <el-table v-else :data="data.thinSamples" size="small" style="width:100%">
           <el-table-column label="时间" width="170">
-            <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+            <template #default="{ row }">{{ fmtDateTimeSec(row.createdAt) }}</template>
           </el-table-column>
           <el-table-column prop="query" label="搜索词 / 抓取地址" min-width="280" show-overflow-tooltip />
           <el-table-column label="抓取" width="100">
@@ -265,6 +265,7 @@ import { getWebHealth, getWebUsage } from '@/api'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
+import { fmtDateTimeSec } from '@/utils/format'
 
 // ECharts 按需引入: 只注册用到的图表与组件, 避免整包进入产物
 import * as echarts from 'echarts/core'
@@ -413,9 +414,7 @@ function delta(cur, prev, lowerIsBetter) {
   return { text: sign + (diff * 100).toFixed(1) + 'pp', cls: better ? 'up' : 'down' }
 }
 
-const fmt = (v, n) => (v == null ? '-' : Number(v).toFixed(n))
 const pct = (v) => (v == null ? '-' : (v * 100).toFixed(1) + '%')
-const fmtTime = (t) => (t ? String(t).replace('T', ' ').slice(0, 19) : '-')
 
 function onResize() {
   chart?.resize()
@@ -474,15 +473,15 @@ watch(days, () => {
 .ub-block { margin: 6px 0 18px; padding: 14px 16px; border: 1px solid var(--dcdr-border);
   border-radius: 8px; background: var(--dcdr-bg-subtle); }
 .ub-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-.ub-title { font-size: 12.5px; font-weight: 600; color: var(--dcdr-text-1); }
+.ub-title { font-size: 12px; font-weight: 600; color: var(--dcdr-text-1); }
 .ub-sub { font-size: 11px; color: var(--dcdr-text-3); }
 .ub-cards { display: flex; gap: 10px; margin-bottom: 12px; }
 .ub-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .ub-table th, .ub-table td { padding: 6px 10px; border-bottom: 1px solid var(--dcdr-border); text-align: left; }
-.ub-table th { font-size: 10.5px; font-weight: 500; color: var(--dcdr-text-3); }
+.ub-table th { font-size: 11px; font-weight: 500; color: var(--dcdr-text-3); }
 .ub-table td { color: var(--dcdr-text-1); font-family: var(--dcdr-font-mono); }
 .ub-table .ta-r { text-align: right; }
-.ub-empty { font-size: 11.5px; color: var(--dcdr-text-3); padding: 4px 0; }
+.ub-empty { font-size: 11px; color: var(--dcdr-text-3); padding: 4px 0; }
 /* 每日花费单独一块, 与"按源汇总"用虚线上分隔 */
 .ub-daily { margin-top: 16px; }
 .ub-daily-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px;

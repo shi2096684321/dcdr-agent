@@ -17,7 +17,7 @@
     "lint:css": "stylelint \"src/**/*.{vue,css}\"",
     "lint": "npm run lint:js && npm run lint:css",
     "size": "node scripts/check-bundle-size.mjs",
-    "test": "node --test src/utils/toolTrace.test.js src/utils/widget.test.js src/utils/streamMarkdown.test.js"
+    "test": "node --test"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",

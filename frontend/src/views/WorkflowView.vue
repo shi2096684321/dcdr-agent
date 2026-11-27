@@ -178,7 +178,7 @@
                   <div class="exec-head">
                     <el-tag size="small" :type="execStatusTagType(ex.status)">{{ execStatusLabel(ex.status) }}</el-tag>
                     <span class="exec-trigger">{{ triggerLabel(ex.triggerType) }}</span>
-                    <span class="exec-time">{{ formatTime(ex.startedAt) }}</span>
+                    <span class="exec-time">{{ fmtDateTime(ex.startedAt) }}</span>
                     <span class="exec-wf" v-if="ex.workflowName">{{ ex.workflowName }}</span>
                   </div>
                   <div class="exec-input" v-if="ex.input">
@@ -230,7 +230,7 @@
                     <code class="webhook-url">{{ wh.url }}</code>
                   </div>
                   <div class="webhook-meta" v-if="wh.workflowName">绑定工作流: {{ wh.workflowName }}</div>
-                  <div class="webhook-meta" v-if="wh.lastTriggered">最后触发: {{ formatTime(wh.lastTriggered) }}</div>
+                  <div class="webhook-meta" v-if="wh.lastTriggered">最后触发: {{ fmtDateTime(wh.lastTriggered) }}</div>
                   <div class="webhook-actions">
                     <el-button size="small" @click="editWebhook(wh)">编辑</el-button>
                     <el-button size="small" type="danger" @click="removeWebhook(wh)">删除</el-button>
@@ -378,6 +378,7 @@ import { useMarkdown } from '@/composables/useMarkdown'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
+import { fmtDateTime } from '@/utils/format'
 
 const loading = ref(false)
 const { loadError, loadOk, loadFail } = useLoadError()
@@ -662,10 +663,6 @@ function execStatusLabel(s) {
 }
 function triggerLabel(t) {
   return ({ manual: '手动', api: 'API', webhook: 'Webhook', chat: '对话', schedule: '定时', event: '事件' })[t] || t
-}
-function formatTime(t) {
-  if (!t) return ''
-  try { return new Date(t).toLocaleString('zh-CN') } catch { return t }
 }
 
 async function loadExecutions() {
@@ -1100,7 +1097,7 @@ onMounted(() => {
 .exec-detail .ed-md h4, .exec-detail .ed-md h5, .exec-detail .ed-md h6 {
   margin: 10px 0 6px; font-weight: 600; line-height: 1.4; color: var(--dcdr-text-1);
 }
-.exec-detail .ed-md h1 { font-size: 17px; }
+.exec-detail .ed-md h1 { font-size: 16px; }
 .exec-detail .ed-md h2 { font-size: 15px; }
 .exec-detail .ed-md h3 { font-size: 14px; }
 .exec-detail .ed-md h4, .exec-detail .ed-md h5, .exec-detail .ed-md h6 { font-size: 13px; }

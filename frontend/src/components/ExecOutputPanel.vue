@@ -35,7 +35,7 @@
           <div class="eo-detail-meta mono">
             <span :class="exitClass(detail.summary.exitCode, detail.summary.timedOut)">{{ exitText(detail.summary) }}</span>
             <span>{{ detail.summary.durationMs }} ms</span>
-            <span>{{ formatTime(detail.summary.createdAt) }}</span>
+            <span>{{ fmtDateTime(detail.summary.createdAt) }}</span>
           </div>
           <p v-if="detail.truncated" class="eo-trunc">输出过长，已按头 20% + 尾 80% 截断</p>
           <pre class="eo-pre">{{ detail.outputText || '(无输出)' }}</pre>
@@ -46,7 +46,7 @@
             <div class="eo-item-top">
               <span class="eo-exit mono" :class="exitClass(it.exitCode, it.timedOut)">{{ exitText(it) }}</span>
               <span class="eo-cmd mono" :title="it.command">{{ it.command }}</span>
-              <span class="eo-time mono">{{ formatTime(it.createdAt) }}</span>
+              <span class="eo-time mono">{{ fmtDateTime(it.createdAt) }}</span>
             </div>
             <div v-if="it.preview" class="eo-preview mono">{{ it.preview }}</div>
           </button>
@@ -67,6 +67,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getExecOutputs, getExecOutput } from '@/api/workspaces'
+import { fmtDateTime } from '@/utils/format'
 
 const props = defineProps({
   sessionId: { type: String, default: '' }
@@ -82,13 +83,6 @@ const detail = ref(null)
 /** 按钮上的数字：只表示"有多少条可查"，不是待办 */
 const count = computed(() => total.value)
 
-const formatTime = (iso) => {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
 
 const exitText = (it) => (it.timedOut ? '超时' : `exit ${it.exitCode}`)
 const exitClass = (code, timedOut) => (timedOut || code !== 0 ? 'bad' : 'ok')
@@ -181,7 +175,7 @@ defineExpose({ refresh: load })
 }
 .eo-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 16px 18px 10px; }
 .eo-head-text h3 { margin: 0 0 4px; font-size: 14px; color: var(--dcdr-text-1); }
-.eo-sub { margin: 0; font-size: 11.5px; color: var(--dcdr-text-3); }
+.eo-sub { margin: 0; font-size: 11px; color: var(--dcdr-text-3); }
 .eo-close { border: none; background: transparent; font-size: 18px; cursor: pointer; color: var(--dcdr-text-3); line-height: 1; }
 .eo-close:hover { color: var(--dcdr-text-1); }
 
@@ -203,29 +197,29 @@ defineExpose({ refresh: load })
 }
 .eo-item:hover { border-color: var(--dcdr-border-strong); background: var(--dcdr-hover); }
 .eo-item-top { display: flex; align-items: center; gap: 8px; }
-.eo-exit { flex: none; font-size: 10.5px; padding: 0 5px; border-radius: 4px; background: var(--dcdr-bg-subtle); }
+.eo-exit { flex: none; font-size: 11px; padding: 0 5px; border-radius: 4px; background: var(--dcdr-bg-subtle); }
 .eo-exit.ok { color: var(--dcdr-success); }
 .eo-exit.bad { color: var(--dcdr-danger); }
 .eo-cmd { flex: 1; min-width: 0; font-size: 12px; color: var(--dcdr-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.eo-time { flex: none; font-size: 10.5px; color: var(--dcdr-text-3); }
+.eo-time { flex: none; font-size: 11px; color: var(--dcdr-text-3); }
 .eo-preview {
-  margin-top: 5px; font-size: 10.5px; color: var(--dcdr-text-3); line-height: 1.5;
+  margin-top: 5px; font-size: 11px; color: var(--dcdr-text-3); line-height: 1.5;
   max-height: 32px; overflow: hidden; white-space: pre-wrap; word-break: break-all;
 }
-.eo-empty { padding: 28px 10px; text-align: center; font-size: 11.5px; color: var(--dcdr-text-3); }
+.eo-empty { padding: 28px 10px; text-align: center; font-size: 11px; color: var(--dcdr-text-3); }
 
 .eo-detail { flex: 1; overflow: auto; padding: 0 18px 12px; }
 .eo-back { border: none; background: transparent; color: var(--dcdr-accent); font-size: 12px; cursor: pointer; padding: 0 0 8px; }
-.eo-detail-cmd { font-size: 12.5px; color: var(--dcdr-text-1); word-break: break-all; }
-.eo-detail-meta { display: flex; gap: 10px; margin: 6px 0 8px; font-size: 10.5px; color: var(--dcdr-text-3); }
+.eo-detail-cmd { font-size: 12px; color: var(--dcdr-text-1); word-break: break-all; }
+.eo-detail-meta { display: flex; gap: 10px; margin: 6px 0 8px; font-size: 11px; color: var(--dcdr-text-3); }
 .eo-detail-meta .bad { color: var(--dcdr-danger); }
 .eo-detail-meta .ok { color: var(--dcdr-success); }
-.eo-trunc { margin: 0 0 8px; font-size: 10.5px; color: var(--dcdr-warning); }
+.eo-trunc { margin: 0 0 8px; font-size: 11px; color: var(--dcdr-warning); }
 .eo-pre {
   margin: 0; padding: 10px; border-radius: var(--dcdr-radius-inner);
   border: 1px solid var(--dcdr-border); background: var(--dcdr-surface-2);
-  font-family: var(--dcdr-font-mono); font-size: 11.5px; line-height: 1.6;
+  font-family: var(--dcdr-font-mono); font-size: 11px; line-height: 1.6;
   color: var(--dcdr-text-2); white-space: pre-wrap; word-break: break-all;
 }
-.eo-foot { padding: 10px 18px 14px; border-top: 1px solid var(--dcdr-border); font-size: 10.5px; color: var(--dcdr-text-3); line-height: 1.6; }
+.eo-foot { padding: 10px 18px 14px; border-top: 1px solid var(--dcdr-border); font-size: 11px; color: var(--dcdr-text-3); line-height: 1.6; }
 </style>

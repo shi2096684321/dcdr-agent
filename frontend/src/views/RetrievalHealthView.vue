@@ -1,13 +1,11 @@
 <template>
   <div class="retrieval-health">
     <!-- 工具栏 -->
-    <div class="rh-toolbar">
-      <div class="rh-title">
-        <span class="rh-h1">检索健康度</span>
+    <PageHeader title="检索健康度" subtitle="RAG 检索质量的可观测性 —— 看真实流量是否在漂移">
+      <template #title-suffix>
         <el-tag size="small" type="info">仅管理员</el-tag>
-        <span class="rh-sub">RAG 检索质量的可观测性 —— 看真实流量是否在漂移</span>
-      </div>
-      <div class="rh-actions">
+      </template>
+      <template #actions>
         <el-radio-group v-model="days" size="default" @change="load">
           <el-radio-button :value="7">近 7 天</el-radio-button>
           <el-radio-button :value="30">近 30 天</el-radio-button>
@@ -15,8 +13,8 @@
           <el-radio-button :value="180">近 180 天</el-radio-button>
         </el-radio-group>
         <el-button :loading="loading" @click="load">刷新</el-button>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
     <!-- 扫描被截断时的显式提示: 让使用者知道指标只覆盖了部分日志 -->
     <el-alert
@@ -38,33 +36,28 @@
     <div v-else class="rh-body">
       <!-- KPI 卡片 -->
       <div class="rh-cards">
-        <div class="stat-card">
-          <div class="s-value">{{ data?.ragCalls ?? '-' }}</div>
-          <div class="s-label">检索次数</div>
-        </div>
-        <div class="stat-card" :class="{ warn: (data?.avgHits ?? 99) < 1 }">
-          <div class="s-value">{{ fmt(data?.avgHits, 2) }}</div>
-          <div class="s-label">平均命中分块</div>
-        </div>
+        <StatCard label="检索次数">{{ data?.ragCalls ?? '-' }}</StatCard>
+        <StatCard label="平均命中分块" :tone="(data?.avgHits ?? 99) < 1 ? 'danger' : 'default'">
+          {{ fmt(data?.avgHits, 2) }}
+        </StatCard>
         <!-- 零命中率是最值得警惕的指标: 突增意味着知识盲区扩大或检索退化 -->
-        <div class="stat-card" :class="{ warn: (data?.zeroHitRate ?? 0) >= 0.15 }">
-          <div class="s-value">{{ pct(data?.zeroHitRate) }}</div>
-          <div class="s-label">
+        <StatCard label="零命中率" :tone="(data?.zeroHitRate ?? 0) >= 0.15 ? 'danger' : 'default'">
+          <template #label>
             零命中率
             <span v-if="zeroHitDelta" :class="['delta', zeroHitDelta.cls]">{{ zeroHitDelta.text }}</span>
-          </div>
-        </div>
-        <div class="stat-card" :class="{ warn: data?.avgTopScore != null && data.avgTopScore < 0.6 }">
-          <div class="s-value">{{ fmt(data?.avgTopScore, 3) }}</div>
-          <div class="s-label">
+          </template>
+          {{ pct(data?.zeroHitRate) }}
+        </StatCard>
+        <StatCard label="平均最高相似度" :tone="data?.avgTopScore != null && data.avgTopScore < 0.6 ? 'danger' : 'default'">
+          <template #label>
             平均最高相似度
             <span v-if="scoreDelta" :class="['delta', scoreDelta.cls]">{{ scoreDelta.text }}</span>
-          </div>
-        </div>
-        <div class="stat-card" :class="{ warn: (data?.p95CostMs ?? 0) > 3000 }">
-          <div class="s-value">{{ data?.p95CostMs != null ? data.p95CostMs + 'ms' : '-' }}</div>
-          <div class="s-label">检索耗时 P95</div>
-        </div>
+          </template>
+          {{ fmt(data?.avgTopScore, 3) }}
+        </StatCard>
+        <StatCard label="检索耗时 P95" :tone="(data?.p95CostMs ?? 0) > 3000 ? 'danger' : 'default'">
+          {{ data?.p95CostMs != null ? data.p95CostMs + 'ms' : '-' }}
+        </StatCard>
       </div>
 
       <div v-if="data?.prev" class="rh-prev">
@@ -113,7 +106,7 @@
         </template>
         <el-table :data="data?.zeroHits || []" size="small" style="width:100%">
           <el-table-column label="时间" width="170">
-            <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+            <template #default="{ row }">{{ fmtDateTimeSec(row.createdAt) }}</template>
           </el-table-column>
           <el-table-column prop="question" label="问题" min-width="260" show-overflow-tooltip />
           <el-table-column prop="kbCount" label="知识库数" width="100" />
@@ -136,6 +129,9 @@ import { getRetrievalHealth } from '@/api'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
+import PageHeader from '@/components/PageHeader.vue'
+import StatCard from '@/components/StatCard.vue'
+import { fmtDateTimeSec } from '@/utils/format'
 
 // ECharts 按需引入: 只注册用到的图表与组件, 避免整包进入产物
 import * as echarts from 'echarts/core'
@@ -228,7 +224,6 @@ function delta(cur, prev, lowerIsBetter) {
 
 const fmt = (v, n) => (v == null ? '-' : Number(v).toFixed(n))
 const pct = (v) => (v == null ? '-' : (v * 100).toFixed(1) + '%')
-const fmtTime = (t) => (t ? String(t).replace('T', ' ').slice(0, 19) : '-')
 
 function onResize() {
   chart?.resize()
@@ -254,25 +249,12 @@ watch(days, () => {
 
 <style scoped>
 .retrieval-health { flex: 1; overflow-y: auto; padding: 20px 24px; background: var(--dcdr-bg-subtle); }
-.rh-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-.rh-title { display: flex; align-items: center; gap: 10px; }
-.rh-h1 { font-size: 18px; font-weight: 600; color: var(--dcdr-text-1); }
-.rh-sub { font-size: 12px; color: var(--dcdr-text-3); }
-.rh-actions { display: flex; align-items: center; gap: 12px; }
 .rh-body { display: flex; flex-direction: column; gap: 16px; }
 /* 首屏骨架的表格容器: 与 el-card 同形, 表格不裸露在页面底色上 */
 .sk-panel { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 8px; padding: 16px 18px; }
 
 /* KPI 卡片: 与 MonitorView 的统计卡片保持同一视觉语言 */
 .rh-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-.stat-card {
-  background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px;
-  padding: 16px; text-align: center; transition: border-color 0.2s;
-}
-.stat-card.warn { border-color: var(--dcdr-danger); background: var(--dcdr-bg-subtle); }
-.stat-card .s-value { font-size: 24px; font-weight: 600; color: var(--dcdr-text-1); }
-.stat-card.warn .s-value { color: var(--dcdr-danger); }
-.stat-card .s-label { font-size: 12px; color: var(--dcdr-text-3); margin-top: 6px; }
 .delta { margin-left: 6px; font-size: 11px; }
 .delta.up { color: var(--dcdr-success); }
 .delta.down { color: var(--dcdr-danger); }

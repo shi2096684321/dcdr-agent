@@ -37,7 +37,7 @@
     </div>
 
     <SkeletonState v-if="loading && !filtered.length" variant="table" :rows="6" :columns="5" />
-    <el-table v-else :data="filtered" class="skill-table">
+    <el-table v-else :data="pagedSkills" class="skill-table">
       <el-table-column label="技能" min-width="250">
         <template #default="{ row }">
           <div class="sk-cell">
@@ -135,7 +135,7 @@
 
       <el-table-column label="更新时间" width="170">
         <template #default="{ row }">
-          <span class="muted">{{ fmtTime(row.updatedAt) }}</span>
+          <span class="muted">{{ fmtDateTime(row.updatedAt) }}</span>
         </template>
       </el-table-column>
 
@@ -163,9 +163,19 @@
       </el-table-column>
       <template #empty>
         <ErrorState v-if="loadError" :message="loadError" @retry="load" />
-        <span v-else>还没有技能，点击右上角「新建技能」或去「技能市场」看看</span>
+        <EmptyState v-else-if="skills.length" size="sm" icon="search"
+                    title="没有匹配的技能" hint="换个关键字，或把分类 / 状态筛选清空" />
+        <EmptyState v-else size="sm" icon="list" title="还没有技能"
+                    hint="点右上角「新建技能」，或去「技能市场」逛一圈" />
       </template>
     </el-table>
+
+    <!-- 分页: 技能会越攒越多，列表不能一直往下拉 -->
+    <div v-if="skillTotal > 0" class="pager">
+      <el-pagination background layout="total, sizes, prev, pager, next" :total="skillTotal"
+                     :page-sizes="[20, 50, 100]" v-model:page-size="skillPageSize"
+                     v-model:current-page="skillPage" />
+    </div>
 
     <!-- ===== 新建 / 编辑 ===== -->
     <el-dialog v-model="formVisible" :title="form.id ? '编辑技能' : '新建技能'" width="820px" top="6vh" @closed="resetForm">
@@ -336,7 +346,9 @@
             <pre class="d-pre">{{ detail.instructions }}</pre>
           </el-tab-pane>
           <el-tab-pane :label="`参考资源 (${detail.resourcePaths?.length || 0})`" name="resources">
-            <el-empty v-if="!detail.resourcePaths?.length" description="无参考资源" :image-size="60" />
+            <EmptyState v-if="!detail.resourcePaths?.length" size="sm" icon="file"
+                        title="这个技能没有参考资源"
+                        hint="参考资源是 SKILL.md 之外的补充材料，作者可以不放" />
             <template v-else>
               <el-radio-group v-model="activeResource" size="small" class="res-tabs">
                 <el-radio-button v-for="p in detail.resourcePaths" :key="p" :value="p">{{ p }}</el-radio-button>
@@ -391,6 +403,9 @@ import {
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
+import EmptyState from '@/components/EmptyState.vue'
+import { useListQuery } from '@/composables/useListQuery'
+import { fmtDateTime } from '@/utils/format'
 
 defineEmits(['go-market'])
 
@@ -457,6 +472,14 @@ const filtered = computed(() => {
   })
 })
 
+/** 过滤后的结果再分页：技能列表是全量拉回的，筛选与翻页都在前端做 */
+const {
+  page: skillPage,
+  pageSize: skillPageSize,
+  items: pagedSkills,
+  total: skillTotal
+} = useListQuery(filtered, { pageSize: 20 })
+
 /** 血缘标识去掉来源前缀 —— 'skillhub:@ns/slug' → '@ns/slug'（前缀只是内部命名空间，展示没必要带） */
 function originRefText(ref) {
   return String(ref || '').replace(/^skillhub:/, '')
@@ -493,10 +516,6 @@ function categoryLabel(key) {
   return c ? c.label : key
 }
 
-function fmtTime(t) {
-  if (!t) return '—'
-  return String(t).replace('T', ' ').slice(0, 16)
-}
 
 async function load() {
   loading.value = true
@@ -721,6 +740,7 @@ onMounted(load)
 .ph-actions { display: flex; gap: 8px; flex-shrink: 0; }
 
 .toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.pager { display: flex; justify-content: flex-end; padding-top: 12px; }
 .toolbar .count { color: var(--dcdr-text-3); font-size: 13px; margin-left: auto; }
 
 .skill-table { background: var(--dcdr-surface); border-radius: 8px; }
@@ -765,7 +785,7 @@ onMounted(load)
 .form-row { display: flex; gap: 12px; }
 .form-row > .el-form-item { flex: 1; }
 .form-row.switches { align-items: center; }
-.mono :deep(textarea) { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+.mono :deep(textarea) { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 
 .res-editor { width: 100%; }
 .res-row { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
@@ -773,7 +793,7 @@ onMounted(load)
 
 .d-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .d-desc { color: var(--dcdr-text-2); font-size: 13px; line-height: 1.7; margin: 0 0 12px; }
-.d-pre { background: var(--dcdr-bg-subtle); border-radius: 6px; padding: 12px; font-size: 12.5px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow-y: auto; margin: 0; }
+.d-pre { background: var(--dcdr-bg-subtle); border-radius: 6px; padding: 12px; font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow-y: auto; margin: 0; }
 .res-tabs { margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
 .import-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
 </style>

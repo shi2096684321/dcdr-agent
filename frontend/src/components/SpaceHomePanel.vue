@@ -29,7 +29,7 @@
                  @click="onRowClick(row)">
               <span class="sh-caret">{{ row.dir ? (expanded.has(row.path) ? '▾' : '▸') : '' }}</span>
               <span class="sh-name" :title="row.path">{{ row.name }}</span>
-              <span v-if="!row.dir" class="sh-size">{{ humanSize(row.size) }}</span>
+              <span v-if="!row.dir" class="sh-size">{{ fmtBytes(row.size) }}</span>
             </div>
             <div v-if="!treeLoading && !treeRows.length" class="sh-hint">空目录</div>
             <div v-if="treeTruncated" class="sh-hint">条目过多，只显示前 500 项</div>
@@ -68,7 +68,7 @@
                 </div>
                 <div class="sh-art-meta">
                   <span class="sh-art-session" :title="a.sessionTitle">{{ a.sessionTitle }}</span>
-                  <span class="mono">{{ formatTime(a.createdAt) }}</span>
+                  <span class="mono">{{ fmtDateTime(a.createdAt) }}</span>
                   <span class="sh-spacer"></span>
                   <button class="sh-link" type="button" @click="openPreview(a.path)">预览</button>
                   <button class="sh-link" type="button" @click="download(a.path)">下载</button>
@@ -91,7 +91,7 @@
               <div v-for="g in activities" :key="g.sessionId" class="sh-act-group">
                 <div class="sh-act-head">
                   <span class="sh-art-session" :title="g.sessionTitle">{{ g.sessionTitle }}</span>
-                  <span class="mono">{{ formatTime(g.at) }}</span>
+                  <span class="mono">{{ fmtDateTime(g.at) }}</span>
                   <span class="sh-spacer"></span>
                   <button class="sh-link" type="button" @click="$emit('open-session', g.sessionId)">打开会话</button>
                 </div>
@@ -140,6 +140,7 @@ import {
 } from '@/api/workspaces'
 import { extractMessage } from '@/api/http'
 import { downloadBlob } from '@/utils/zip'
+import { fmtBytes, fmtDateTime } from '@/utils/format'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -182,20 +183,7 @@ function close() {
   emit('update:visible', false)
 }
 
-function humanSize(n) {
-  if (!n) return ''
-  if (n < 1024) return n + ' B'
-  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB'
-  return (n / 1024 / 1024).toFixed(1) + ' MB'
-}
 
-function formatTime(iso) {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  const pad = (v) => String(v).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
 
 /**
  * 把「已展开的目录」摊平成可渲染的行。
@@ -416,7 +404,7 @@ watch(() => props.visible, async (v) => {
 .sh-row { display: flex; align-items: center; gap: 6px; height: 24px; padding-right: 10px; cursor: pointer; font-size: 12px; color: var(--dcdr-text-2); }
 .sh-row:hover { background: var(--dcdr-hover); }
 .sh-row.dir .sh-name { color: var(--dcdr-text-1); }
-.sh-caret { flex: none; width: 10px; color: var(--dcdr-text-3); font-size: 9px; }
+.sh-caret { flex: none; width: 10px; color: var(--dcdr-text-3); font-size: 10px; }
 .sh-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-size { margin-left: auto; flex: none; font-size: 10px; color: var(--dcdr-text-3); }
 .sh-hint { padding: 8px 12px; font-size: 11px; color: var(--dcdr-text-3); }
@@ -427,7 +415,7 @@ watch(() => props.visible, async (v) => {
   font-size: 12px; color: var(--dcdr-text-1); min-width: 0;
 }
 .sh-path-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sh-art-meta { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: 10.5px; color: var(--dcdr-text-3); }
+.sh-art-meta { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: 11px; color: var(--dcdr-text-3); }
 .sh-art-session { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-spacer { flex: 1; }
 
@@ -441,7 +429,7 @@ watch(() => props.visible, async (v) => {
 .sh-check { display: flex; align-items: center; gap: 4px; cursor: pointer; }
 .sh-btn {
   border: 1px solid var(--dcdr-border); border-radius: 6px; background: var(--dcdr-surface-2);
-  color: var(--dcdr-text-1); font-size: 10.5px; padding: 2px 8px; cursor: pointer;
+  color: var(--dcdr-text-1); font-size: 11px; padding: 2px 8px; cursor: pointer;
 }
 .sh-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -453,7 +441,7 @@ watch(() => props.visible, async (v) => {
 }
 .sh-act-item {
   display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 8px; cursor: pointer;
-  font-size: 11.5px; color: var(--dcdr-text-2); border-left: 2px solid var(--dcdr-border);
+  font-size: 11px; color: var(--dcdr-text-2); border-left: 2px solid var(--dcdr-border);
 }
 .sh-act-item:hover { background: var(--dcdr-hover); }
 .sh-act-type { flex: none; font-size: 10px; padding: 0 4px; border-radius: 4px; background: var(--dcdr-surface-2); color: var(--dcdr-text-3); }
@@ -461,7 +449,7 @@ watch(() => props.visible, async (v) => {
 .sh-act-type.deleted { color: #c62828; }
 .sh-act-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-opid {
-  margin-left: auto; flex: none; font-size: 9.5px; color: var(--dcdr-text-3);
+  margin-left: auto; flex: none; font-size: 10px; color: var(--dcdr-text-3);
   max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
@@ -472,7 +460,7 @@ watch(() => props.visible, async (v) => {
 .sh-preview-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 11px; color: var(--dcdr-text-3); }
 .sh-preview-body { overflow: auto; padding: 0 12px 12px; min-height: 0; }
 .sh-preview-body pre {
-  margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--dcdr-text-1);
+  margin: 0; font-size: 11px; line-height: 1.55; color: var(--dcdr-text-1);
   white-space: pre-wrap; word-break: break-all;
 }
 </style>

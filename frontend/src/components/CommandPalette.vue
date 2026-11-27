@@ -218,7 +218,7 @@ watch(flatItems, (list) => {
 .cmdk-input {
   flex: 1;
   height: 100%;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--dcdr-text-1);
 }
 
@@ -229,7 +229,7 @@ watch(flatItems, (list) => {
 .cmdk-kbd,
 .cmdk-foot kbd {
   font-family: var(--dcdr-font-mono);
-  font-size: 9.5px;
+  font-size: 10px;
   line-height: 1;
   padding: 4px 6px;
   border-radius: 5px;
@@ -247,7 +247,7 @@ watch(flatItems, (list) => {
 .cmdk-group {
   padding: 8px 10px 4px;
   font-family: var(--dcdr-font-mono);
-  font-size: 9.5px;
+  font-size: 10px;
   letter-spacing: 1px;
   color: var(--dcdr-text-3);
 }
@@ -275,14 +275,14 @@ watch(flatItems, (list) => {
 
 .cmdk-item-hint {
   font-family: var(--dcdr-font-mono);
-  font-size: 9.5px;
+  font-size: 10px;
   color: var(--dcdr-text-3);
 }
 
 .cmdk-empty {
   padding: 26px 0;
   text-align: center;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--dcdr-text-3);
 }
 
@@ -291,7 +291,7 @@ watch(flatItems, (list) => {
   gap: 16px;
   padding: 8px 14px;
   border-top: 1px solid var(--dcdr-border);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--dcdr-text-3);
 }
 

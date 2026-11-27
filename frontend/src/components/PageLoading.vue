@@ -38,7 +38,7 @@
 }
 .pl-text {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 12px;
   letter-spacing: 0.02em;
 }
 @keyframes pl-spin {

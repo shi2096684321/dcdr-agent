@@ -49,8 +49,8 @@
         <div class="vp-section">
           <span class="vp-label">元信息</span>
           <div class="vp-grid">
-            <div class="vp-cell"><span>耗时</span><b>{{ formatDuration(detailGen.durationMs) }}</b></div>
-            <div class="vp-cell"><span>创建时间</span><b>{{ formatDate(detailGen.createdAt) }}</b></div>
+            <div class="vp-cell"><span>耗时</span><b>{{ fmtDuration(detailGen.durationMs) }}</b></div>
+            <div class="vp-cell"><span>创建时间</span><b>{{ fmtDateTime(detailGen.createdAt) }}</b></div>
           </div>
         </div>
         <div class="vp-actions">
@@ -64,7 +64,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { formatDuration, formatDate, styleLabel } from '@/utils/format'
+import { fmtDuration, fmtDateTime, styleLabel } from '@/utils/format'
 
 const props = defineProps({
   detailGen: { type: Object, default: null }

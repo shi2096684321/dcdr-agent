@@ -6,8 +6,11 @@
         <button class="new-btn gradient-bg" @click="openCreateDialog">+ 新建定时任务</button>
         <button class="collapse-btn" @click="sidebarCollapsed = true" title="收起" aria-label="收起">«</button>
       </div>
+      <div v-if="tasks.length" class="task-search">
+        <el-input v-model="taskKeyword" size="small" placeholder="按名称 / cron / 专家筛选" clearable />
+      </div>
       <div class="task-list">
-        <div v-for="t in tasks" :key="t.id"
+        <div v-for="t in taskItems" :key="t.id"
              class="task-item" :class="{active: t.id === currentTaskId}"
              @click="selectTask(t.id)">
           <div class="task-icon">⏰</div>
@@ -25,15 +28,16 @@
               <el-tag v-if="t.lastStatus" size="small" :type="statusTagType(t.lastStatus)" class="tag">
                 {{ statusLabel(t.lastStatus) }}
               </el-tag>
-              <span v-if="t.nextRunAt" class="next-run">下次: {{ formatTime(t.nextRunAt) }}</span>
+              <span v-if="t.nextRunAt" class="next-run">下次: {{ fmtDateTime(t.nextRunAt) }}</span>
             </div>
           </div>
         </div>
         <SkeletonState v-if="loading && !tasks.length" variant="list" :rows="4" />
         <ErrorState v-if="loadError" :message="loadError" @retry="loadTasks()" />
-        <div v-else-if="!tasks.length && !loading" class="empty-tip">
-          暂无定时任务<br/>点击上方按钮创建
-        </div>
+        <EmptyState v-else-if="!tasks.length && !loading" size="sm" icon="clock"
+                    title="暂无定时任务" hint="点上方「新建定时任务」，选个专家和 cron 就能跑" />
+        <EmptyState v-else-if="!taskItems.length" size="sm" icon="search"
+                    title="没有匹配的任务" hint="换个关键字，或清空搜索看全部" />
       </div>
     </aside>
     <button v-if="sidebarCollapsed" class="sidebar-expand" @click="sidebarCollapsed = false">»</button>
@@ -90,12 +94,12 @@
           </div>
           <div class="detail-row">
             <div class="detail-label">下次运行</div>
-            <div class="detail-value">{{ currentTask.nextRunAt ? formatTime(currentTask.nextRunAt) : '—' }}</div>
+            <div class="detail-value">{{ currentTask.nextRunAt ? fmtDateTime(currentTask.nextRunAt) : '—' }}</div>
           </div>
           <div class="detail-row">
             <div class="detail-label">最近运行</div>
             <div class="detail-value">
-              <span v-if="currentTask.lastRunAt">{{ formatTime(currentTask.lastRunAt) }}</span>
+              <span v-if="currentTask.lastRunAt">{{ fmtDateTime(currentTask.lastRunAt) }}</span>
               <el-tag v-if="currentTask.lastStatus" size="small" :type="statusTagType(currentTask.lastStatus)" style="margin-left:8px">
                 {{ statusLabel(currentTask.lastStatus) }}
               </el-tag>
@@ -115,7 +119,7 @@
                         :type="notifyTagType(currentTask.notifyLastStatus)" style="margin-left:8px">
                   {{ notifyStatusLabel(currentTask.notifyLastStatus) }}
                 </el-tag>
-                <span v-if="currentTask.notifyLastAt" class="notify-time">{{ formatTime(currentTask.notifyLastAt) }}</span>
+                <span v-if="currentTask.notifyLastAt" class="notify-time">{{ fmtDateTime(currentTask.notifyLastAt) }}</span>
               </template>
               <el-tag v-else size="small" type="info">未开启</el-tag>
             </div>
@@ -137,7 +141,7 @@
             <el-tag v-if="triggerResult.notifyStatus" size="small" :type="notifyTagType(triggerResult.notifyStatus)">
               {{ notifyStatusLabel(triggerResult.notifyStatus) }}
             </el-tag>
-            <span v-if="triggerResult.durationMs" class="tr-meta">耗时 {{ formatDuration(triggerResult.durationMs) }}</span>
+            <span v-if="triggerResult.durationMs" class="tr-meta">耗时 {{ fmtDuration(triggerResult.durationMs) }}</span>
             <el-button v-if="triggerResult.sessionId" link type="primary" size="small"
                        @click="openConversation(triggerResult.sessionId)">查看任务对话</el-button>
           </div>
@@ -164,8 +168,8 @@
           <div v-else class="rh-list">
             <div v-for="r in runs" :key="r.id" class="rh-item" @click="openRun(r)">
               <el-tag size="small" :type="statusTagType(r.status)">{{ statusLabel(r.status) }}</el-tag>
-              <span class="rh-time">{{ formatTime(r.startedAt) }}</span>
-              <span class="rh-dur">{{ r.status === 'running' ? runningElapsed(r) : formatDuration(r.durationMs) }}</span>
+              <span class="rh-time">{{ fmtDateTime(r.startedAt) }}</span>
+              <span class="rh-dur">{{ r.status === 'running' ? runningElapsed(r) : fmtDuration(r.durationMs) }}</span>
               <span class="rh-preview" :class="{ 'rh-running-text': r.status === 'running' }">{{ runPreview(r) }}</span>
               <!-- 执行中的记录没有正文, 正文在会话里; 单独给个入口, 不要逼用户先点开空详情 -->
               <a v-if="r.sessionId" class="rh-run-link" @click.stop="openConversation(r.sessionId)">对话</a>
@@ -173,10 +177,9 @@
           </div>
         </div>
       </template>
-      <div v-else class="empty-detail">
-        <div class="empty-icon">⏰</div>
-        <p>选择左侧任务查看详情, 或新建一个定时任务</p>
-      </div>
+      <EmptyState v-else class="empty-detail" size="lg" icon="clock"
+                  title="还没有选中任务"
+                  hint="从左侧选一个看执行记录与推送配置，或新建一个定时任务" />
     </div>
 
     <!-- 创建/编辑对话框 -->
@@ -304,9 +307,9 @@
       <div v-if="runDetail">
         <div class="preview-meta">
           <el-tag size="small" :type="statusTagType(runDetail.status)">{{ statusLabel(runDetail.status) }}</el-tag>
-          <span class="rh-time">{{ formatTime(runDetail.startedAt) }}</span>
+          <span class="rh-time">{{ fmtDateTime(runDetail.startedAt) }}</span>
           <span class="rh-dur">
-            {{ runDetail.status === 'running' ? runningElapsed(runDetail) : formatDuration(runDetail.durationMs) }}
+            {{ runDetail.status === 'running' ? runningElapsed(runDetail) : fmtDuration(runDetail.durationMs) }}
           </span>
           <a v-if="runDetail.shareUrl" :href="runDetail.shareUrl" target="_blank" rel="noopener" class="rh-link">
             分享页
@@ -346,6 +349,9 @@ import { useModelStore } from '@/stores/model'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
+import { useListQuery } from '@/composables/useListQuery'
+import EmptyState from '@/components/EmptyState.vue'
+import { fmtDateTime, fmtDuration } from '@/utils/format'
 
 /**
  * 执行中的任务没有正文, 唯一能看到它在干什么的地方是那次执行的会话 ——
@@ -356,6 +362,12 @@ const emit = defineEmits(['open-conversation'])
 const loading = ref(false)
 const { loadError, loadOk, loadFail } = useLoadError()
 const tasks = ref([])
+
+// 侧栏搜索：任务数量不大但名字难记（多为「每日 X」「每周 Y」），按名称 / cron / 专家名都能找
+// 侧栏本身是滚动列表，不做分页 —— 用 filtered 而不是 items
+const { keyword: taskKeyword, filtered: taskItems } = useListQuery(tasks, {
+  search: (t) => [t.name, t.cron, agentLabel(t)]
+})
 const currentTaskId = ref('')
 const currentTask = computed(() => tasks.value.find(t => t.id === currentTaskId.value) || null)
 const sidebarCollapsed = ref(false)
@@ -518,7 +530,7 @@ function statusLabel(s) {
 
 /** 执行中记录已运行的时长(本地时钟驱动, 每秒重算) */
 function runningElapsed(r) {
-  return formatDuration(elapsedMs(r))
+  return fmtDuration(elapsedMs(r))
 }
 
 function elapsedMs(r) {
@@ -572,13 +584,6 @@ function notifyTagType(s) {
   if (s === 'success') return 'success'
   if (s === 'failed') return 'danger'
   return 'info'
-}
-function formatTime(t) {
-  if (!t) return '—'
-  // 后端返回 LocalDateTime, 序列化为数组或 ISO 字符串, 兜底处理
-  const d = new Date(typeof t === 'string' ? t.replace(' ', 'T') : t)
-  if (isNaN(d.getTime())) return String(t)
-  return d.toLocaleString('zh-CN', { hour12: false })
 }
 /**
  * cron → 人话。只覆盖平台自己生成的几种形态 (列表/详情展示用),
@@ -871,12 +876,6 @@ async function openRun(r) {
   }
 }
 
-function formatDuration(ms) {
-  if (ms == null || ms < 0) return '—'
-  if (ms < 1000) return ms + ' ms'
-  if (ms < 60000) return (ms / 1000).toFixed(1) + ' s'
-  return Math.floor(ms / 60000) + ' 分 ' + Math.round((ms % 60000) / 1000) + ' 秒'
-}
 
 onMounted(async () => {
   await loadTasks()
@@ -905,6 +904,7 @@ usePolling(() => { if (hasRunning.value) return refreshWhileRunning() }, 3000, {
 .sidebar.collapsed { width: 0; overflow: hidden; }
 .sidebar-expand { position: absolute; left: 0; top: 56px; width: 20px; height: 40px; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-left: none; border-radius: 0 6px 6px 0; cursor: pointer; z-index: 10; }
 .sidebar-header { padding: 12px; display: flex; gap: 8px; align-items: center; }
+.task-search { padding: 0 12px 8px; }
 .new-btn { flex: 1; padding: 8px 12px; border: none; border-radius: 8px; color: #fff; font-size: 13px; cursor: pointer; }
 .collapse-btn { width: 28px; height: 32px; border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); border-radius: 6px; cursor: pointer; color: var(--dcdr-text-3); }
 .task-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
@@ -940,7 +940,7 @@ usePolling(() => { if (hasRunning.value) return refreshWhileRunning() }, 3000, {
 .cron-raw { margin-left: 10px; background: var(--dcdr-bg-subtle); padding: 1px 6px; border-radius: 4px; font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-text-3); }
 /* 执行时间的可读配置行 */
 .sched-config { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; }
-.sched-word { font-size: 12.5px; color: var(--dcdr-text-2); }
+.sched-word { font-size: 12px; color: var(--dcdr-text-2); }
 
 .trigger-result { margin-top: 16px; background: var(--dcdr-bg-subtle); border: 1px solid var(--dcdr-border); border-radius: 8px; padding: 12px 14px; }
 .tr-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; font-weight: 500; }
@@ -950,8 +950,8 @@ usePolling(() => { if (hasRunning.value) return refreshWhileRunning() }, 3000, {
 .tr-note.warn { color: var(--dcdr-danger); }
 .tr-output { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 4px; padding: 8px; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 12px; max-height: 240px; overflow-y: auto; margin: 0; }
 
-.empty-detail { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--dcdr-text-3); gap: 12px; }
-.empty-icon { font-size: 56px; }
+/* 空态外观交给 EmptyState，这里只负责占满右侧内容区 */
+.empty-detail { flex: 1; }
 
 .cron-presets { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; }
 
@@ -984,7 +984,7 @@ usePolling(() => { if (hasRunning.value) return refreshWhileRunning() }, 3000, {
 .rh-running-text { color: var(--dcdr-warning, var(--dcdr-accent)); }
 .rh-run-link { flex-shrink: 0; font-size: 12px; color: var(--dcdr-accent); cursor: pointer; }
 .rh-run-link:hover { text-decoration: underline; }
-.run-running { display: flex; align-items: center; gap: 8px; padding: 12px 14px; background: var(--dcdr-bg-subtle); border: 1px solid var(--dcdr-border); border-radius: 6px; font-size: 12.5px; color: var(--dcdr-text-2); line-height: 1.6; }
+.run-running { display: flex; align-items: center; gap: 8px; padding: 12px 14px; background: var(--dcdr-bg-subtle); border: 1px solid var(--dcdr-border); border-radius: 6px; font-size: 12px; color: var(--dcdr-text-2); line-height: 1.6; }
 /* 一个会呼吸的圆点: 比静止图标更能说明"这会儿还在动" */
 .running-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dcdr-accent); flex-shrink: 0; animation: running-pulse 1.2s ease-in-out infinite; }
 @keyframes running-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }

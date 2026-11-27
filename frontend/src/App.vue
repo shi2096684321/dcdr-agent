@@ -1,86 +1,93 @@
 <template>
-  <div class="app-container">
-    <!-- 装饰层：辉光 + 网格。纯视觉，不接任何事件 -->
-    <div class="app-bg" aria-hidden="true">
-      <div class="app-bg__glow app-bg__glow--cyan" />
-      <div class="app-bg__glow app-bg__glow--violet" />
-      <div class="app-bg__glow app-bg__glow--mint" />
-      <div class="app-bg__grid" />
-    </div>
-
-    <!-- V2.2: 认证状态未确认时显示加载占位, 避免子组件在 Token 校验完成前发起 API 请求 -->
-    <div v-if="!authReady" class="auth-loading">
-      <div class="auth-loading-spinner" />
-      <p>正在加载…</p>
-    </div>
-    <AuthView v-else-if="!authStore.isLoggedIn && showAuth" @success="onAuthSuccess" />
-    <template v-else>
-      <!-- 模型选择器 / 联网搜索开关都已挪到对话输入区(见 ChatInputBox / ModelPicker),
-           顶栏只留全局入口: 命令面板、主题、用户菜单 -->
-      <AppHeader
-        @show-auth="showAuth = true"
-        @update:mode="requestMode"
-      />
-
-      <div class="app-body">
-        <IconRail :model-value="mode" :items="NAV_ITEMS" @update:model-value="requestMode" />
-
-        <main class="app-main">
-          <!-- 对话页切走时只停用、不卸载：保留 SSE 读取与流式状态，返回后继续展示。
-               V4.0: 「对话」与「空间」是同一个 ChatView 的两种用途, 由 session-mode 区分:
-               对话零文件工具, 空间按授权档位给文件与命令能力(见 docs/24 第 10 节)。
-               key 不能省: KeepAlive 按 vnode key 缓存, 同类型组件不给 key 会共用一个实例 ——
-               表现为切到「空间」后会话列表、流式状态、当前会话全是「对话」那边的。 -->
-          <KeepAlive>
-            <ChatView
-              v-if="mode === 'chat'"
-              key="chat"
-              session-mode="chat"
-              v-model:current-model="currentModel"
-              v-model:web-search="webSearch"
-              v-model:thinking-enabled="thinkingEnabled"
-              :models="models"
-            />
-            <ChatView
-              v-else-if="mode === 'space'"
-              key="space"
-              session-mode="agent"
-              v-model:current-model="currentModel"
-              v-model:web-search="webSearch"
-              v-model:thinking-enabled="thinkingEnabled"
-              :models="models"
-            />
-          </KeepAlive>
-          <CreativeView
-            v-if="mode === 'creative'"
-            :current-model="currentModel"
-            :image-models="imageModels"
-            :video-models="videoModels"
-            @update:current-model="currentModel = $event"
-          />
-          <KnowledgeBaseView v-else-if="mode === 'knowledge'" />
-          <!-- 三个工作台: 各自把同类页面收在一个入口下, 内部二级切换 -->
-          <ExpertHubView v-else-if="mode === 'expert'" />
-          <AutoHubView v-else-if="mode === 'auto'" />
-          <OpsHubView v-else-if="mode === 'ops'" />
-          <MemoryView v-else-if="mode === 'memory'" />
-          <AdminView v-else-if="mode === 'admin' && authStore.isAdmin" />
-        </main>
+  <!-- 语言包: Element Plus 未配置 locale 时默认英文, 于是下拉框空态是 "Select"、
+       分页是 "Total 12"、日期面板是 "Nov 2026" —— 与全站中文混在一起。
+       config-provider 只渲染插槽(不产生额外 DOM), 包在最外层即可让所有 el-* 组件生效。 -->
+  <el-config-provider :locale="zhCn">
+    <div class="app-container">
+      <!-- 装饰层：辉光 + 网格。纯视觉，不接任何事件 -->
+      <div class="app-bg" aria-hidden="true">
+        <div class="app-bg__glow app-bg__glow--cyan" />
+        <div class="app-bg__glow app-bg__glow--violet" />
+        <div class="app-bg__glow app-bg__glow--mint" />
+        <div class="app-bg__grid" />
       </div>
-    </template>
 
-    <CommandPalette
-      v-model="commandOpen"
-      :nav-items="NAV_ITEMS"
-      :is-admin="authStore.isAdmin"
-      @select="onCommandSelect"
-    />
-  </div>
+      <!-- V2.2: 认证状态未确认时显示加载占位, 避免子组件在 Token 校验完成前发起 API 请求 -->
+      <div v-if="!authReady" class="auth-loading">
+        <div class="auth-loading-spinner" />
+        <p>正在加载…</p>
+      </div>
+      <AuthView v-else-if="!authStore.isLoggedIn && showAuth" @success="onAuthSuccess" />
+      <template v-else>
+        <!-- 模型选择器 / 联网搜索开关都已挪到对话输入区(见 ChatInputBox / ModelPicker),
+             顶栏只留全局入口: 命令面板、主题、用户菜单 -->
+        <AppHeader
+          @show-auth="showAuth = true"
+          @update:mode="requestMode"
+        />
+
+        <div class="app-body">
+          <IconRail :model-value="mode" :items="NAV_ITEMS" @update:model-value="requestMode" />
+
+          <main class="app-main">
+            <!-- 对话页切走时只停用、不卸载：保留 SSE 读取与流式状态，返回后继续展示。
+                 V4.0: 「对话」与「空间」是同一个 ChatView 的两种用途, 由 session-mode 区分:
+                 对话零文件工具, 空间按授权档位给文件与命令能力(见 docs/24 第 10 节)。
+                 key 不能省: KeepAlive 按 vnode key 缓存, 同类型组件不给 key 会共用一个实例 ——
+                 表现为切到「空间」后会话列表、流式状态、当前会话全是「对话」那边的。 -->
+            <KeepAlive>
+              <ChatView
+                v-if="mode === 'chat'"
+                key="chat"
+                session-mode="chat"
+                v-model:current-model="currentModel"
+                v-model:web-search="webSearch"
+                v-model:thinking-enabled="thinkingEnabled"
+                :models="models"
+              />
+              <ChatView
+                v-else-if="mode === 'space'"
+                key="space"
+                session-mode="agent"
+                v-model:current-model="currentModel"
+                v-model:web-search="webSearch"
+                v-model:thinking-enabled="thinkingEnabled"
+                :models="models"
+              />
+            </KeepAlive>
+            <CreativeView
+              v-if="mode === 'creative'"
+              :current-model="currentModel"
+              :image-models="imageModels"
+              :video-models="videoModels"
+              @update:current-model="currentModel = $event"
+            />
+            <KnowledgeBaseView v-else-if="mode === 'knowledge'" />
+            <!-- 三个工作台: 各自把同类页面收在一个入口下, 内部二级切换 -->
+            <ExpertHubView v-else-if="mode === 'expert'" />
+            <AutoHubView v-else-if="mode === 'auto'" />
+            <OpsHubView v-else-if="mode === 'ops'" />
+            <MemoryView v-else-if="mode === 'memory'" />
+            <AdminView v-else-if="mode === 'admin' && authStore.isAdmin" />
+          </main>
+        </div>
+      </template>
+
+      <CommandPalette
+        v-model="commandOpen"
+        :nav-items="NAV_ITEMS"
+        :is-admin="authStore.isAdmin"
+        @select="onCommandSelect"
+      />
+    </div>
+  </el-config-provider>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch, defineAsyncComponent } from 'vue'
 import { ElMessage } from 'element-plus'
+// 中文字典: 组件内文案(分页 / 日期面板 / 空态 / 确认框按钮)全部走它, 不自己拼中文
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { useAuthStore } from '@/stores/auth'
 import { useModelStore } from '@/stores/model'
 import { useThemeStore } from '@/stores/theme'
