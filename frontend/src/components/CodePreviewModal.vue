@@ -114,10 +114,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 .cp-btn:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); }
 .cp-close:hover { border-color: var(--dcdr-danger); color: var(--dcdr-danger); }
 .cp-frame { flex: 1; width: 100%; border: none; background: var(--dcdr-surface); }
-/* 图表区固定浅底: mermaid 用的是 default(浅色)主题, 连线与边标签是深色,
-   放在应用的深色容器里会看不清。固定浅底是通行做法(GitHub/GitLab 渲染图表同样不跟随主题),
-   代价是深色模式下多一块亮区, 换成暗色主题则要重新 initialize 并重渲染所有图, 不值得。 */
-.cp-diagram { flex: 1; width: 100%; overflow: auto; padding: 24px; background: #ffffff; display: flex; align-items: center; justify-content: center; }
+/* 图表区底色跟着主题: 图的配色由 useMermaid 按当前主题初始化(default / dark),
+   两边必须是同一套 —— 浅色图配深色底(或反之)连线和文字都会看不清。 */
+.cp-diagram { flex: 1; width: 100%; overflow: auto; padding: 24px; background: var(--dcdr-mermaid-bg); display: flex; align-items: center; justify-content: center; }
 .cp-diagram :deep(svg) { max-width: 100%; height: auto; }
 /* 与正文里的图表一致: 滚轮缩放 / 拖拽平移 / 双击重置 */
 .cp-diagram.is-panzoom { position: relative; overflow: hidden; touch-action: none; cursor: grab; user-select: none; }

@@ -87,6 +87,11 @@
   --dcdr-border: rgba(255, 255, 255, 0.08);
   --dcdr-border-strong: rgba(255, 255, 255, 0.16);
 
+  /* mermaid 图块: 底色与图内配色一起随主题走 —— useMermaid 按 <html data-theme> 在
+     default / dark 两套主题间切换并重画已渲染的图, 只改容器底色会让深色连线直接消失 */
+  --dcdr-mermaid-bg: #0f1523;
+  --dcdr-mermaid-border: rgba(255, 255, 255, 0.12);
+
   --dcdr-text-1: #f2f6ff;
   --dcdr-text-2: #9aa5bf;
   /* 原 #5e6782 在 surface 上仅 3.27:1，而它承载的是 9.5–11px 的元信息，
@@ -167,6 +172,10 @@
 
   --dcdr-border: rgba(11, 18, 32, 0.1);
   --dcdr-border-strong: rgba(11, 18, 32, 0.18);
+
+  /* 浅色下 mermaid 图区就是白底; 边框不能复用深色代码块的白描边, 否则在白底上等于没有 */
+  --dcdr-mermaid-bg: #ffffff;
+  --dcdr-mermaid-border: rgba(11, 18, 32, 0.18);
 
   --dcdr-text-1: #10131c;
   --dcdr-text-2: #454e61;

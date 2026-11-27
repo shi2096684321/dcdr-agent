@@ -134,7 +134,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h9.5a5.5 5.5 0 0 1 0 11H8"/></svg>
             撤回
           </button>
-          <button v-if="msg.role === 'assistant' && !readonly" class="btn btn-small" @click="$emit('retry', msg)" title="重新生成此回答">
+          <button v-if="msg.role === 'assistant' && !readonly && retryable" class="btn btn-small" @click="$emit('retry', msg)" title="重新生成此回答">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 4v4.2h-4.2"/></svg>
             重新生成
           </button>
@@ -211,6 +211,13 @@ const props = defineProps({
    * 对它们"重新生成"或"撤回"没有语义, 留一排点不动的按钮只会让人以为功能坏了。
    */
   readonly: { type: Boolean, default: false },
+  /**
+   * 是否显示「重新生成」。
+   * <p>
+   * 只有最后一条回答可以重新生成（对齐 Gemini 的限制）：中间轮次的重生成必须把它之后的
+   * 对话整段截掉，等于"替用户撤销后面几轮"，不是重新生成该有的语义。
+   */
+  retryable: { type: Boolean, default: true },
   /**
    * 思考是否默认展开。
    * <p>
@@ -651,11 +658,10 @@ async function withdraw() {
 .msg-bubble :deep(.math-block.is-rendered) { padding: 4px 0; }
 .msg-bubble :deep(.math-fallback) { font-family: var(--dcdr-font-mono, Consolas, Monaco, monospace); font-size: 13px; background: var(--dcdr-bg-subtle); color: var(--dcdr-text-2); padding: 2px 6px; border-radius: 5px; word-break: break-all; }
 /* 代码块: 语言标签 + 复制 / 运行预览 工具条(正文与思考共用) */
-/* mermaid 图表: 工具条(图表/代码 + 复制/下载/全屏) + 白底图区 + 源码区, 对齐 DeepSeek 的图表块。
-   背景必须用浅色: mermaid 用 default(浅色)主题, 节点填充是浅色、但连线与边标签是 #333 深色,
-   若沿用 --dcdr-code-bg(#0b101c) 深底, 连线在深色气泡里几乎看不见。
-   固定浅底是通行做法, 代价是深色模式下多一块亮区 —— 换暗色主题要重新 initialize 并重渲染所有图。 */
-.msg-bubble :deep(.mermaid-block) { margin: 12px 0; border-radius: 11px; overflow: hidden; border: 1px solid var(--dcdr-code-border); background: #ffffff; }
+/* mermaid 图表: 工具条(图表/代码 + 复制/下载/全屏) + 图区 + 源码区, 对齐 DeepSeek 的图表块。
+   图区底色跟着主题走: useMermaid 按 <html data-theme> 在 default / dark 两套主题间切换,
+   并重画已渲染的图 —— 只换容器底色而不换图内配色, 深色主题下连线与文字会直接消失。 */
+.msg-bubble :deep(.mermaid-block) { margin: 12px 0; border-radius: 11px; overflow: hidden; border: 1px solid var(--dcdr-mermaid-border); background: var(--dcdr-mermaid-bg); }
 .msg-bubble :deep(.mmd-bar) { display: flex; align-items: center; gap: 8px; padding: 5px 8px; background: var(--dcdr-code-bar); border-bottom: 1px solid var(--dcdr-code-border); }
 .msg-bubble :deep(.mmd-tabs) { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(255,255,255,0.06); }
 .msg-bubble :deep(.mmd-tab) { border: none; background: transparent; color: var(--dcdr-code-dim); font-size: 12px; line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: 0.15s ease; transition-property: var(--dcdr-transition-props); }

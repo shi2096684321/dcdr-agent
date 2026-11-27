@@ -1,7 +1,7 @@
 /**
  * Mermaid 图表渲染（懒加载）。
  *
- * 三个约束决定了这里的写法：
+ * 四个约束决定了这里的写法：
  *
  * 1. **体积**：mermaid 打包后接近 3MB，绝不能进主包。用动态 `import()`，第一次真的遇到图表才下载，
  *    没用过图表的会话一个字节都不多花。
@@ -15,6 +15,10 @@
  *    因此 `useMarkdown` 只在 `env.mermaid` 为真时才输出占位节点，流式路径不开启它 ——
  *    流式期间显示为普通代码块，落库后的静态消息才变成图。
  *
+ * 4. **主题**：mermaid 的配色在 `initialize()` 时定死、渲染进 SVG 的内联样式，没有运行时跟随能力。
+ *    所以主题切换必须「重新 initialize + 重画已渲染的图」，见 {@link watchTheme} ——
+ *    只改容器底色而不重画，深色主题下 #333 的连线会直接消失。
+ *
  * 安全性：图的内容来自模型输出，属于不可信输入，`securityLevel` 固定为 `strict`
  * （禁用图内 HTML 标签、click 绑定与内联脚本），不要为了「图更好看」改成 loose。
  */
@@ -24,26 +28,86 @@ import { copyText } from './useCodeBlock'
 let mermaidPromise = null
 /** 渲染实例序号：mermaid 用 id 在内部建临时 DOM，id 撞车会拿到上一张图的残留 */
 let renderSeq = 0
+/** 上一次 initialize 用的主题：主题切换后必须重新初始化，否则新画的图仍是旧配色 */
+let appliedTheme = null
+/** 主题监听只注册一次（懒加载完成时注册） */
+let themeObserver = null
+
+/** 当前生效主题：以 <html data-theme> 为准（theme store 是唯一写入方），不依赖 Pinia 实例 */
+function currentTheme() {
+  if (typeof document === 'undefined') return 'light'
+  return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'
+}
+
+/**
+ * mermaid 初始化配置：配色跟着应用主题走。
+ * <p>图块底色与气泡一致（深色主题下不再是一块刺眼的白），因此图内文字/连线也必须换成暗色主题——
+ * 只改容器底色会让 #333 的连线与深色文字在深底上直接消失。
+ * <p>节点描边仍要显式指定：mermaid 11 会按填充色现算一个更浅的边框（浅色主题约 #cfcff5），
+ * 落在同色系填充上几乎不可见。
+ */
+function configOf(theme) {
+  const dark = theme === 'dark'
+  return {
+    startOnLoad: false,
+    securityLevel: 'strict',
+    theme: dark ? 'dark' : 'default',
+    themeVariables: {
+      fontFamily: 'inherit',
+      primaryBorderColor: dark ? '#b9a4ff' : '#9370DB',
+      secondaryBorderColor: dark ? '#d8c96e' : '#aaaa33',
+      tertiaryBorderColor: dark ? '#b9a4ff' : '#9370DB'
+    },
+    // useMaxWidth: 让图按容器宽度自适应，否则宽图会把气泡撑出横向滚动条
+    flowchart: { useMaxWidth: true },
+    sequence: { useMaxWidth: true },
+    gantt: { useMaxWidth: true },
+    class: { useMaxWidth: true },
+    state: { useMaxWidth: true },
+    er: { useMaxWidth: true },
+    journey: { useMaxWidth: true }
+  }
+}
+
+/** 主题变了就重新 initialize；返回是否真的换了 */
+function applyTheme(mermaid) {
+  const theme = currentTheme()
+  if (appliedTheme === theme) return false
+  mermaid.initialize(configOf(theme))
+  appliedTheme = theme
+  return true
+}
+
+/**
+ * 主题切换后重画已经画好的图。
+ * <p>SVG 的颜色是渲染时写进内部 &lt;style&gt; 的，不重画就会一直停在旧主题。
+ * 只挑渲染成功的节点（失败节点显示的是源码与提示，没有配色可换），清掉标记让渲染流程重跑。
+ */
+function rerenderAll() {
+  const nodes = document.querySelectorAll('[data-mermaid-src][data-mermaid-rendered="ok"]')
+  if (!nodes.length) return
+  nodes.forEach((el) => { delete el.dataset.mermaidRendered })
+  renderMermaidBlocks(document)
+}
+
+/** 监听 <html data-theme>：主题切换器只改这一个属性，观察它比每个组件各自订阅更省 */
+function watchTheme(mermaid) {
+  if (themeObserver || typeof MutationObserver === 'undefined') return
+  themeObserver = new MutationObserver(() => {
+    if (!applyTheme(mermaid)) return
+    rerenderAll()
+  })
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+}
 
 function loadMermaid() {
   if (!mermaidPromise) {
     mermaidPromise = import('mermaid')
       .then((mod) => {
         const mermaid = mod.default || mod
-        mermaid.initialize({
-          startOnLoad: false,
-          securityLevel: 'strict',
-          theme: 'default',
-          themeVariables: { fontFamily: 'inherit' },
-          // useMaxWidth: 让图按容器宽度自适应，否则宽图会把气泡撑出横向滚动条
-          flowchart: { useMaxWidth: true },
-          sequence: { useMaxWidth: true },
-          gantt: { useMaxWidth: true },
-          class: { useMaxWidth: true },
-          state: { useMaxWidth: true },
-          er: { useMaxWidth: true },
-          journey: { useMaxWidth: true }
-        })
+        mermaid.initialize(configOf(currentTheme()))
+        appliedTheme = currentTheme()
+        watchTheme(mermaid)
         return mermaid
       })
       .catch((e) => {
@@ -116,6 +180,8 @@ export async function renderMermaidTo(el, code) {
   const src = String(code == null ? '' : code)
   if (!src.trim()) {
     el.innerHTML = ''
+    delete el.dataset.mermaidSrc
+    delete el.dataset.mermaidRendered
     clearPanZoom(el)
     return
   }
@@ -128,12 +194,18 @@ export async function renderMermaidTo(el, code) {
     return
   }
   try {
+    // 弹窗可能在主题切换之后才打开: 先按当前主题重新初始化, 否则会画出上一套配色
+    applyTheme(mermaid)
     await mermaid.parse(src)
     const { svg } = await mermaid.render('mmd-' + (++renderSeq), src)
     el.innerHTML = svg
+    // 打上占位标记: 主题再切换时, 全屏预览里的图也能被 rerenderAll 一起重画
+    el.dataset.mermaidSrc = encodeURIComponent(src)
+    el.dataset.mermaidRendered = 'ok'
     attachPanZoom(el)
   } catch (e) {
     el.innerHTML = errorHtml(src, e && e.message ? e.message : String(e))
+    el.dataset.mermaidRendered = 'error'
     clearPanZoom(el)
   }
 }
@@ -168,6 +240,8 @@ export async function renderMermaidBlocks(root) {
     nodes.forEach((el) => renderFallback(el, '图表组件加载失败（' + (e && e.message ? e.message : e) + '）'))
     return
   }
+  // 懒加载完成前可能已经切过主题: 按当前主题兜一次, 保证新画的图与页面一致
+  applyTheme(mermaid)
 
   for (const el of nodes) {
     // 异步加载期间节点可能已被父组件替换掉（消息删除/会话切换），跳过僵尸节点
