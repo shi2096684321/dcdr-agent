@@ -39,8 +39,15 @@ export const getSession = (id) => unwrap(api.get(`/api/sessions/${id}`))
 
 // ===== 消息历史 =====
 export const getMessages = (id) => unwrap(api.get(`/api/sessions/${id}/messages`))
+/**
+ * 截断会话历史(seq >= fromSeq), 返回 { fromSeq, deleted }。
+ * <p>
+ * 必须走 unwrap: 删了 0 条与"删除失败"在业务语义上都不算成功。之前这里是裸
+ * `then(r => r.data)`, 后端非 200 也不报错 —— 删除静默失效后前端照样重发,
+ * 于是同一问题在库里越堆越多(见 BUGS.md)。
+ */
 export const deleteMessages = (id, fromSeq) =>
-  api.delete(`/api/sessions/${id}/messages`, { params: { fromSeq } }).then(r => r.data)
+  unwrap(api.delete(`/api/sessions/${id}/messages`, { params: { fromSeq } }))
 
 // ===== 上下文占用 (V3.4) =====
 /**

@@ -401,6 +401,27 @@ async function main() {
       record('CHAT-01', 'chat', '同步对话（真实调用模型）',
         (x) => okBiz(x) && !upstreamFailed, r,
         { note: `model=${chatModel} answerLen=${answer.length} answerHead=${answer.slice(0, 80)}` });
+
+      // REGEN-01/02: 截断契约 —— 只验证"删了必须说得出删了几条、且真的少了"。
+      // 这条守的是"删除静默失效"回归: 之前接口返回 Result<Void>, 删 0 条与删成功无法区分,
+      // 前端据此重发就会把同一问题堆成多份(见 BUGS.md)。
+      const msgs = await call('GET', `/api/sessions/${created.sessionId}/messages`);
+      const msgRows = Array.isArray(msgs.json?.data) ? msgs.json.data : [];
+      const lastMsg = msgRows[msgRows.length - 1];
+      if (lastMsg && lastMsg.seq != null) {
+        const before = msgRows.length;
+        const del = await call('DELETE', `/api/sessions/${created.sessionId}/messages?fromSeq=${lastMsg.seq}`);
+        record('REGEN-01', 'chat', '截断历史返回实际删除条数',
+          (x) => okBiz(x) && (x.json?.data?.deleted ?? 0) >= 1, del,
+          { note: `fromSeq=${lastMsg.seq} deleted=${del.json?.data?.deleted}` });
+        const after = await call('GET', `/api/sessions/${created.sessionId}/messages`);
+        const afterRows = Array.isArray(after.json?.data) ? after.json.data : [];
+        record('REGEN-02', 'chat', '截断后消息条数确实减少',
+          () => okBiz(after) && afterRows.length < before, after,
+          { note: `before=${before} after=${afterRows.length}` });
+      } else {
+        skip('REGEN-01', 'chat', '截断历史返回实际删除条数', '该会话没有可删的消息（模型未产出或回答为空）');
+      }
     } else {
       skip('CHAT-01', 'chat', '同步对话（真实调用模型）',
         `model=${chatModel}，未配置有效模型 API Key，实际 code=${r.json?.code} ${(r.json?.message ?? '').slice(0, 160)}`);

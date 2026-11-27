@@ -78,6 +78,21 @@ public class ChatRequest {
     @Schema(description = "是否流式输出（默认 true）", defaultValue = "true")
     private boolean stream = true;
 
+    /**
+     * 是否为「重新生成」(V4.1)。
+     * <p>
+     * 语义：<b>只替换这一轮的回答，提问已经在库里</b>。前端先删掉目标回答及其后的消息，
+     * 再用同一条提问重发，并把本标志置 true。
+     * <p>
+     * <b>为什么必须有这个标志</b>：请求体里的 {@code message} 是"再喂给模型一遍的问题"，
+     * 但它不是一条新提问。若后端照旧落库，库里就会出现两条一模一样的用户消息 —— 每次重试多一条，
+     * 正是"重新生成后记录越来越多"的直接成因（见 BUGS.md）。
+     * <p>
+     * 默认 false：所有既有调用方（定时任务 / 工作流 / 提问卡片回答）行为不变。
+     */
+    @Schema(description = "是否重新生成（只替换回答，不再重复落库用户消息）", defaultValue = "false")
+    private boolean regenerate = false;
+
     /** 函数调用工具定义列表(OpenAI function calling 格式), 由后端按需注入 */
     @Schema(description = "函数调用工具定义列表(OpenAI function calling 格式)", hidden = true)
     private List<Map<String, Object>> tools;
@@ -205,6 +220,7 @@ public class ChatRequest {
         copy.images = images;
         copy.temperature = temperature;
         copy.stream = stream;
+        copy.regenerate = regenerate;
         copy.webSearch = webSearch;
         copy.thinkingEnabled = thinkingEnabled;
         copy.knowledgeBaseIds = knowledgeBaseIds;

@@ -246,6 +246,50 @@ R1「挂起后没有短路本轮」**是我看漏了**：`AgentOrchestrator` 已
   新增 `safeApplyFailure`：补写「【命令未执行】…」再抛出；补写失败只记日志，不掩盖原始错误。
 - 测试：`ExecApprovalRequestServiceTest` 增 `failureAlsoSettlesHistory`（10 个用例全过）。
 
+### [对话/重新生成] 重试后同一问题越堆越多，并夹着没有正文的回答（2026-11-27）
+
+- **状态**：✅ 已修复
+- **现象**：同一句提问在会话里出现两三次，每次下面跟一条只有"时长 + token"、没有正文的 DCDR 回答；
+  越点「重新生成」越多。
+- **根因**（三条独立缺陷叠在一起，缺一条都不会成这样）：
+  1. **空回答照样落库**：`AgentOrchestrator.finalizeAssistant` 只给"提问轮"补占位文案，
+     普通轮模型没吐正文时直接存 `Message.assistant("")`，`durationMs` / `tokenUsage` 照记 ——
+     界面上就是"0.5s / 33K token 的空白气泡"。上游 0.4~0.5 秒返回空正文本身也需要单独排查
+     （上下文接近窗口上限 / 模型异常 / 思考把输出预算吃完）。
+  2. **前后端条数错位 → seq 回填被整段跳过**：前端收尾只在"本轮有内容"时才 push 本地消息
+     （空回答不 push），而回写后端 seq 的条件是"本地条数 == 后端条数"。条数不等 →
+     `userMsg.seq` 一直是 `undefined`。
+  3. **重试靠这个 seq 删除**：`retry()` 只在 `seq != null` 时才调 `DELETE ...?fromSeq=`，
+     删除失败还被 `catch { console.error }` 吞掉。于是变成"只发不删"，每点一次追加一对
+     "用户问题 + 空回答"。
+- **修复**：
+  - 后端 `finalizeAssistant` 增空回答兜底：正文 / 思考 / 图片全空且非待提问时，落一条
+    `error=true` 的明确说明，并在 tail 里补一个 `EMPTY_ANSWER` error 块 —— 前端因此也会
+    push 本地消息，两边条数恢复一致。
+  - 前端 seq 回填改为**按顺序 zip 对齐**（role 对得上就写 seq，对不上就停），不再要求条数相等。
+  - 重新生成改为**只替换回答**：前端按 assistant 的 seq 删除、带 `regenerate: true` 重发；
+    后端 `ChatRequest#regenerate` 在 prepare 阶段跳过用户消息落库与自动起标题，历史仍从库里加载。
+    提问从此在库里只有一份，重试多少次都只替换回答。
+  - 删除接口返回 `{fromSeq, deleted}` 并写审计 `session_messages_delete`；前端"删 0 条 / 删除失败"
+    一律中止，不再先删后发却忽略结果。`/chat/stream` 只允许对最后一条回答重新生成。
+  - 数据库加 `uq_messages_session_seq`（`docs/sql/v4.0_schema.sql`），并发写同 seq 从"静默错位"
+    变成显式报错。
+- **排查口径**：`llm_call_logs` 不随消息删除（删会话只 `detachSession`），按 `session_id` 数它的条数
+  就是"实际调用了几次模型"；与 `messages` 里 user 条数一比即可判断删除是否生效。
+  `/api/llm-calls/logs?sessionId=...` 已支持按会话筛选。
+- **存量清理（先备份再执行）**：
+
+```sql
+-- 查重
+SELECT session_id, seq, count(*) FROM messages GROUP BY session_id, seq HAVING count(*) > 1;
+-- 空正文 assistant
+SELECT session_id, seq, created_at FROM messages
+ WHERE role = 'assistant' AND coalesce(content, '') = '';
+```
+
+- **防复发**：`tests/api-smoke.mjs` 增 `REGEN-01/02`（截断必须返回实际删除条数、且条数确实减少）；
+  `LlmCallLogRepositoryTest#sessionFilterIsolatesConversation` 钉住"按会话对账"的能力。
+
 ---
 
 ## RAG 与检索
@@ -860,5 +904,25 @@ R1「挂起后没有短路本轮」**是我看漏了**：`AgentOrchestrator` 已
 
 **验证**：`NotifyImRenderTest` 新增线上真实输出用例（带 `[[1]]`、9 列）断言硬换行与角标移除；
 `NotifyImRenderTest 8 / NotifyTemplateTest 20 / DingtalkBotNotifierTest 10`，共 38 项通过。
+
+### [前端] Mermaid 图的边框看不见（2026-11-27）
+
+- **状态**：✅ 已修复
+- **现象**：正文里的 mermaid 图块只剩顶部深色工具条，图区四边没有边框；浅色主题下尤其明显，
+  白底图区直接和白色气泡糊在一起；流程图节点框也几乎看不出描边。
+- **根因**（两处，都是"颜色按深色背景挑的，却用在了白底上"）：
+  1. `.mermaid-block` 的底色固定 `#ffffff`（mermaid 用浅色主题，必须浅底），但边框沿用
+     `--dcdr-code-border` = `rgba(255,255,255,0.1)` —— 那是给深色代码块调的，落在白底上
+     就是白线条，对比度 1:1。浅色主题的气泡底 (`--dcdr-surface`) 也是 `#ffffff`，整块图没有边界。
+  2. mermaid 11 的 default 主题按填充色现算节点描边：`#ECECFF` 填充 → 约 `#cfcff5` 边框，
+     在浅紫填充上几乎不可见（`theme-default.js` 的 `mkBorder(primaryColor, darkMode)`）。
+- **修复**：新增 `--dcdr-mermaid-bg` / `--dcdr-mermaid-border` 两个主题令牌（浅色白底、深色同气泡），
+  `.mermaid-block` 与全屏预览的图层都改用它们；`useMermaid` 在 `themeVariables` 里把
+  `primary/secondary/tertiaryBorderColor` 钉回经典值（`#9370DB` / `#aaaa33`），不再依赖浅到看不见的
+  自动描边。同时图块底色改为**跟随主题**：按 `<html data-theme>` 在 default / dark 两套主题间
+  `initialize`，并用 `MutationObserver` 监听属性变化重画已渲染的图（SVG 颜色写在渲染期的内联样式里，
+  不重画就永远停在旧主题）；全屏预览的图也打上 `data-mermaid-src`，一起参与重画。
+- **防复发**：白底容器不要复用 `--dcdr-code-*` 色板（它们全部按深色代码块定义）；图块底色与图内
+  配色必须同源 —— 只改容器底色会让深色连线在深底上消失。
 
 ---

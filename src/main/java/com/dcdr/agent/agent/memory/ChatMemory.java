@@ -24,8 +24,14 @@ public interface ChatMemory {
     /** 清空会话记忆 */
     void clear(String sessionId);
 
-    /** 删除会话中 seq >= fromSeq 的消息(用于编辑/重试时截断历史) */
-    void deleteFrom(String sessionId, int fromSeq);
+    /**
+     * 删除会话中 seq >= fromSeq 的消息(用于编辑/重试时截断历史)。
+     *
+     * @return 实际删除的条数。调用方据此判断截断是否真的发生 ——
+     * 这个接口曾经返回 void, 于是"删了 0 条"与"删成功"在调用方看来完全一样,
+     * 重试时截断失效只能靠事后翻库发现(见 BUGS.md「重新生成堆积重复问答」)
+     */
+    int deleteFrom(String sessionId, int fromSeq);
 
     /**
      * 改写某条工具结果的内容(V4.0 批 2 命令审批用)。

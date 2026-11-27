@@ -207,12 +207,15 @@ public class InMemoryChatMemory implements ChatMemory {
 
     @Override
     @Transactional
-    public void deleteFrom(String sessionId, int fromSeq) {
+    public int deleteFrom(String sessionId, int fromSeq) {
         List<MessageEntity> entities = messageRepository.findBySessionIdOrderBySeqAsc(sessionId);
+        int deleted = 0;
         for (MessageEntity e : entities) {
             if (e.getSeq() >= fromSeq) {
                 messageRepository.delete(e);
+                deleted++;
             }
         }
+        return deleted;
     }
 }

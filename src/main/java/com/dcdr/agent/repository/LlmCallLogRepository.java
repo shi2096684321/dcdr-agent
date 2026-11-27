@@ -25,14 +25,18 @@ public interface LlmCallLogRepository extends JpaRepository<LlmCallLogEntity, St
      * 按 {@code source='user'} 精确匹配会让历史记录凭空消失在筛选结果里。
      *
      * @param userId null 表示不限用户(管理员全局视图)
+     * @param sessionId null 表示不限会话。按会话查是排查"重新生成到底调了几次模型"的关键:
+     *                  消息可以被重试/撤回删掉, 调用链不会 —— 两者条数一比就能判断删除是否生效
      * @param source null 表示不限来源
      */
     @Query("SELECT e FROM LlmCallLogEntity e "
             + "WHERE (:userId IS NULL OR e.userId = :userId) "
+            + "AND (:sessionId IS NULL OR e.sessionId = :sessionId) "
             + "AND (:source IS NULL OR e.source = :source "
             + "     OR (:source = 'user' AND e.source IS NULL)) "
             + "ORDER BY e.createdAt DESC")
     Page<LlmCallLogEntity> findForList(@Param("userId") String userId,
+                                       @Param("sessionId") String sessionId,
                                        @Param("source") String source,
                                        Pageable pageable);
 

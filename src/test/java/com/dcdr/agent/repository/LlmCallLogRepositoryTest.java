@@ -77,16 +77,36 @@ class LlmCallLogRepositoryTest {
         assertEquals(3, pageOf(null, null).size());
     }
 
+    @Test
+    @DisplayName("按会话筛选: 只返回该会话的调用, 用于对账重新生成的次数")
+    void sessionFilterIsolatesConversation() {
+        save("u-1", "s1", "user");
+        save("u-1", "s2", "user");
+        save("u-1", "s2", "user");
+
+        List<LlmCallLogEntity> rows = pageOf("u-1", "s2", null);
+        assertEquals(2, rows.size(), "消息可以被重试删掉, 调用链不会 —— 这是判断删除是否生效的分母");
+        assertEquals("s2", rows.get(0).getSessionId());
+    }
+
     private List<LlmCallLogEntity> pageOf(String userId, String source) {
-        return repository.findForList(userId, source, PageRequest.of(0, 50)).getContent();
+        return pageOf(userId, null, source);
+    }
+
+    private List<LlmCallLogEntity> pageOf(String userId, String sessionId, String source) {
+        return repository.findForList(userId, sessionId, source, PageRequest.of(0, 50)).getContent();
     }
 
     private void save(String userId, String source) {
+        save(userId, "s1", source);
+    }
+
+    private void save(String userId, String sessionId, String source) {
         LlmCallLogEntity e = new LlmCallLogEntity();
         e.setId(java.util.UUID.randomUUID().toString());
         e.setTurnId("t1");
         e.setUserId(userId);
-        e.setSessionId("s1");
+        e.setSessionId(sessionId);
         e.setSource(source);
         e.setUserMessage("hi");
         e.setEndSignal("ON_COMPLETE");

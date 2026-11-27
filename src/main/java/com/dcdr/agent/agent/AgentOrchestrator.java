@@ -721,7 +721,9 @@ public class AgentOrchestrator {
                         // 工具回灌轮 includeCurrentUser=false, 若 history 缺当前提问,
                         // 回灌请求将只有 assistant(tool_calls)+tool 结果, 模型看不到用户问题(只能盲目重试工具)
                         //
-                        if (!resume) {
+                        // 重新生成不走这一步: 提问那条消息还留在库里, prepare 阶段已随历史加载进 history,
+                        // 再补一遍会让模型看到同一个问题两次(也更像"用户又问了一遍")。
+                        if (!resume && !request.isRegenerate()) {
                             history.add(Message.user(request.getMessage(), request.getImages()));
                         }
                         // 档位三(记忆召回 / 当前时间 / RAG 片段)必须排在「本轮 user」之后:
@@ -3126,6 +3128,9 @@ public class AgentOrchestrator {
 
         // 仅构建待落库消息(不在此处阻塞 SSE)
         Message assistantMessage = null;
+        // 空回答文案: 收尾时要额外下发一个 error 块, 让前端立刻显示"这轮没有内容",
+        // 而不是等刷新后才发现多了一个空白气泡。文案与落库内容同源, 刷新前后看到的是同一句
+        String emptyAnswerText = null;
         if (assistantSaved.compareAndSet(false, true)) {
             if (!toolCalls.isEmpty()) {
                 if (!urls.isEmpty()) {
@@ -3174,6 +3179,22 @@ public class AgentOrchestrator {
                     accumulated.append(ASK_PENDING_PLACEHOLDER);
                 }
             }
+            // 空回答兜底(V4.1): 正文、思考、图片全空 —— 模型这一轮等于什么都没产出。
+            // 为什么必须落一句明确的话而不是留空: 前端按"这一轮有内容"决定是否 push 本地消息,
+            // 库里有、本地没有就造成前后端条数错位, seq 回填随之跳过, 重试时截断位置算错,
+            // 表现为同一问题越点越多(见 BUGS.md「重新生成堆积重复问答」)。
+            if (!askUserPending
+                    && (assistantMessage.getContent() == null || assistantMessage.getContent().isBlank())
+                    && (assistantMessage.getReasoningContent() == null || assistantMessage.getReasoningContent().isBlank())
+                    && (assistantMessage.getImages() == null || assistantMessage.getImages().isEmpty())) {
+                emptyAnswerText = "模型本轮没有返回任何内容"
+                        + (fr != null ? "（finishReason=" + fr + "）" : "")
+                        + "。可能原因：上下文超出模型窗口、模型服务异常，或输出预算被思考耗尽。"
+                        + "可换一个模型、简化问题后重试。";
+                assistantMessage.setContent(emptyAnswerText);
+                assistantMessage.setError(true);
+                trace.fail("模型生成", "空回答（无正文、无思考、无图片）");
+            }
             if ("insufficient_system_resource".equals(fr) || "content_filter".equals(fr)) {
                 assistantMessage.setError(true);
                 // 这两类不是异常, 是上游"正常返回但拒绝/资源不足": 没有异常栈可抓, 只能在收尾处补记
@@ -3217,6 +3238,11 @@ public class AgentOrchestrator {
                 .subscribe();
 
         List<ChatChunk> tail = new ArrayList<>();
+        if (emptyAnswerText != null) {
+            // 紧跟在正文之后、done 之前下发: 前端收到 error 块会把这句话拼进本轮正文,
+            // 收尾时本地也就有内容可 push —— 与库里的那条一一对应, 不再出现"库有本地无"的错位
+            tail.add(ChatChunk.error(emptyAnswerText, "EMPTY_ANSWER"));
+        }
 
         // V3.4: 这一轮结束后的上下文占用 + 本轮消耗。
         // 为什么要在收尾再算一次: 开头那次只算得到 prompt 侧 —— 答案还没生成, 用户看到的是
@@ -3594,13 +3620,15 @@ public class AgentOrchestrator {
         // 4. 保存用户消息到记忆(含图片路由元信息; content 存用户原话, imageCaption 直接回答模式下为空)
         //    审批恢复轮没有用户消息: 凭空存一条 "允许执行" 会让历史里多出一句用户没说过的话,
         //    而且模型会把"允许"当成本轮指令。所以这一整段在 resume 时跳过(标题也不改)。
+        //    V4.1: 重新生成同理 —— 提问已在库里, 再存一遍就是重复的用户消息(重试多少次就多多少条)。
+        boolean skipUserSave = resume || request.isRegenerate();
         boolean firstMessage = history.stream().noneMatch(m -> "user".equals(m.getRole()));
         Message userMsg = Message.user(userOriginal, originalImages);
         userMsg.setVisionModel(prep.visionModel());
         userMsg.setImageStatus(prep.imageStatus());
         userMsg.setImageCaption(prep.imageCaption());
         userMsg.setImageTokenUsage(prep.imageTokenUsage());
-        if (!resume) {
+        if (!skipUserSave) {
             memory.save(sessId, userMsg);
         }
         // 方案B: 检索的「调用 + 结果」紧跟用户消息落库 —— 顺序与发给模型的上下文一致,
@@ -3610,7 +3638,7 @@ public class AgentOrchestrator {
                 memory.save(sessId, m);
             }
         }
-        if (firstMessage && !resume) {
+        if (firstMessage && !skipUserSave) {
             sessionManager.autoTitleFromFirstMessage(sessId, userOriginal);
         }
 
@@ -3622,8 +3650,8 @@ public class AgentOrchestrator {
         //    共同错误都是"拿另一个东西当上下文", 而不是"估算方法不准"。
         //    档位三也必须算进来: 它同样会被发出去, 漏算会让"接近上限"的告警偏晚。
         List<Message> contextForEstimate = new ArrayList<>(history);
-        if (!resume) {
-            // 恢复轮没有本轮提问; 补一条空 user 会让占用估算虚高一个消息的成本
+        if (!skipUserSave) {
+            // 恢复轮 / 重新生成轮没有"新提问"; 补一条 user 会让占用估算虚高一个消息的成本
             contextForEstimate.add(Message.user(request.getMessage()));
         }
         contextForEstimate.addAll(volatileTail);

@@ -9,6 +9,8 @@ import com.dcdr.agent.agent.prompt.ContextUsageService;
 import com.dcdr.agent.agent.session.SessionManager;
 import com.dcdr.agent.agent.session.SessionMode;
 import com.dcdr.agent.agent.session.SessionSource;
+import com.dcdr.agent.audit.AuditService;
+import com.dcdr.agent.auth.SecurityContext;
 import com.dcdr.agent.auth.ownership.OwnershipGuard;
 import com.dcdr.agent.common.Result;
 import com.dcdr.agent.dto.ContextUsage;
@@ -24,16 +26,19 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -57,6 +62,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/sessions")
 @RequiredArgsConstructor
+@Slf4j
 @Tag(name = "会话管理", description = "对话模式的会话管理：创建、查询、删除及消息历史")
 public class SessionController {
 
@@ -65,6 +71,8 @@ public class SessionController {
     private final ConversationExportService exportService;
     /** V3.1 F-48: 截断历史时同步清理被删消息上的反馈 */
     private final FeedbackService feedbackService;
+    /** 截断历史是破坏性写操作: 必须留痕(删了哪一段、实际删了几条、谁删的) */
+    private final AuditService auditService;
     /** V3.1 F-41: 响应式读取当前登录用户(替代原先的 ServerWebExchange 参数) */
     private final OwnershipGuard ownershipGuard;
     /** V3.4: 上下文占用快照的读取与"按当前上限重算百分比" */
@@ -356,18 +364,31 @@ public class SessionController {
         return view;
     }
 
-    @Operation(summary = "删除会话中的部分消息", description = "删除 seq >= fromSeq 的消息，用于编辑历史或重试失败时截断上下文")
-    @ApiResponse(responseCode = "200", description = "删除成功")
+    @Operation(summary = "删除会话中的部分消息",
+            description = "删除 seq >= fromSeq 的消息，用于编辑历史或重试时截断上下文。"
+                    + "返回实际删除条数 deleted：删了 0 条与删除成功必须可区分 —— "
+                    + "重试/编辑靠这个数字判断截断是否真的发生")
+    @ApiResponse(responseCode = "200", description = "删除成功，返回 {fromSeq, deleted}")
     @ApiResponse(responseCode = "404", description = "会话不存在或无权访问")
     @PreAuthorize("@ownershipGuard.requireWrite(#id, 'SESSION', principal)")
     @DeleteMapping("/{id}/messages")
-    public Mono<Result<Void>> deleteMessages(
+    public Mono<Result<Map<String, Object>>> deleteMessages(
             @Parameter(description = "会话 ID", required = true) @PathVariable String id,
-            @Parameter(description = "从此序号(含)开始删除", required = true) @RequestParam int fromSeq) {
-        memory.deleteFrom(id, fromSeq);
-        // V3.1 F-48: 被截断的消息上的反馈一并清理 —— 否则重新生成后新消息复用同一 seq 会错误继承旧评价
-        feedbackService.deleteFromSeq(id, fromSeq);
-        return Mono.just(Result.success());
+            @Parameter(description = "从此序号(含)开始删除", required = true) @RequestParam int fromSeq,
+            ServerWebExchange exchange) {
+        String userId = SecurityContext.getUserId(exchange);
+        return Mono.fromCallable(() -> {
+            int deleted = memory.deleteFrom(id, fromSeq);
+            // V3.1 F-48: 被截断的消息上的反馈一并清理 —— 否则重新生成后新消息复用同一 seq 会错误继承旧评价
+            feedbackService.deleteFromSeq(id, fromSeq);
+            Map<String, Object> detail = new LinkedHashMap<>();
+            detail.put("fromSeq", fromSeq);
+            detail.put("deleted", deleted);
+            log.info("截断会话消息: session={}, fromSeq={}, deleted={}", id, fromSeq, deleted);
+            // 破坏性操作留痕: 出问题时能回答"什么时候、谁、删了哪一段、删掉几条"
+            auditService.record("session_messages_delete", "session", id, detail, userId);
+            return Result.success(detail);
+        }).subscribeOn(Schedulers.boundedElastic());
     }
 
     @Operation(summary = "导出对话", description = "导出会话为 Markdown 或 JSON 文件下载; V2.1 F-27")

@@ -123,3 +123,28 @@ ALTER TABLE sessions ADD COLUMN IF NOT EXISTS plan_text TEXT;
 
 COMMENT ON COLUMN sessions.plan_text IS
     '用户确认过的计划正文(快照)。存快照而不是每轮读 todo_items: 清单会被执行过程改写, 必须固定"确认的是哪一版"';
+
+-- =============================================================================
+-- V4.1 对话消息完整性: 同一会话内 seq 必须唯一。
+-- 为什么: seq 是"会话内序号", 截断历史靠 seq >= fromSeq, 重新生成靠 max(seq)+1。
+-- 一旦同 seq 出现两行(并发写 / 删除静默失效后重写), 历史顺序与截断位置都会失真,
+-- 而这种错位在接口测试里看不出来 —— 加唯一索引让它在写入那一刻就失败。
+--
+-- 上线顺序(重要): 先清存量重复, 再建索引, 否则建索引会直接失败。
+--   查重:
+--     SELECT session_id, seq, count(*) FROM messages
+--      GROUP BY session_id, seq HAVING count(*) > 1;
+--   清理(先备份, 保留 id 最小的一行):
+--     CREATE TABLE IF NOT EXISTS messages_dup_backup AS
+--       SELECT m.* FROM messages m
+--        WHERE EXISTS (SELECT 1 FROM messages x
+--                       WHERE x.session_id = m.session_id AND x.seq = m.seq AND x.id < m.id);
+--     DELETE FROM messages m
+--      WHERE EXISTS (SELECT 1 FROM messages x
+--                     WHERE x.session_id = m.session_id AND x.seq = m.seq AND x.id < m.id);
+-- 空回答(正文为空的 assistant)建议同批清掉, 它们是同一个问题的另一半:
+--   SELECT session_id, seq FROM messages
+--    WHERE role = 'assistant' AND coalesce(content, '') = '';
+-- =============================================================================
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_messages_session_seq ON messages(session_id, seq);

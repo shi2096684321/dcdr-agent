@@ -58,6 +58,8 @@ public class LlmCallLogController {
             @Parameter(description = "查询全部用户 (仅管理员)") @RequestParam(required = false) String userId,
             @Parameter(description = "来源筛选: user / schedule / workflow; 不传=全部")
             @RequestParam(required = false) String source,
+            @Parameter(description = "会话筛选: 按 sessionId 查该会话的全部调用(排查重复生成/失败重试)")
+            @RequestParam(required = false) String sessionId,
             ServerWebExchange exchange) {
         String currentUserId = SecurityContext.getUserId(exchange);
         boolean isAdmin = SecurityContext.isAdmin(exchange);
@@ -65,7 +67,8 @@ public class LlmCallLogController {
         // 普通用户不接受 userId 入参(只能查自己), 管理员传 all 才放开
         String userFilter = (isAdmin && "all".equalsIgnoreCase(userId)) ? null : currentUserId;
         String sourceFilter = normalizeSource(source);
-        Page<LlmCallLogEntity> p = llmCallLogRepository.findForList(userFilter, sourceFilter, pageable);
+        String sessionFilter = (sessionId == null || sessionId.isBlank()) ? null : sessionId.trim();
+        Page<LlmCallLogEntity> p = llmCallLogRepository.findForList(userFilter, sessionFilter, sourceFilter, pageable);
         List<LlmCallLogDtos.LlmCallLogView> views = p.getContent().stream()
                 .map(e -> toView(e, false))
                 .toList();

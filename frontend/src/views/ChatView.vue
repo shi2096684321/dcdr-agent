@@ -205,6 +205,7 @@
           <MessageBubble
             :msg="rowMessage(row)"
             :streaming="streaming"
+            :retryable="row === rows[rows.length - 1]"
             :editing="editingSeq === rowMessage(row).seq"
             :hide-body="row.type === 'ask' && !row.follow"
             :merged-trace="row.type === 'ask' ? askRowTrace(row) : null"
@@ -487,7 +488,8 @@ import {
   getContextUsage, getContextLimit, updateContextLimit,
   getSessionSummary, updateSessionSummary, clearSessionSummary,
   getContextCompactions,
-  getInterjectCapability, interjectChat
+  getInterjectCapability, interjectChat,
+  extractMessage
 } from '@/api'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import logoUrl from '@/assets/dcdr-logo.png'
@@ -2100,7 +2102,10 @@ async function send(opts = {}) {
   const overrideImages = opts.images || null
   // opts.text: 点选项/跳过时由卡片直接给出文案, 不必先塞进输入框再读回来(会闪一下)
   const text = (opts.text != null ? String(opts.text) : getDraft()).trim()
-  const hasFiles = selectedFiles.value.length > 0
+  // 重新生成只重跑回答: 输入框里刚选的文件属于"下一条消息", 不能混进这一次请求
+  const hasFiles = !opts.regenerate && selectedFiles.value.length > 0
+  // V4.1 重新生成: 提问已经在库里, 本轮只是重跑回答 —— 不重复插入用户气泡, 也不动输入框里的草稿
+  const regenerate = !!opts.regenerate
 
   // V4.0 批 5: 流式期间"再发一句"就是插话, 不是第二条收发路径 ——
   // 两条路径共用本函数, 差别只在"排队"还是"新起一轮"。
@@ -2153,9 +2158,12 @@ async function send(opts = {}) {
     userMsg.videos = []
   }
 
-  messages.value.push(userMsg)
-  clearDraft()
-  selectedFiles.value = []
+  // 重新生成不插本地用户气泡: 那条提问本来就在列表里, 再 push 一次就又多出一份"用户说过的话"
+  if (!regenerate) {
+    messages.value.push(userMsg)
+    clearDraft()
+    selectedFiles.value = []
+  }
 
   streaming.value = true
   streamFailed.value = false
@@ -2178,6 +2186,8 @@ async function send(opts = {}) {
     {
       sessionId: currentSessionId.value,
       message: text,
+      // V4.1: 只替换回答, 后端不再重复落库这条提问(否则每次重试库里多一条相同的用户消息)
+      regenerate: regenerate || undefined,
       // 对提问卡片的回答: key=questionId, value=选中值列表。
       // 后端据此把答案补成那次 ask_user 调用的工具结果(见 ToolPairingRepair)。
       questionAnswer: opts.questionAnswer,
@@ -2340,32 +2350,36 @@ async function send(opts = {}) {
       if (stillOnOwnerSession && currentSessionId.value) {
         getMessages(currentSessionId.value)
           .then(list => {
-            // 仅当数量一致时回写后端 seq(用于编辑/重试截断历史);
-            // 数量不一致(如刚中断, 本地消息尚未持久化)时保留本地消息, 避免把正在输出的内容冲掉
-            if (list && list.length === messages.value.length) {
-              list.forEach((m, i) => {
-                if (!messages.value[i]) return
-                messages.value[i].seq = m.seq
-                // 一并回写 sessionId / feedback: 回答反馈以 (sessionId, seq) 定位, 缺一则无法提交
-                messages.value[i].sessionId = m.sessionId
-                messages.value[i].feedback = m.feedback || undefined
-                // 时间线(思考↔工具顺序): 流式 chunk 不带 trace, 本地这条消息一直缺它,
-                // buildTraceSegments 因而退回"整段思考 + 全部工具"的旧排法 —— 与刷新后看到的不一致。
-                // 后端随落库记好了 trace, 这里回写让"刚生成"和"刷新后"是同一条时间线。
-                if (m.trace?.length) messages.value[i].trace = m.trace
-                // 后端聚合的工具调用清单作为兜底: 本地流式未累积到(如期间切换过会话)时补齐
-                if (!messages.value[i].toolInvocations && m.toolInvocations?.length) {
-                  messages.value[i].toolInvocations = m.toolInvocations
-                } else if (messages.value[i].toolInvocations && m.toolInvocations?.length) {
-                  // 补齐 opId: 流式事件里没有它, 只有后端从工具结果里提取后才带回来。
-                  // 不补的话刚跑完的这一轮看不到「撤销这次改动」, 得刷新页面才出现。
-                  const byId = new Map(m.toolInvocations.filter(t => t.id).map(t => [t.id, t]))
-                  messages.value[i].toolInvocations.forEach(t => {
-                    const remote = t.id ? byId.get(t.id) : null
-                    if (remote?.opId) t.opId = remote.opId
-                  })
-                }
-              })
+            if (!list?.length) return
+            // 按顺序对齐回写, 不再要求"条数完全相等":
+            // 空回答 / 中断时本地可能比后端少一条, 老写法会整段跳过 —— 用户消息因此永远拿不到 seq,
+            // 重新生成时截断位置算错, 同一问题越点越多(见 BUGS.md)。
+            // role 对不上就停: 说明本地与后端已错位, 后面的 seq 不可信, 宁可留着不写。
+            const n = Math.min(list.length, messages.value.length)
+            for (let i = 0; i < n; i++) {
+              const local = messages.value[i]
+              const remote = list[i]
+              if (!local || !remote || local.role !== remote.role) break
+              local.seq = remote.seq
+              // 一并回写 sessionId / feedback: 回答反馈以 (sessionId, seq) 定位, 缺一则无法提交
+              local.sessionId = remote.sessionId
+              local.feedback = remote.feedback || undefined
+              // 时间线(思考↔工具顺序): 流式 chunk 不带 trace, 本地这条消息一直缺它,
+              // buildTraceSegments 因而退回"整段思考 + 全部工具"的旧排法 —— 与刷新后看到的不一致。
+              // 后端随落库记好了 trace, 这里回写让"刚生成"和"刷新后"是同一条时间线。
+              if (remote.trace?.length) local.trace = remote.trace
+              // 后端聚合的工具调用清单作为兜底: 本地流式未累积到(如期间切换过会话)时补齐
+              if (!local.toolInvocations && remote.toolInvocations?.length) {
+                local.toolInvocations = remote.toolInvocations
+              } else if (local.toolInvocations && remote.toolInvocations?.length) {
+                // 补齐 opId: 流式事件里没有它, 只有后端从工具结果里提取后才带回来。
+                // 不补的话刚跑完的这一轮看不到「撤销这次改动」, 得刷新页面才出现。
+                const byId = new Map(remote.toolInvocations.filter(t => t.id).map(t => [t.id, t]))
+                local.toolInvocations.forEach(t => {
+                  const r = t.id ? byId.get(t.id) : null
+                  if (r?.opId) t.opId = r.opId
+                })
+              }
             }
           })
           .catch(() => {})
@@ -2555,37 +2569,69 @@ function cancelEdit() {
   editBuffer.value = ''
 }
 
-/** 保存编辑后的消息: 截断该消息之后的历史并重新生成 */
+/**
+ * 保存编辑后的消息: 截断该消息之后的历史并重新生成。
+ * <p>先删后发不可颠倒, 也不能"删失败还继续发": 删不掉就会出现"旧问答 + 新问答"两份,
+ * 用户看到的是同一句话反复出现(见 BUGS.md)。所以删除返回 0 条也按失败处理。
+ */
 async function saveEdit(msg) {
   const newContent = (editBuffer.value || '').trim()
   if (!newContent) return
-  const seq = msg.seq
+  if (streaming.value) return
+  // 确认能发再删: send() 里没选模型会直接 return, 而那时历史已经删了 —— 会话会被删空
+  if (!ensureChatModel()) return
   const idx = messages.value.indexOf(msg)
+  if (msg.seq == null) {
+    ElMessage.error('这条消息还没有落库序号，请刷新页面后再编辑')
+    return
+  }
+  try {
+    const rep = await deleteMessages(currentSessionId.value, msg.seq)
+    if (!rep || rep.deleted === 0) throw new Error('没有删除任何历史消息')
+  } catch (e) {
+    ElMessage.error('编辑失败：' + extractMessage(e))
+    return
+  }
   editingSeq.value = null
   editBuffer.value = ''
-  if (seq != null) {
-    try { await deleteMessages(currentSessionId.value, seq) } catch (e) { console.error('删除历史消息失败', e) }
-  }
   // 截断该消息及其后的所有消息(本地)
   if (idx >= 0) messages.value = messages.value.slice(0, idx)
   setDraft(newContent)
   await send({ images: msg.images })
 }
 
-/** 重新生成助手回答: 移除该助手消息及其前一条用户消息之后的历史, 并重新发送用户消息 */
+/**
+ * 重新生成助手回答(V4.1): 只替换这条回答 —— 提问留在库里, 不再删了重发。
+ * <p>删不掉就中止。旧的实现是"按提问的 seq 删一整段再重发", 一旦 seq 拿不到或删除失败,
+ * 就变成只发不删: 同一问题每点一次多一份, 正是"重新生成后满屏重复"的成因。
+ */
 async function retry(msg) {
   const idx = messages.value.indexOf(msg)
-  if (idx < 0) return
+  if (idx < 0 || streaming.value) return
+  // 只允许最后一条回答: 中间轮次重新生成要把后面的对话整段截掉, 与主流产品语义不符
+  if (idx !== messages.value.length - 1) {
+    ElMessage.warning('只能重新生成最后一条回答')
+    return
+  }
   const userMsg = messages.value[idx - 1]
   if (!userMsg || userMsg.role !== 'user') return
-  const userSeq = userMsg.seq
-  if (userSeq != null) {
-    try { await deleteMessages(currentSessionId.value, userSeq) } catch (e) { console.error('删除历史消息失败', e) }
+  if (!userMsg.content && !userMsg.images?.length) return
+  if (!ensureChatModel()) return
+  if (msg.seq == null) {
+    ElMessage.error('这条回答还没有落库序号，请刷新页面后再重新生成')
+    return
   }
-  // 移除用户消息及其后的所有消息(含失败的助手消息)
-  messages.value = messages.value.slice(0, idx - 1)
-  setDraft(userMsg.content)
-  await send({ images: userMsg.images })
+  try {
+    // 只删这条回答及其后的工具往返; 提问与它之前的历史原样保留
+    const rep = await deleteMessages(currentSessionId.value, msg.seq)
+    if (!rep || rep.deleted === 0) throw new Error('没有删除任何历史消息')
+  } catch (e) {
+    ElMessage.error('重新生成失败：' + extractMessage(e))
+    return
+  }
+  messages.value = messages.value.slice(0, idx)
+  // 提问已在库里, 后端按 regenerate 跳过落库 —— 本地也不 push 第二条用户气泡
+  await send({ text: userMsg.content, images: userMsg.images, regenerate: true })
 }
 
 /**
