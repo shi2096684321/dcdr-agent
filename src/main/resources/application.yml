@@ -15,7 +15,14 @@ spring:
   #                  (这是这行的关键, 不是装饰 —— 少了它 .env 会被当成"不可识别的扩展名"而跳过);
   #   优先级: 操作系统环境变量 > 本导入 > application.yml 本身, 故 compose 部署与测试 profile 均不受影响。
   config:
-    import: optional:file:.env[.properties]
+    # 两份导入, 内容互补、互不覆盖, 故先后顺序不影响结果:
+    #   .env              → 密钥等本机私有值(容器内不存在也不报错)
+    #   agent-models.yml  → 内置模型清单(classpath, 随 jar 打包); 刻意不加 optional:
+    #                       文件缺失应当启动失败, 而不是让清单静默读成空
+    #                       (那种现象是"模型列表空白 + 对话 404", 比启动失败难排查得多)
+    import:
+      - optional:file:.env[.properties]
+      - classpath:agent-models.yml
 
   # 默认激活本机 profile: application-local.yml 被 .gitignore 忽略, **存在就生效**(覆盖数据源等连接地址),
   # 不存在时 Spring 不报错、完全等同于没激活 —— 所以别人 clone、以及容器部署(docker-compose 不挂该文件)
@@ -293,7 +300,10 @@ agent:
     # 条数窗口只在需要"硬性丢弃早期对话"时才配成正数。
     max-messages: 0
     storage: memory
-    # 上下文上限提示: 估算 token 达到上限的 warn-ratio 时, 建议用户开启新对话
+    # 上下文上限提示: 估算 token 达到上限的 warn-ratio 时, 建议用户开启新对话。
+    # 2026-11 起这是**兜底值**: 模型在 agent-models.yml 里声明了 max-input-tokens 就用模型窗口
+    # (窗口是模型属性, 换模型即换分母); 只有没声明的模型(自定义模型、没填该项的内置模型)
+    # 才回落到用户设置, 用户也没设才用这里。改它不影响已声明窗口的模型。
     context-token-limit: 300000
     context-warn-ratio: 0.8
 
@@ -731,7 +741,7 @@ agent:
       # 调高前请先实测, 上游对非法参数只回 400、不给任何原因。
       max-page-size: 50
 
-  # 模型配置
+  # 模型配置: 这里只放"用哪个默认模型"和密钥; 内置模型清单在 agent-models.yml
   models:
     default-chat: "deepseek-chat"
     # 用户自定义模型 apiKey 的 AES 加密主密钥。**必须**经环境变量 MODEL_API_KEY_SECRET 注入
@@ -741,238 +751,9 @@ agent:
     # 仅本机开发(库里没有真实用户 Key)时方可改 true: 允许使用内置兜底主密钥启动
     allow-default-key-secret: false
 
-    # provider = 厂商(qwen/zhipu/deepseek/moonshot/bytedance/qianfan/hunyuan/minimax/ollama), 用于 /api/models 展示与 manual 模式分发
-    # 内置模型只收国内主流厂商; 需要境外模型时走「用户自定义模型」(V3.1, OpenAI 兼容端点), 不进平台内置清单
-    # engine 说明:
-    #   langchain4j = 框架内核(默认, 适配任意 OpenAI 兼容端点, 在 base-url 后追加 /chat/completions)
-    #   manual = 手写 WebClient 实现(回退选项)
-    # 切换引擎只需改 engine 值
-    #
-    # capabilities 只描述**模型本身的能力**, 不描述协议形状:
-    #   vision           支持看图
-    #   function_calling 支持函数调用/工具
-    # 消息形状由平台统一决定, 不需要也不允许在这里配置: 协议出口永远只发一条 system 且在 messages[0]
-    # (见 MessageNormalizer)。这是所有 OpenAI 兼容端点的合法形状, 严格端点(vLLM / Qwen3 系 template)
-    # 也只接受这个形状; 每轮变化的上下文(记忆/时间/RAG)改为并进本轮 user 消息,
-    # 所以前缀缓存照旧生效 —— 不需要为"这个端点严不严格"单独开关。
-    # 思考强度(thinking-efforts): 档位**由模型决定**, 不是平台固定三档 —— 前端模型列表照这份
-    # 集合渲染刻度, 不在集合里的值不会下发(避免上游 400)。不填 = 按端点取厂商口径
-    # (DashScope → low/medium/xhigh, OpenAI → low/medium/high, DeepSeek → low/high/max, MiniMax → 五档);
-    # 显式配 [none] = 该模型不能调档(前端强度条置灰; 用 [none] 而非 [] —— 空数组在部分绑定
-    # 路径下会被当成"没配置"而退回厂商默认, 正好相反)。
-    # thinking-effort(单数)是该模型的默认档: 请求没选档时用它, 定时任务/工作流等内部调用也走它;
-    # 不填 = 不干预, 走模型自己的默认。
-    # base-url 约定(两引擎一致): 版本段由 base-url 携带, 引擎在其后追加 /chat/completions
-    # 输出上限(max-tokens, 可选): 思考型模型的思维链与正文共用这份预算, 设成 2000 这类小值会把预算耗在思考上,
-    # 表现为正文零输出 + finish_reason=length。要设就从 8192 起步("想完还能写"), 不要照搬旧配置里的小值
-    chat:
-      - name: "zhipu-chat"
-        enabled: true
-        provider: "zhipu"
-        api-key: ${ZHIPU_API_KEY:demo-key}
-        base-url: "https://open.bigmodel.cn/api/paas/v4"
-        model: "glm-5.3"
-        temperature: 0.7
-        # GLM-5.3 是推理模型, 但智谱没有公开稳定的"档位"口径(只有开/关) → 不声明档位;
-        # 若后续文档给出 reasoning_effort 的取值, 改成 [low, medium, high] 即可
-        thinking-efforts: [none]
-        capabilities:
-          - function_calling
-
-      - name: "qwen-chat"
-        enabled: true
-        provider: "qwen"
-        api-key: ${DASHSCOPE_API_KEY:demo-key}
-        base-url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
-        model: "qwen3.8-flash"
-        # Qwen3.8 官方三档是 low/medium/xhigh(没有 high); 换成不支持档位的型号时改 [none]
-        thinking-efforts: [low, medium, xhigh]
-        # 默认档注释掉: 填了等于改变全部调用方的行为(想法长度与费用都会变)
-#        thinking-effort: medium
-        capabilities:
-#          - vision
-          - function_calling
-
-      # 通义旗舰: qwen4-max(2026-11 上线, 1M 上下文, 原生多模态)。档位沿用 Qwen 的 low/medium/xhigh;
-      # 若该型号不支持 reasoning_effort, 改成 [none] 即可(前端随即置灰, 不会静默下发)
-      - name: "qwen-max-chat"
-        enabled: true
-        provider: "qwen"
-        api-key: ${DASHSCOPE_API_KEY:demo-key}
-        base-url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
-        model: "qwen4-max"
-        thinking-efforts: [low, medium, xhigh]
-        capabilities:
-          - vision
-          - function_calling
-
-      - name: "deepseek-chat"
-        enabled: true
-        provider: "deepseek"
-        api-key: ${DEEPSEEK_API_KEY:demo-key}
-        base-url: "https://api.deepseek.com"
-        model: "deepseek-v4-flash"
-        # DeepSeek 思考模式实际三档: low/high/max(最小/最高档默认 high);
-        # minimal/medium/xhigh 是官方别名, 这里只列真档位, 免得前端出现两个语义相同的刻度
-        thinking-efforts: [low, high, max]
-        capabilities:
-          - function_calling
-
-      # DeepSeek 旗舰: v4-pro 思考默认开启(默认 high), 档位与 v4-flash 同口径
-      - name: "deepseek-pro-chat"
-        enabled: true
-        provider: "deepseek"
-        api-key: ${DEEPSEEK_API_KEY:demo-key}
-        base-url: "https://api.deepseek.com"
-        model: "deepseek-v4-pro"
-        thinking-efforts: [low, high, max]
-        capabilities:
-          - function_calling
-
-      # Moonshot Kimi K3(2026-07 发布, 1M 上下文): 始终推理, 没有"关闭"参数, 只能调档。
-      # 档位 low/high/max 取自其推理力度配置; 接入点若不认 reasoning_effort, 改成 [none]
-      - name: "kimi-chat"
-        enabled: true
-        provider: "moonshot"
-        api-key: ${MOONSHOT_API_KEY:demo-key}
-        base-url: "https://api.moonshot.cn/v1"
-        model: "kimi-k3"
-        thinking-efforts: [low, high, max]
-        capabilities:
-          - function_calling
-
-      # 字节豆包 Seed(火山方舟, OpenAI 兼容): 模型 ID 固定、版本由平台自动滚动。
-      # 只有 thinking 开关(extra_body), 没有公开的档位名 → 不声明档位, 但"关闭思考"可用
-      - name: "doubao-chat"
-        enabled: true
-        provider: "bytedance"
-        api-key: ${ARK_API_KEY:demo-key}
-        base-url: "https://ark.cn-beijing.volces.com/api/v3"
-        model: "doubao-seed-evolving"
-        temperature: 0.7
-        thinking-efforts: [none]
-        capabilities:
-          - vision
-          - function_calling
-
-      # ===== 以下三家为 2026-11 补入, 端点/型号/档位取自各厂商官方文档(均未经真实 Key 调用验证) =====
-
-      # 百度文心(千帆 ModelBuilder, OpenAI 兼容 /v2): 旗舰 ERNIE 5.1(128K 上下文)。
-      # 思考开关与档位官方未给出口径, 端点也未被 ThinkingDialect 识别 → 不声明档位, 一个思考参数都不发。
-      # 看图能力各家资料说法不一, 暂不声明 vision(实测支持后在 capabilities 里补上)。
-      - name: "ernie-chat"
-        enabled: true
-        provider: "qianfan"
-        api-key: ${QIANFAN_API_KEY:demo-key}
-        base-url: "https://qianfan.baidubce.com/v2"
-        model: "ernie-5.1"
-        temperature: 0.7
-        thinking-efforts: [none]
-        capabilities:
-          - function_calling
-
-      # 腾讯混元(新版入口 TokenHub, 旧的 api.hunyuan.cloud.tencent.com 已停售新服务):
-      # hy4 是带视觉理解的旗舰款; 日常轻量可换 hy4-flash(官方未写支持看图, 换时去掉 vision)。
-      # 调用前需在 TokenHub 控制台开通对应模型, 未开通返回 402。
-      # 思考默认开启, 档位只有 high 一档(调了等于没调)→ 不声明档位; "关闭"走 thinking.type=disabled, 可用。
-      - name: "hunyuan-chat"
-        enabled: true
-        provider: "hunyuan"
-        api-key: ${HUNYUAN_API_KEY:demo-key}
-        base-url: "https://tokenhub.tencentmaas.com/v1"
-        model: "hy4"
-        temperature: 0.7
-        thinking-efforts: [none]
-        capabilities:
-          - vision
-          - function_calling
-
-      # MiniMax M3.1-Flash(1M 上下文, 原生多模态)。思考不能关(传关闭参数直接 400), 只能调档;
-      # 官方默认 max 档, 想省时间/费用就在界面上调低, 这里不替全部调用方设默认档。
-      - name: "minimax-chat"
-        enabled: true
-        provider: "minimax"
-        api-key: ${MINIMAX_API_KEY:demo-key}
-        base-url: "https://api.minimax.cn/v1"
-        model: "MiniMax-M3.1-Flash"
-        temperature: 0.7
-        thinking-efforts: [low, medium, high, xhigh, max]
-        capabilities:
-          - vision
-          - function_calling
-
-      # V3.0-rc F-38 本地模型: Ollama OpenAI 兼容端点 (私有化部署, 数据不出内网)
-      # 前置: 安装 Ollama 并拉取模型 (ollama pull qwen3:8b), 然后 enabled 改 true
-      - name: "ollama-chat"
-        enabled: false
-        provider: "ollama"
-        # Ollama 本地无需鉴权, 占位即可
-        api-key: "ollama"
-        # Ollama 原生 OpenAI 兼容端点 (端口 11434, 需带 /v1)
-        base-url: "http://localhost:11434/v1"
-        model: "qwen3:8b"
-        # 本地端点通常严格校验未知字段, 且模板由用户自己拉取: 不声明档位, 一个参数都不发
-        thinking-efforts: [none]
-        capabilities:
-          - function_calling
-
-    # provider = 厂商(qwen/zhipu); engine 约定同 chat(langchain4j 默认 / manual 回退)
-    # base-url 约定(两引擎一致): 版本段(/v1 等)由 base-url 携带, 路径只含资源部分, 切换引擎无需改地址
-    #   智谱: https://open.bigmodel.cn/api/paas/v4 (cogview 系列)
-    # qwen 例外(端点本质不同, 配双地址):
-    #   base-url        = langchain4j 引擎用 compatible-mode(注: DashScope 生图无兼容端点, 实测 404, 仅留作切换)
-    #   manual-base-url = manual 引擎用 DashScope 原生根地址(multimodal-generation)
-    image:
-      - name: "qwen-image"
-        enabled: true
-        provider: "qwen"
-        engine: "manual"
-        api-key: ${DASHSCOPE_API_KEY:demo-key}
-        base-url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
-        manual-base-url: "https://dashscope.aliyuncs.com"
-        model: "qwen-image-2.0-pro-2026-06-22"
-        size: "1024x1024"
-
-      - name: "zhipu-image"
-        enabled: false
-        provider: "zhipu"
-        api-key: ${ZHIPU_API_KEY:demo-key}
-        base-url: "https://open.bigmodel.cn/api/paas/v4"
-        model: "cogview-3"
-
-    video:
-      - name: "kling-video"
-        enabled: true
-        provider: "kuaishou"
-        api-key: ${KLING_API_KEY:demo-key}
-        base-url: "https://api.klingai.com"
-        model: "kling-v1"
-
-      # 阿里云百炼 通义万相2.7 文生视频(新版协议, 仅支持 wan2.7 系列)
-      # 配置有效 DASHSCOPE_API_KEY(即百炼 API Key) 后将 enabled 改为 true
-      # 如需北京地域专属域名可改 base-url 为 https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com
-      - name: "wan-video"
-        enabled: true
-        provider: "wan"
-        api-key: ${DASHSCOPE_API_KEY:demo-key}
-        base-url: "https://dashscope.aliyuncs.com"
-        model: "wan2.7-t2v-2026-06-12"
-        model-i2v: "happyhorse-1.1-i2v"   # 图生视频(i2v)专用模型名
-
-    # 语音模型 (STT/TTS), V1.1 新增
-    # provider = 厂商; engine 约定同 chat(langchain4j 默认 / manual 回退)
-    # base-url 约定(两引擎一致): 版本段由 base-url 携带, 引擎在其后追加 /audio/*
-    audio:
-      # 阿里云百炼 Sambert 语音合成 (仅 TTS); 配置有效 DASHSCOPE_API_KEY 后将 enabled 改为 true
-      # 注意: Sambert 只管"文字 → 语音", 不含语音识别(STT)。内置清单不收境外模型, 所以这里没有 STT 条目;
-      # 确需 STT 时自行追加一条 provider: openai 的配置, 指向国内厂商的 OpenAI 兼容 /audio/transcriptions
-      # 端点(非 manual 引擎走 LangChain4jAudioProvider); 接入前先确认该厂商真的提供这个兼容端点。
-      - name: "qwen-audio"
-        enabled: false
-        provider: "qwen"
-        api-key: ${DASHSCOPE_API_KEY:demo-key}
-        base-url: "https://dashscope.aliyuncs.com"
-        model: "sambert-zhide-v1"
+    # 内置模型清单(chat / image / video / audio)已拆到独立文件 agent-models.yml, 由本文件头的
+    # spring.config.import 引入 —— 改型号 / 端点 / 思考档位只动那个文件, 不必再翻主配置。
+    # 上面 default-chat 填的 name 必须存在于 agent-models.yml 的 chat 清单里。
 
   # ===== V3.0-alpha 配置 (F-30 智能路由 / F-31 触发层 / F-33 执行容错) =====
   v3:

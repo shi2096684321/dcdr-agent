@@ -18,6 +18,7 @@ import com.dcdr.agent.common.log.LlmCallTrace;
 import com.dcdr.agent.config.V3Properties;
 import com.dcdr.agent.dto.*;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -415,12 +416,15 @@ public class ChatController {
      * 挂在对话接口下而不是系统设置接口下: 它只影响对话侧的展示与告警, 与部署级配置无关。
      */
     @Operation(summary = "获取总上下文设置 (V3.4)",
-            description = "返回当前生效上限、用户自己设置的值(null=跟随部署默认)、部署默认值与允许范围。")
+            description = "上下文长度默认取模型声明(max-input-tokens, source=MODEL); 用户设过则以用户为准"
+                    + "(source=USER, 可覆盖模型值, 选首项「跟随模型」撤回); 模型没声明且用户没设时为部署默认(DEPLOYMENT)。")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = ContextLimitDtos.ContextLimitView.class)))
     @GetMapping("/context-limit")
-    public Mono<Result<ContextLimitDtos.ContextLimitView>> getContextLimit() {
+    public Mono<Result<ContextLimitDtos.ContextLimitView>> getContextLimit(
+            @Parameter(description = "当前模型 name; 不传则只按用户设置/部署默认解析")
+            @RequestParam(required = false) String model) {
         return ownershipGuard.currentContext()
-                .flatMap(ctx -> Mono.fromCallable(() -> Result.success(limitView(ctx.userId())))
+                .flatMap(ctx -> Mono.fromCallable(() -> Result.success(limitView(ctx.userId(), model)))
                         .subscribeOn(Schedulers.boundedElastic()));
     }
 
@@ -431,7 +435,8 @@ public class ChatController {
     @ApiResponse(responseCode = "400", description = "取值超出允许范围")
     @PutMapping("/context-limit")
     public Mono<Result<ContextLimitDtos.ContextLimitView>> setContextLimit(
-            @RequestBody(required = false) ContextLimitDtos.ContextLimitRequest req) {
+            @RequestBody(required = false) ContextLimitDtos.ContextLimitRequest req,
+            @RequestParam(required = false) String model) {
         return ownershipGuard.currentContext()
                 .flatMap(ctx -> Mono.fromCallable(() -> {
                     try {
@@ -441,22 +446,26 @@ public class ChatController {
                         return Result.<ContextLimitDtos.ContextLimitView>error(400, e.getMessage());
                     }
                     // 回传完整视图而不是 boolean: 界面同时要更新"生效值"和"是否有个人设置", 省一次 GET
-                    return Result.success(limitView(ctx.userId()));
+                    return Result.success(limitView(ctx.userId(), model));
                 }).subscribeOn(Schedulers.boundedElastic()));
     }
 
-    /** 组装总上下文视图(三值一次给全, 见 {@code ContextLimitDtos} 的类注释) */
-    private ContextLimitDtos.ContextLimitView limitView(String userId) {
+    /** 组装总上下文视图(生效值 / 来源 / 模型窗口 / 用户值 / 部署默认, 见 {@code ContextLimitDtos} 的类注释) */
+    private ContextLimitDtos.ContextLimitView limitView(String userId, String model) {
+        ContextLimitPreference.Resolution res = contextLimitPreference.resolve(userId, model);
         ContextLimitDtos.ContextLimitView view = new ContextLimitDtos.ContextLimitView();
-        view.setLimit(contextLimitPreference.effectiveLimit(userId));
-        view.setUserValue(contextLimitPreference.userChoice(userId));
+        view.setLimit(res.limit());
+        view.setSource(res.source().name());
+        view.setModelWindow(res.modelWindow());
+        view.setUserValue(res.userValue());
         view.setDefaultValue(contextLimitPreference.deploymentDefault());
         view.setMin(ContextLimitPreference.MIN_LIMIT);
         view.setMax(ContextLimitPreference.MAX_LIMIT);
+        // 只要登录了就允许改: 模型窗口只是默认值, 用户设过就以他为准(选「跟随模型」可撤掉)
         // 认证关闭时没有用户行可写 —— 让界面直接禁用输入框, 而不是让用户改完发现没保存
         view.setEditable(userId != null);
-        // 档位清单由后端给: 部署默认值会变, 标签里还要标"哪一档是当前默认", 前端拼不出来
-        view.setOptions(contextLimitPreference.options().stream().map(o -> {
+        // 档位清单由后端给: 部署默认值会变, 首项标签还要看模型窗口, 前端拼不出来
+        view.setOptions(contextLimitPreference.options(res.modelWindow()).stream().map(o -> {
             ContextLimitDtos.ContextLimitView.Option opt = new ContextLimitDtos.ContextLimitView.Option();
             opt.setValue(o.value());
             opt.setLabel(o.label());

@@ -188,6 +188,15 @@ public class AgentProperties {
         private String modelI2v;
         private Double temperature;
         private Integer maxTokens;
+        /**
+         * 上下文窗口(输入 token 上限)。<b>只用于展示与预算估算</b>: 不参与请求参数, 也不做截断依据
+         * (截断走 {@code agent.memory.context-token-limit} 那套预算)。
+         * <p>为什么要有: 模型下拉里看不到"这个模型能吃多少", 只能撞到超限报错再倒推;
+         * 而"是不是该换个更大的模型"恰恰要先看这个数。
+         * <p>留空 = 未核实, 前端不显示。各厂商标注口径不一(有的按 token、有的按字符、有的只给"页"),
+         * 没把握时宁可空着 —— 写错的值比没有的值更容易误导。
+         */
+        private Integer maxInputTokens;
         /** 思考强度默认档(如 low/medium/xhigh, 空=不干预走模型默认)。
          *  取值必须落在 {@link #thinkingEfforts} 的集合里, 否则请求期会被忽略。
          *  请求里显式带了 thinkingEffort 时以请求为准 —— 这里只是"没选档"时的兜底。 */

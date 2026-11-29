@@ -2,6 +2,7 @@ package com.dcdr.agent.agent.prompt;
 
 import com.dcdr.agent.config.AgentProperties;
 import com.dcdr.agent.entity.UserEntity;
+import com.dcdr.agent.model.registry.ModelRegistry;
 import com.dcdr.agent.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,15 +16,21 @@ import java.util.Locale;
 import java.util.TreeSet;
 
 /**
- * 「总上下文大小」的用户级设置 (V3.4) —— 本类<b>独占</b>这套取值语义。
+ * 「上下文长度」的取值解析 (V3.4, 2026-11 改为模型层级) —— 本类<b>独占</b>这套语义。
  *
- * <p><b>为什么要可设置</b>: {@code agent.memory.context-token-limit} 是部署级默认值(300000),
- * 它决定"占用到多少算接近上限"。但"我这个模型窗口多大"是用户手里的事实 ——
- * 用 8k 窗口的小模型时按 30 万算会一直显示 3% 永不告警, 用 1M 窗口的大模型时又会天天告警。
- * 让用户按自己的模型改一次, 比让部署方为每个人改配置靠谱。
+ * <p><b>为什么是模型层级而不是用户层级</b>: 窗口大小是<b>模型属性</b> —— 同一个用户换一个模型,
+ * 窗口就从 128K 变成 1M。早先做成用户级设置(users.context_token_limit)时, 用户得自己记住
+ * "我此刻用的是多大的模型"再手动切档, 忘了切就会看到错的百分比: 小窗口模型按 30 万算永远 3%
+ * 不告警, 大窗口模型又天天告警。对照 CodeBuddy 的口径: 上下文长度写在 models.json 每个模型条目的
+ * {@code maxInputTokens} 上, 没有用户级/会话级的长度设置项。
  *
- * <p><b>三态与优先级</b>: 用户没设置(列可空) → 跟随部署默认。刻意不把用户值写死在配置里:
- * 部署方日后调整默认值时, 只有"真没设过"的人跟着变, 设过的人不受影响(与 {@code AutoExtractPreference} 同口径)。
+ * <p><b>优先级</b>: ① 用户显式设过 → 以他为准(可以覆盖模型窗口 —— 有人就是想在小窗口模型上
+ * 标一个更紧的预算, 或在大窗口模型上故意按小值来估); ② 没设过 → 模型声明的
+ * {@code max-input-tokens}; ③ 模型也没声明(自定义模型常见) → 部署默认
+ * ({@code agent.memory.context-token-limit})。
+ *
+ * <p><b>但用户设置永远"可撤销"</b>: 界面首项是「跟随模型（窗口值）」, 选回去就清掉个人设置、
+ * 重新跟着模型走 —— 否则用户一旦手改过, 换了模型还停在旧数字上, 又回到"用户得自己记住窗口"的老问题。
  *
  * <p><b>范围校验放在这里而不是各处调用点</b>: 上限是分母, 取 0 会让百分比变成 Infinity/NaN,
  * 取 1 则任何会话都是 100%。这类值一旦进库, 后面每个读它的地方都得各自防一遍。
@@ -57,7 +64,14 @@ public class ContextLimitPreference {
      */
     public static final int[] PRESET_LADDER = {32_000, 128_000, 200_000, 300_000, 1_000_000};
 
+    /** 生效上限的来源 —— 界面据此决定"跟随模型, 不可改"还是"回到档位下拉" */
+    public enum Source { MODEL, USER, DEPLOYMENT }
+
+    /** 一次解析的结果: 生效值 + 是谁定的 + 模型声明值 + 用户设置值(后两者可为 null) */
+    public record Resolution(int limit, Source source, Integer modelWindow, Integer userValue) {}
+
     private final UserRepository userRepository;
+    private final ModelRegistry modelRegistry;
     private final AgentProperties properties;
 
     /** 部署默认值(用户未设置时生效, 同时是界面上"恢复默认"的目标值) */
@@ -70,13 +84,16 @@ public class ContextLimitPreference {
     /**
      * 可选的档位清单(供界面下拉使用) —— 标签由后端给, 前端不再自己拼"多少 K / 什么档"。
      * <p>
-     * 第一项固定是「跟随默认」（value=null）, 其后是升序档位。部署默认值一定会出现在列表里 ——
-     * 否则用户点了「恢复默认」之后, 下拉框里没有与当前生效值对应的项, 会显示成空白。
+     * 第一项是「跟随模型 / 跟随默认」（value=null, 即清除个人设置）, 其后是升序档位。
+     * 部署默认值一定会出现在列表里 —— 否则用户点了「恢复默认」之后, 下拉框里没有与当前生效值
+     * 对应的项, 会显示成空白。
      *
+     * @param modelWindow 当前模型声明的窗口; null/&lt;=0 表示该模型没声明(首项标签回落到部署默认)
      * @return 不可变列表, 首项 value 为 {@code null}
      */
-    public List<Option> options() {
+    public List<Option> options(Integer modelWindow) {
         int def = deploymentDefault();
+        boolean modelDriven = modelWindow != null && modelWindow > 0;
         TreeSet<Integer> ladder = new TreeSet<>();
         for (int v : PRESET_LADDER) {
             if (v >= MIN_LIMIT && v <= MAX_LIMIT) ladder.add(v);
@@ -84,9 +101,14 @@ public class ContextLimitPreference {
         ladder.add(def);
 
         List<Option> out = new ArrayList<>(ladder.size() + 1);
-        out.add(new Option(null, "跟随默认（" + formatTokens(def) + "）"));
+        // 首项 = "清掉个人设置"。模型有窗口时它回到模型值, 没窗口时回到部署默认 ——
+        // 标签必须跟着变, 否则用户点"跟随默认（300.0K）"却发现变成 1M, 会以为设置失效了。
+        out.add(new Option(null, modelDriven
+                ? "跟随模型（" + formatTokens(modelWindow) + "）"
+                : "跟随默认（" + formatTokens(def) + "）"));
         for (int v : ladder) {
-            String label = formatTokens(v) + " · " + tierOf(v) + (v == def ? "（当前默认）" : "");
+            String label = formatTokens(v) + " · " + tierOf(v)
+                    + (v == def && !modelDriven ? "（当前默认）" : "");
             out.add(new Option(v, label));
         }
         return List.copyOf(out);
@@ -127,13 +149,34 @@ public class ContextLimitPreference {
     }
 
     /**
-     * 本轮实际生效的上限 —— 占用百分比与"接近上限"告警都以它为准。
-     * <p>认证关闭({@code userId == null})时没有用户行可读, 直接用部署默认值:
+     * 解析本轮生效的上限(模型 → 用户 → 部署默认), 占用百分比与"接近上限"告警都以它为准。
+     *
+     * @param modelName 本轮实际使用的模型标识(模型配置的 name); 为 null/空时跳过模型层
+     * <p>认证关闭({@code userId == null})时没有用户行可读, 落到部署默认值:
      * 这与记忆开关不同, 上下文占用是纯展示口径, 没有"同意"含义, 没必要因此失效。
      */
-    public int effectiveLimit(String userId) {
+    public Resolution resolve(String userId, String modelName) {
+        Integer window = modelRegistry.maxInputTokensOf(modelName);
         Integer choice = userChoice(userId);
-        return choice != null ? choice : deploymentDefault();
+        if (choice != null) {
+            // 用户显式设过就以他为准(可覆盖模型窗口); window 仍回传, 界面才能显示"模型默认是多少、
+            // 点哪一项恢复"。这里不做 min() 钳制: 这个数只是百分比的分母, 填大了不会让请求超窗,
+            // 填小了也不会截断对话 —— 钳制反而制造"显示 1M、实际按 128K 算"的不一致。
+            return new Resolution(choice, Source.USER, window, choice);
+        }
+        if (window != null && window > 0) {
+            return new Resolution(window, Source.MODEL, window, null);
+        }
+        return new Resolution(deploymentDefault(), Source.DEPLOYMENT, null, null);
+    }
+
+    /**
+     * 本轮实际生效的上限(只要数字时用这个)。
+     *
+     * @param modelName 本轮模型标识; null = 只按用户设置/部署默认解析(无模型上下文的场景)
+     */
+    public int effectiveLimit(String userId, String modelName) {
+        return resolve(userId, modelName).limit();
     }
 
     /**

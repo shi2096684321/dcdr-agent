@@ -294,7 +294,13 @@ public class SessionController {
         // 读用户设置 + 会话快照都是阻塞 IO(两次查库), 必须离开 reactor 线程(项目硬约束)
         return ownershipGuard.currentContext()
                 .flatMap(ctx -> Mono.fromCallable(() -> {
-                    int limit = contextLimitPreference.effectiveLimit(ctx.userId());
+                    // 分母按"这个会话用的模型"解析(模型声明 > 用户设置 > 部署默认):
+                    // 快照是历史占用, 但换模型后窗口随之变, 百分比必须按当前模型的窗口重算。
+                    // 口径取 sessions.model(会话创建时写入, 中途换模型不会改写它) —— 换过模型又还没
+                    // 产生新一轮时, 这里的窗口可能是旧的; 下一轮对话的 SSE 快照一定按本轮模型重算并落库。
+                    com.dcdr.agent.dto.SessionDTO session = sessionManager.getSession(id);
+                    int limit = contextLimitPreference.effectiveLimit(
+                            ctx.userId(), session != null ? session.getModel() : null);
                     return Result.success(
                             contextUsageService.fromJson(sessionManager.findContextUsage(id), limit));
                 }).subscribeOn(Schedulers.boundedElastic()));

@@ -29,6 +29,17 @@ public class ContextLimitDtos {
         @Schema(description = "部署默认值(界面上「恢复默认」的目标值)")
         private int defaultValue;
 
+        @Schema(description = "当前生效上限的来源: MODEL=模型声明 / USER=用户设置 / DEPLOYMENT=部署默认",
+                allowableValues = {"MODEL", "USER", "DEPLOYMENT"})
+        private String source;
+
+        /**
+         * 当前模型自己声明的窗口(token); {@code null} = 该模型没声明(自定义模型通常如此)。
+         * <p>界面据此决定是"跟随模型, 不可改"还是"回落到下面这套档位"。
+         */
+        @Schema(description = "当前模型声明的上下文窗口; null 表示未声明")
+        private Integer modelWindow;
+
         @Schema(description = "允许的最小值")
         private int min;
 

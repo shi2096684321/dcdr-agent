@@ -54,6 +54,8 @@ src/main/java/com/dcdr/agent/
   entity/ dto/ repository/ service/ config/ common/ admin/ audit/ cluster/ eval/ notify/ skill/
 src/main/resources/
   application.yml        主配置（几乎所有开关都在这里，且每条都写了"为什么"）
+  agent-models.yml       内置模型清单（chat/image/video/audio），由 application.yml 的
+                         spring.config.import 引入；改型号/端点/思考档位只动这个文件
   application-local.yml  本机私有覆盖（gitignore；profile=local，如连内网/远端库）
   prompts/               system prompt 外置文件（identity / chat / runtime-*）
 src/test/java/...        包结构与主代码镜像；*Test = surefire，*IT = failsafe

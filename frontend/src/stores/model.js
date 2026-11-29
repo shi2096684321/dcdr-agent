@@ -5,6 +5,14 @@ import { getModels } from '@/api'
 const THINKING_EFFORT_KEY = 'dcdr:thinking-effort'
 
 /**
+ * 每模型「上下文大小」的本机覆盖值: { "<模型标识>": 128000 }。
+ * <p>没有键 = 跟随模型声明的窗口（/api/models 的 maxInputTokens）。
+ * <p><b>有意不入库</b>: 这是"本机想按多大预算估算"的偏好，不是账号设置 ——
+ * 沿用 localStorage 而不是 PUT /api/chat/context-limit，后者会写用户表并影响所有模型。
+ */
+const CONTEXT_WINDOW_KEY = 'dcdr:context-window'
+
+/**
  * 档位取值由**模型**决定(后端 ModelInfo.reasoningEfforts), 不是平台固定集合, 所以这里不做枚举校验;
  * 只校验形状(短标识符), 范围由后端按模型判断 —— 不属于该模型的值会被忽略并回到默认。
  */
@@ -31,6 +39,27 @@ function readThinkingEfforts() {
 }
 
 /**
+ * 读本机的上下文窗口覆盖表。
+ * <p>与思考档位同样兜底：解析失败/隐私模式禁用 localStorage 时退化成空表，
+ * 丢的只是"少调了一次预算"，不能让模型列表渲染不出来。
+ */
+function readContextWindows() {
+  try {
+    const raw = localStorage.getItem(CONTEXT_WINDOW_KEY)
+    const map = raw ? JSON.parse(raw) : {}
+    if (!map || typeof map !== 'object') return {}
+    const clean = {}
+    for (const [name, value] of Object.entries(map)) {
+      const n = Number(value)
+      if (typeof name === 'string' && Number.isInteger(n) && n > 0) clean[name] = n
+    }
+    return clean
+  } catch {
+    return {}
+  }
+}
+
+/**
  * 全局模型列表 store (F-规范)。
  * 模型列表属于跨页面共享数据, 统一在此加载与缓存, 避免各视图重复请求。
  * <p>每个模型的思考强度也放这里: 它是"模型属性"(跟模型一起被选中/切换),
@@ -42,7 +71,9 @@ export const useModelStore = defineStore('model', {
     loaded: false,
     loading: false,
     /** 模型标识 → 思考档位(low/medium/high); 不在表里 = 未设置, 走模型默认 */
-    thinkingEfforts: readThinkingEfforts()
+    thinkingEfforts: readThinkingEfforts(),
+    /** 模型标识 → 本机覆盖的上下文窗口(token); 不在表里 = 跟随模型声明值 */
+    contextWindows: readContextWindows()
   }),
   getters: {
     chatModels: (s) => s.models.filter(m => m.type === 'CHAT'),
@@ -88,6 +119,34 @@ export const useModelStore = defineStore('model', {
         localStorage.setItem(THINKING_EFFORT_KEY, JSON.stringify(next))
       } catch {
         // 写不进去(隐私模式/配额满)只影响"下次打开还在不在", 本次会话仍然生效
+      }
+    },
+    /**
+     * 某个模型本机覆盖的上下文窗口; 未覆盖返回 0(调用方回落到模型声明的 maxInputTokens)
+     * @param {string} name 模型标识(name)
+     */
+    contextWindowOf(name) {
+      if (!name) return 0
+      return this.contextWindows[name] || 0
+    },
+    /**
+     * 设置/清除某个模型的本机上下文窗口。
+     * <p>传 null/非法值 = 清除覆盖、回到模型声明的窗口。
+     * <p>只写 localStorage: 需求明确这两项不入库，所以不调 /api/chat/context-limit。
+     * @param {string} name   模型标识(name)
+     * @param {number|null} tokens 覆盖值(token)
+     */
+    setContextWindow(name, tokens) {
+      if (!name) return
+      const next = { ...this.contextWindows }
+      const n = Number(tokens)
+      if (Number.isInteger(n) && n > 0) next[name] = n
+      else delete next[name]
+      this.contextWindows = next
+      try {
+        localStorage.setItem(CONTEXT_WINDOW_KEY, JSON.stringify(next))
+      } catch {
+        // 同思考档位: 写不进去只影响下次打开还在不在
       }
     },
     /** 默认对话模型名 (优先 isDefault, 否则取第一个对话模型) */

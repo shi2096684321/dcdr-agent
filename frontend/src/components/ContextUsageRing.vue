@@ -8,8 +8,10 @@
        套在一起时(弹层包提示)点击事件会被内层吞掉 —— 实测点击圆环没反应。手写一层
        absolute 定位 + 外点关闭, 行为可预期, 也不受 teleport 层级影响。
        弹层结构照抄 WorkBuddy 的顺序: 顶部总进度 → 分段条 → 五类图例(只显示百分比, token 数在 hover 里)。
-       两处刻意不同: ① 无数据时仍显示空环并保持可点(否则没有入口去改总上下文);
-       ② 弹层底部多了「总上下文」设置(WorkBuddy 把它放在模型配置里, 这里的用户更需要就地改)。 -->
+       两处刻意不同: ① 无数据时仍显示空环并保持可点(否则没有入口看到占用口径);
+       ② 弹层底部显示「上下文长度」—— 默认取模型声明的窗口(窗口是模型属性, 换模型即变),
+       但用户仍然可以改: 设过就以他为准, 首项「跟随模型」清掉个人设置(2026-11 按模型层级改正,
+       同时保留可覆盖 —— 有人就是想在 1M 模型上按 128K 估算)。 -->
   <div ref="rootEl" class="ctx-usage">
     <button type="button" class="usage-ring" :aria-label="tipText"
             :aria-expanded="open" @click.stop="toggle">
@@ -81,22 +83,23 @@
         这个会话还没有发起过对话。发一条消息后，这里会按系统提示词、工具、对话消息等分别显示占用。
       </div>
 
-      <!-- 分母设置: WorkBuddy 把它放在模型配置里, 这里放进弹层底部 ——
-           用户看到"怎么才 3%"的下一步动作就是改分母, 不必再跳出去找设置页。
-           形态也照它的口径: 只给档位, 不给自由输入(填错分母不会报错, 只会让整个面板一直显示错的比例) -->
+      <!-- 分母: 默认取模型声明的窗口（模型配置的 max-input-tokens），但**始终可改** ——
+           用户设过就以他为准，选首项「跟随模型」撤回。所以这里一直渲染下拉，不做只读态。 -->
       <div class="cu-foot">
-        <div class="foot-row">
-          <span class="foot-k">上下文长度</span>
-          <el-select :model-value="selectedValue" class="foot-select" size="small"
-                     :disabled="!editable || saving" @change="onSelect">
-            <el-option v-for="o in options" :key="String(o.value ?? '')"
-                       :label="o.label" :value="o.value ?? ''" />
-          </el-select>
-        </div>
-        <div class="foot-hint">
-          <template v-if="!editable">当前部署未启用登录，无法保存个人设置。</template>
-          <template v-else>切换后立即生效：分母只影响占用比例与「接近上限」提示，不会截断对话。</template>
-        </div>
+      <div class="foot-row">
+        <span class="foot-k">上下文长度</span>
+        <el-select :model-value="selectedValue" class="foot-select" size="small"
+                   :disabled="!editable || saving" @change="onSelect">
+          <el-option v-for="o in options" :key="String(o.value ?? '')"
+                     :label="o.label" :value="o.value ?? ''" />
+        </el-select>
+      </div>
+      <div class="foot-hint">
+        <template v-if="!editable">当前部署未启用登录，无法保存个人设置。</template>
+        <template v-else-if="overridden">已手动覆盖模型窗口（{{ fmtWindow(modelWindow) }}）—— 选「跟随模型」可撤回。</template>
+        <template v-else-if="modelWindow">跟随模型声明的窗口（{{ fmtWindow(modelWindow) }}），换模型会自动跟着变；也可手动选一档覆盖。</template>
+        <template v-else>这个模型没有声明窗口，这里的选择只作分母与「接近上限」提示的依据，不会截断对话。</template>
+      </div>
       </div>
     </div>
   </div>
@@ -108,7 +111,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 const props = defineProps({
   /** ContextUsage: available/totalTokens/limitTokens/percent/segments */
   usage: { type: Object, default: null },
-  /** ContextLimitView: limit/userValue/defaultValue/min/max/editable */
+  /** ContextLimitView: limit/source(MODEL|USER|DEPLOYMENT)/modelWindow/userValue/defaultValue/min/max/editable */
   limitView: { type: Object, default: null },
   /** 本会话累计消耗(每轮 tokenUsage 之和); 与"窗口占用"是两笔账 */
   sessionTotal: { type: Number, default: 0 },
@@ -251,7 +254,21 @@ const tipText = computed(() => {
 })
 
 const editable = computed(() => props.limitView?.editable !== false)
-/** 档位清单由后端下发(含首项「跟随默认」, value=null); 前端不再自己拼标签 */
+/** 当前模型声明的窗口(0 = 没声明); 只用于提示文案与"是否被覆盖"的判断 */
+const modelWindow = computed(() => Number(props.limitView?.modelWindow) || 0)
+/**
+ * 生效值来自用户设置、且模型其实声明了窗口 —— 说明这个数是被手动覆盖过的。
+ * <p>提示里必须点明, 否则用户换了模型发现数字没跟着变, 会以为"模型层级没生效"。
+ */
+const overridden = computed(() => modelWindow.value > 0 && props.limitView?.source === 'USER')
+/** 窗口的紧凑写法: 1048576 → "1.0M", 131072 → "128K"（与模型下拉里的徽标同一口径） */
+const fmtWindow = (n) => {
+  const v = Number(n) || 0
+  if (v >= 1_000_000) return `${+(v / 1_000_000).toFixed(1)}M`
+  if (v >= 1000) return `${Math.round(v / 1000)}K`
+  return String(v)
+}
+/** 档位清单由后端下发(首项「跟随模型 / 跟随默认」, value=null); 前端不再自己拼标签 */
 const options = computed(() => props.limitView?.options || [])
 /**
  * 当前选中项。未设置个人值时选「跟随默认」那一项 ——

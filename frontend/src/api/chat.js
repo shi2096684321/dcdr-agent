@@ -59,12 +59,17 @@ export const deleteMessages = (id, fromSeq) =>
 export const getContextUsage = (sessionId) =>
   unwrap(api.get(`/api/sessions/${sessionId}/context-usage`))
 
-/** 总上下文设置(生效值 / 用户设置值 / 部署默认 / 允许范围) */
-export const getContextLimit = () => unwrap(api.get('/api/chat/context-limit'))
+/**
+ * 总上下文设置(生效值 / 来源 / 模型窗口 / 用户设置值 / 部署默认 / 允许范围)。
+ * <p>必须带当前模型: 上下文长度是模型层级, 该模型声明了 maxInputTokens 时 source=MODEL、limit 即模型窗口;
+ * 不传就只能拿到用户设置/部署默认, 界面上会显示成一个"用户自己选的"数字。
+ */
+export const getContextLimit = (model) =>
+  unwrap(api.get('/api/chat/context-limit', { params: model ? { model } : {} }))
 
-/** 设置总上下文; limit 传 null 表示恢复默认(清除个人设置) */
-export const updateContextLimit = (limit) =>
-  unwrap(api.put('/api/chat/context-limit', { limit }))
+/** 设置总上下文; limit 传 null 表示恢复默认(清除个人设置)。model 用于回传按模型解析后的视图 */
+export const updateContextLimit = (limit, model) =>
+  unwrap(api.put('/api/chat/context-limit', { limit }, { params: model ? { model } : {} }))
 
 // ===== 历史摘要 (V3.4) =====
 /**

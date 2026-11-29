@@ -456,7 +456,7 @@ public class AgentOrchestrator {
             List<Message> contextForEstimate,
             boolean nearLimit,
             int estTokens,
-            int contextLimit,      // 本轮生效的总上下文上限(用户设置优先), 占用百分比与告警共用同一个分母
+            int contextLimit,      // 本轮生效的总上下文上限(模型声明优先 → 用户设置 → 部署默认), 百分比与告警共用同一个分母
             List<String> agentAllowedTools,
             String historyNotice,   // 上下文视图的调整说明(压缩/截断); 为空表示本轮未裁剪
             List<Map<String, Object>> forcedKbSources,  // 强制检索(RAG 显式模式)命中的引用来源, 供 done 块下发前端
@@ -3405,8 +3405,10 @@ public class AgentOrchestrator {
         //    load(): 全量历史(落库与前端展示口径); 具体"发什么"由 ContextStrategy 决定 ——
         //    默认摘要压缩(超预算时把早期对话压成摘要), 也可配 sliding-window 退回旧行为。
         //    两种策略都只裁剪视图、不删库(旧版直接删最早消息导致会话历史丢失, 已废弃)。
-        //    上限要在策略之前解析: 是否压缩、压缩到多少, 都取决于"这个用户给模型多大的窗口"
-        int contextLimit = contextLimitPreference.effectiveLimit(userId);
+        //    上限要在策略之前解析: 是否压缩、压缩到多少, 都取决于"这个模型有多大的窗口" ——
+        //    窗口按模型声明解析(max-input-tokens), 模型没声明才回落到用户设置/部署默认。
+        //    这里用 request.getModel(): Agent 定义已在本方法开头合并进去, 路由不会把显式指定的模型换掉。
+        int contextLimit = contextLimitPreference.effectiveLimit(userId, request.getModel());
         List<Message> fullHistory = memory.load(sessId);
         // V4.0 批 2: 先把上一轮「待确认」的命令结果落定(已批准 / 已拒绝), 再组装上下文视图。
         // 不落定的话模型这一轮仍会看到"等你确认"的旧结果, 而用户以为自己已经答过了;

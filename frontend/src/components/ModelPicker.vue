@@ -1,11 +1,12 @@
 <template>
   <!-- 模型选择器 + 自定义模型管理(原在顶栏 AppHeader, 现挪到对话输入区)。
-       自带两个弹窗: 下拉里选「管理自定义模型」或就地点编辑都从这里开, 所以这个组件必须
-       同时持有下拉和管理入口 —— 拆成两处会出现"下拉在这、弹窗在那"的耦合。 -->
-  <div class="model-picker">
+       自带两个弹窗: 下拉末尾的「管理自定义模型」是唯一入口, 所以这个组件必须
+       同时持有下拉和管理入口 —— 拆成两处会出现"下拉在这、弹窗在那"的耦合。
+       行内不再挂思考强度条与编辑图标: 悬停模型名一行会展开详情卡片。 -->
+  <div class="model-picker" @blur.capture="onRootBlur">
     <!-- fit-input-width=false: 触发区只有 172px, 而模型名常带日期后缀 + 类型徽章,
          下拉面板跟触发器同宽会把选项撑成省略号; 让面板按内容展开 -->
-    <el-select ref="modelSelectRef" :model-value="model" placeholder="选择模型" class="model-select"
+    <el-select :model-value="model" placeholder="选择模型" class="model-select"
                :fit-input-width="false" @change="onModelChange">
       <!-- 收起状态也带模型图标: 与下拉项一致, 一眼看出当前在跟哪个厂商的模型对话 -->
       <template #prefix>
@@ -15,26 +16,30 @@
         <el-option v-for="m in platformChatModels" :key="m.name" :label="m.label" :value="m.name">
           <!-- 不再挂「对话」徽章: 分组标题已经写了「内置模型」, 徽章是重复信息, 还会和文字基线打架 -->
           <span class="model-opt-row">
-            <span class="model-opt">
-              <span v-if="iconOf(m)" class="model-logo" aria-hidden="true" v-html="iconOf(m)" />
-              <span>{{ m.label }}</span>
-            </span>
-            <ModelEffortControl :model="m.name" :efforts="m.reasoningEfforts || []" />
+            <!-- 悬停这一行看模型详情（简介 / 思考强度 / 上下文大小）；右侧不再挂三格强度图标 -->
+            <ModelDetailPopover :model="m">
+              <span class="model-opt">
+                <span v-if="iconOf(m)" class="model-logo" aria-hidden="true" v-html="iconOf(m)" />
+                <span class="model-label">{{ m.label }}</span>
+                <span v-if="ctxOf(m)" class="model-ctx" :class="{ overridden: ctxOverridden(m) }"
+                      :title="ctxTitle(m)">{{ ctxOf(m) }}</span>
+              </span>
+            </ModelDetailPopover>
           </span>
         </el-option>
       </el-option-group>
       <el-option-group v-if="customModels.length" label="我的自定义模型">
         <el-option v-for="m in customModels" :key="m.name" :label="m.label" :value="m.name">
-          <!-- 名称与编辑图标必须同处一条 flex 轴线: li 是 34px 行盒, 靠 inline 布局时图标会贴到行盒顶边。
-               分组标题已写明「我的自定义模型」, 不再挂「自定义」徽章 -->
+          <!-- 名称与右侧控件同处一条 flex 轴线: li 是 34px 行盒, 靠 inline 布局时控件会贴到行盒顶边。
+               分组标题已写明「我的自定义模型」, 不再挂「自定义」徽章。
+               行内编辑图标已去掉: 编辑入口统一留在「管理自定义模型」弹窗, 行上只保留模型名作为悬浮点 -->
           <span class="model-opt-row">
-            <span class="model-opt">
-              <span v-if="iconOf(m)" class="model-logo" aria-hidden="true" v-html="iconOf(m)" />
-              <span>{{ m.label }}</span>
-            </span>
-            <ModelEffortControl :model="m.name" :efforts="m.reasoningEfforts || []" />
-            <!-- 就地编辑: 不必先跳「管理自定义模型」再找那一行。click.stop 阻止 li 的选中逻辑, 否则点编辑会顺带切模型 -->
-            <el-icon class="um-opt-edit" title="编辑这个模型" @click.stop="editCustomModel(m)"><Edit /></el-icon>
+            <ModelDetailPopover :model="m">
+              <span class="model-opt">
+                <span v-if="iconOf(m)" class="model-logo" aria-hidden="true" v-html="iconOf(m)" />
+                <span class="model-label">{{ m.label }}</span>
+              </span>
+            </ModelDetailPopover>
           </span>
         </el-option>
       </el-option-group>
@@ -117,11 +122,11 @@
 
 <script setup>
 import { reactive, ref, computed, watch } from 'vue'
-import { Edit } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useModelStore } from '@/stores/model'
-import ModelEffortControl from '@/components/ModelEffortControl.vue'
+import ModelDetailPopover from '@/components/ModelDetailPopover.vue'
 import { useModelIcons } from '@/composables/useModelIcons'
+import { formatWindow } from '@/utils/modelMeta'
 import { resolveModelBrand } from '@/utils/modelLogo'
 import { getUserModels, createUserModel, updateUserModel, deleteUserModel, extractMessage } from '@/api'
 
@@ -135,8 +140,17 @@ const emit = defineEmits(['update:model'])
 
 // 模型下拉中的"管理自定义模型"哨兵选项值
 const MANAGE_MODELS = '__manage_models__'
-/** 模型下拉的实例: 就地编辑时要先收起下拉, 否则编辑弹窗会被"半开的下拉"压在下面 */
-const modelSelectRef = ref(null)
+
+/**
+ * 详情卡片里的滑块会抢焦点（Element Plus 的 slider 在自己的 mousedown 里主动 focus），
+ * el-select 的 input 一失焦就收起下拉 —— 表现是"按住滑块，下拉和卡片立刻消失，根本没法调"。
+ * <p>卡片是 teleport 到 body 的，el-select 的 focus 控制器只认自己 tooltip 内的元素，
+ * 所以这里在根节点用捕获阶段拦掉这次 blur：新焦点落在详情卡片里时不把失焦交给 el-select。
+ */
+function onRootBlur(e) {
+  const next = e.relatedTarget
+  if (next instanceof Element && next.closest('.model-detail-popper')) e.stopPropagation()
+}
 
 const isCustom = (m) => typeof m.name === 'string' && m.name.startsWith('custom:')
 
@@ -166,9 +180,46 @@ const iconOf = (m) => modelIcons.value[resolveModelBrand(m?.name, props.models)]
 /** 收起状态（触发区）显示的图标：只判当前选中的模型 */
 const currentIcon = computed(() => modelIcons.value[resolveModelBrand(props.model, props.models)] || '')
 
+/**
+ * 模型窗口的生效值: 本机悬浮卡片里改过就用改后的值, 否则是模型声明的窗口。
+ * <p>后端只在 yaml 里显式声明了 {@code max-input-tokens} 的内置模型才带这个字段;
+ * 没声明（或自定义模型）一律不显示 —— 标一个猜出来的数字，用户会当成真值去规划长文档。
+ */
+function effectiveCtx(m) {
+  const override = modelStore.contextWindowOf(m?.name)
+  if (override > 0) return override
+  const n = Number(m?.maxInputTokens)
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+/** 上下文窗口的紧凑写法（1048576 → "1M"），与悬浮卡片同源 */
+const ctxOf = (m) => formatWindow(effectiveCtx(m))
+const ctxOverridden = (m) => modelStore.contextWindowOf(m?.name) > 0
+function ctxTitle(m) {
+  const n = effectiveCtx(m)
+  if (!n) return ''
+  return ctxOverridden(m) ? `上下文窗口 ${n} token（本机自定义）` : `上下文窗口 ${n} token`
+}
+
+/**
+ * 下拉项排序：默认模型置顶，其余按显示名升序。
+ * <p>为什么前端排：/api/models 的顺序不是契约 —— 内置模型来自
+ * {@code ConcurrentHashMap.values()}（迭代顺序不保证），自定义模型按创建时间倒序返回；
+ * 不排的话同一个部署两次启动看到的顺序都可能不同。
+ * <p>numeric: true 让 GLM-5.3 / GLM-5.10 按版本号而非字典序排。
+ */
+function byLabel(a, b) {
+  const da = a.isDefault ? 0 : 1
+  const db = b.isDefault ? 0 : 1
+  if (da !== db) return da - db
+  const la = String(a.label || a.name || '')
+  const lb = String(b.label || b.name || '')
+  return la.localeCompare(lb, 'zh-CN', { numeric: true, sensitivity: 'base' })
+}
+
 /** 下拉只列对话模型: 图片 / 视频生成模型去「创作」页选, 混在对话模型里只会让人选错 */
-const platformChatModels = computed(() => props.models.filter((m) => m.type === 'CHAT' && !isCustom(m)))
-const customModels = computed(() => props.models.filter((m) => m.type === 'CHAT' && isCustom(m)))
+const platformChatModels = computed(() => props.models.filter((m) => m.type === 'CHAT' && !isCustom(m)).sort(byLabel))
+const customModels = computed(() => props.models.filter((m) => m.type === 'CHAT' && isCustom(m)).sort(byLabel))
 
 /**
  * 切换模型只改选择, <b>不再跳转页面</b>。
@@ -284,26 +335,6 @@ function openUmEdit(m) {
   umFormVisible.value = true
 }
 
-/**
- * 模型下拉里就地编辑某一项自定义模型。
- * <p>下拉项只带 {@code custom:<id>} 与展示名, 不含 baseUrl / 温度 / 输出上限, 所以按 id 取一次完整配置;
- * 顺手把 umItems 也刷新, 免得随后打开「管理」弹窗看到旧值。
- */
-async function editCustomModel(m) {
-  modelSelectRef.value?.blur()
-  const id = String(m?.name || '').slice('custom:'.length)
-  if (!id) return
-  try {
-    const list = await getUserModels()
-    umItems.value = list
-    const full = list.find((x) => x.id === id)
-    if (!full) return ElMessage.warning('该模型已不存在，请刷新后重试')
-    openUmEdit(full)
-  } catch (e) {
-    ElMessage.error(extractMessage(e) || '加载模型失败')
-  }
-}
-
 async function submitUm() {
   if (!umForm.baseUrl.trim()) return ElMessage.warning('请填写 Base URL')
   if (!umForm.model.trim()) return ElMessage.warning('请填写模型名')
@@ -411,15 +442,25 @@ function deleteUm(m) {
   color: var(--dcdr-accent);
 }
 
-/* 下拉项：图标 + 名称作为一组，图标继承选项的 currentColor（悬停/选中时跟着变色） */
+/* 下拉项：图标 + 名称作为一组，图标继承选项的 currentColor（悬停/选中时跟着变色）。
+   flex: 1 让整行（含右侧空白）都是悬浮触发区，不必精准压中那几个字 */
 .model-opt {
-  display: inline-flex;
+  display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   gap: 6px;
 }
 
-/* 自定义模型行的整行容器: 名称与编辑图标共用一条垂直中线。
-   li 自身是 34px 高的行盒, 元素按 inline 基线摆放时名称在中间、图标却会贴到行盒顶边;
+/* 模型名: 版本号/日期后缀很长时单行省略, 不把下拉面板撑开 */
+.model-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 下拉项的整行容器: 名称与右侧控件共用一条垂直中线。
+   li 自身是 34px 高的行盒, 元素按 inline 基线摆放时名称在中间、控件却会贴到行盒顶边;
    height: 100% 让这行撑满 li, align-items: center 才能真正居中 */
 .model-opt-row {
   display: flex;
@@ -436,6 +477,23 @@ function deleteUm(m) {
   width: 16px;
   height: 16px;
   flex: none;
+}
+
+/* 上下文窗口徽标: 与模型名同一行, 用弱化灰底 —— 它是参考信息, 不该抢模型名的注意力。
+   本机在悬浮卡片里改过窗口时换成强调色, 否则用户看不出"这个数已经不是我配的默认值了" */
+.model-ctx {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--dcdr-bg-subtle);
+  color: var(--dcdr-text-3);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.model-ctx.overridden {
+  background: var(--dcdr-accent-wash);
+  color: var(--dcdr-accent);
 }
 
 /* 图标是 v-html 注入的 SVG，拿不到 scoped 属性，必须 :deep */
@@ -500,22 +558,6 @@ function deleteUm(m) {
 .um-ops {
   display: flex;
   gap: 4px;
-}
-
-/* 模型下拉里自定义模型行的「编辑」图标: 靠右, 平时淡显, 悬停才亮。
-   右侧的自动留白交给 .effort-cell(它在编辑图标左边), 这里不再抢 margin-left:auto ——
-   两个 auto 会把行内空白对半分, 强度条与图标之间出现一道突兀的空档 */
-.um-opt-edit {
-  margin-left: 0;
-  color: var(--dcdr-text-3);
-  cursor: pointer;
-  opacity: 0.55;
-  transition: opacity 0.15s, color 0.15s;
-}
-
-.um-opt-edit:hover {
-  opacity: 1;
-  color: var(--dcdr-text-1);
 }
 
 .um-empty {

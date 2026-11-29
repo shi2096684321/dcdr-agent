@@ -23,7 +23,18 @@ const BY_PROVIDER = {
   google: 'gemini',
   moonshot: 'moonshot',
   kimi: 'moonshot',
-  ollama: 'ollama'
+  ollama: 'ollama',
+  // 下面几家原先没有图标, 会落到平台 logo(下拉里看着像"没配好"), 2026-11 补齐:
+  // 字节的 provider 是 bytedance(火山方舟), 但内置清单里跑的是豆包 → 用子品牌标更好认
+  bytedance: 'doubao',
+  // 百度千帆 → 文心(ERNIE); baidu 公司标与其模型不是一回事, 统一用文心
+  qianfan: 'wenxin',
+  hunyuan: 'hunyuan',
+  minimax: 'minimax',
+  // 快手 → 可灵(视频模型)
+  kuaishou: 'kling',
+  // 通义万相属阿里通义系, 没有独立图标, 复用 qwen
+  wan: 'qwen'
 }
 
 /**
@@ -46,6 +57,22 @@ const BY_KEYWORD = [
   ['kimi', 'moonshot'],
   ['gpt', 'openai'],
   ['openai', 'openai'],
+  // 中文名也进兜底表: 自定义模型常直接拿"文心一言/混元/豆包"当名称
+  ['hunyuan', 'hunyuan'],
+  ['hy4', 'hunyuan'],
+  ['hy3', 'hunyuan'],
+  ['混元', 'hunyuan'],
+  ['minimax', 'minimax'],
+  ['doubao', 'doubao'],
+  ['豆包', 'doubao'],
+  ['bytedance', 'doubao'],
+  ['ernie', 'wenxin'],
+  ['wenxin', 'wenxin'],
+  ['文心', 'wenxin'],
+  ['qianfan', 'wenxin'],
+  ['baidu', 'wenxin'],
+  ['kling', 'kling'],
+  ['可灵', 'kling'],
   ['ollama', 'ollama']
 ]
 

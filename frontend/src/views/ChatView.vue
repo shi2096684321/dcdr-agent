@@ -1134,13 +1134,22 @@ async function loadContextUsage(sessionId) {
   }
 }
 
+/**
+ * 拉取上下文长度的生效值。
+ * <p>带上当前模型: 后端按"模型声明 → 用户设置 → 部署默认"解析, 模型声明了窗口时它就是唯一真值。
+ * 拿到后立刻重算百分比 —— 换模型/改设置都只影响分母, 等下一轮对话才更新会让人以为没生效。
+ */
 async function loadContextLimit() {
   try {
-    contextLimitView.value = await getContextLimit()
+    contextLimitView.value = await getContextLimit(props.currentModel)
+    applyLimitToUsage()
   } catch (e) {
     console.error('加载总上下文设置失败', e)
   }
 }
+
+/** 换模型 = 换窗口: 上下文长度是模型层级, 分母必须跟着变 */
+watch(() => props.currentModel, () => { loadContextLimit() })
 
 /**
  * 修改总上下文(分母)。null = 恢复默认。
@@ -1152,7 +1161,7 @@ async function onUpdateContextLimit(limit) {
   if (contextLimitSaving.value) return
   contextLimitSaving.value = true
   try {
-    contextLimitView.value = await updateContextLimit(limit)
+    contextLimitView.value = await updateContextLimit(limit, props.currentModel)
     applyLimitToUsage()
     // 提示语带上具体档位(与 WorkBuddy 的「上下文长度已切换至 {value}」同一口径):
     // 只回一句"已更新"的话, 用户仍要自己回头去确认到底切到了哪一档

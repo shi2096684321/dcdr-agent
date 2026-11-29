@@ -43,6 +43,12 @@ public class ModelInfo {
      */
     @Schema(description = "可调的思考强度档位；空数组表示该模型不支持按档位调整", example = "[\"low\",\"medium\",\"xhigh\"]")
     private List<String> reasoningEfforts;
+    /**
+     * 上下文窗口(输入 token 上限); null = 未声明, 前端不展示。
+     * <p>纯展示字段: 不参与请求参数, 也不作为截断依据 —— 实际预算由 {@code agent.memory.*} 决定。
+     */
+    @Schema(description = "上下文窗口(输入 token 上限)；null 表示未声明", example = "1048576")
+    private Integer maxInputTokens;
     /** 是否启用 */
     @Schema(description = "是否启用")
     private boolean enabled;

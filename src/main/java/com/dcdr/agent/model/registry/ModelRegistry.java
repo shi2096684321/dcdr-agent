@@ -28,6 +28,14 @@ public class ModelRegistry {
     private final Map<String, VideoModelProvider> videoProviders = new ConcurrentHashMap<>();
     private final Map<String, AudioModelProvider> audioProviders = new ConcurrentHashMap<>();
 
+    /**
+     * 模型的上下文窗口(输入 token 上限), 仅用于 /api/models 展示。
+     * <p>单独一张表而不是挂到 Provider 接口上: 窗口是"目录信息", 与"能不能调用"无关 ——
+     * 挂到接口就得让每个 Provider 实现都持有它, 而它们的构造参数已经各不相同。
+     * 真值源仍是 yaml 的 {@code max-input-tokens}, 这里只在启动注册时抄一份。
+     */
+    private final Map<String, Integer> maxInputTokens = new ConcurrentHashMap<>();
+
     private String defaultChatProvider;
 
     // ===== 注册方法 =====
@@ -54,6 +62,22 @@ public class ModelRegistry {
 
     public void setDefaultChatProvider(String name) {
         this.defaultChatProvider = name;
+    }
+
+    /** 登记模型的上下文窗口(展示用); 非法值(空/<=0)忽略, 前端据此不显示 */
+    public void registerMaxInputTokens(String name, Integer tokens) {
+        if (name == null || tokens == null || tokens <= 0) return;
+        maxInputTokens.put(name, tokens);
+    }
+
+    /**
+     * 模型声明的上下文窗口(token)。
+     *
+     * @return {@code null} = 该模型没声明(自定义模型、或 yaml 里没写 {@code max-input-tokens}),
+     *         调用方据此回落到用户设置 / 部署默认 —— 窗口是模型属性, 不该由用户猜。
+     */
+    public Integer maxInputTokensOf(String name) {
+        return name == null ? null : maxInputTokens.get(name);
     }
 
     // ===== 获取方法 =====
@@ -154,6 +178,7 @@ public class ModelRegistry {
         info.setEnabled(true);
         info.setUiMode(UIMode.fromModelType(type).getValue());
         info.setDefault(isDefault);
+        info.setMaxInputTokens(maxInputTokens.get(name));
         return info;
     }
 

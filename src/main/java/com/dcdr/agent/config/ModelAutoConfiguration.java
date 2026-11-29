@@ -25,6 +25,8 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.List;
+
 @Slf4j
 @Configuration
 @RequiredArgsConstructor
@@ -114,8 +116,22 @@ public class ModelAutoConfiguration {
                     } catch (Exception e) { log.error("注册语音模型失败: {}", c.getName(), e); }
                 }
             }
+            // 上下文窗口(/api/models 展示用): 与 provider 注册解耦 —— 注册失败的模型不会出现在列表里,
+            // 这里多记一条也无害; 只有显式声明了 max-input-tokens 的条目才登记, 未声明的保持"不展示"。
+            registerContextWindows(models.getChat(), registry);
+            registerContextWindows(models.getImage(), registry);
+            registerContextWindows(models.getVideo(), registry);
+            registerContextWindows(models.getAudio(), registry);
             if (models.getDefaultChat() != null) registry.setDefaultChatProvider(models.getDefaultChat());
             log.info("模型注册完成: 对话{}个, 图片{}个, 视频{}个, 语音{}个", chatCount, imageCount, videoCount, audioCount);
         };
+    }
+
+    /** 把 yaml 里声明的 max-input-tokens 抄进注册中心(仅展示用, 不参与请求) */
+    private static void registerContextWindows(List<AgentProperties.ModelConfig> configs, ModelRegistry registry) {
+        if (configs == null) return;
+        for (AgentProperties.ModelConfig c : configs) {
+            if (c.isEnabled()) registry.registerMaxInputTokens(c.getName(), c.getMaxInputTokens());
+        }
     }
 }

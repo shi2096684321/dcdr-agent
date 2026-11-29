@@ -650,6 +650,17 @@ SELECT session_id, seq, created_at FROM messages
 
 ### 已修复（近期）
 
+- ✅ **模型下拉的悬浮详情里拖不动滑块，一按整个下拉和卡片就消失**（2026-11-29）：
+  现象：按住滑块时值其实变了（localStorage 也写入了），但下拉立刻收起，第二次没法接着调，
+  看起来就是"改不了"。根因：Element Plus 的 `el-slider` 在 `mousedown` 里主动
+  `button.focus()`；`el-select` 的 `useFocusController` 在 input `blur` 时把 `expanded` 置 false，
+  而它只把「焦点落在自己 tooltip 内」视为合法（`beforeBlur` → `tooltipRef.isFocusInsideContent`）。
+  详情卡片是 teleport 到 body 的独立 popper，不在 select 的 tooltip 内，这次 focus 就被当成
+  「用户点了外面」。修复：`ModelPicker` 根节点加 `@blur.capture`，`relatedTarget` 落在
+  `.model-detail-popper` 里时 `stopPropagation()`，不让这次 blur 传给 el-select。
+  **防复发**：下拉里的弹层只要含可聚焦控件（slider / input）都要在根节点做这层拦截；
+  用真实浏览器验证过「两个滑块可拖、下拉不收起、点其它模型仍能切换」。
+
 - ✅ **模型下拉里自定义模型的「编辑」图标比文字高约 10px**（2026-11-27）：`.um-opt-edit` 用 `float: right`
   贴右，而 Element Plus 的 `.el-select-dropdown__item` 是 34px 行盒 —— 浮动框对齐的是**行盒顶边**，
   不是文字中线，图标于是贴顶，和模型名差出一大截（实测约 10px）。
