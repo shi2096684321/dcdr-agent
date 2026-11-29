@@ -49,7 +49,11 @@
         </button>
       </div>
       <div v-if="isAgent" class="ws-toolbar">
-        <WorkspaceSelector :session-id="sessionId" @need-session="$emit('ensure-session')" />
+        <!-- 空间徽标：已绑定只读显示；未绑定才给出"选择空间"入口（存量会话的落点）。
+             设置类操作一律不在这里 —— 空间是对话的容器，设置在侧栏组头「⋯」里 -->
+        <WorkspaceBadge :session-id="sessionId" :refresh-key="workspaceRev"
+                        @bound="$emit('workspace-bound', $event)"
+                        @created="$emit('workspace-created', $event)" />
         <!-- 变更面板: 模型改完文件后, 用户必须能看清"改了什么"并一键退回 -->
         <WorkspaceChangePanel ref="changePanelRef" :session-id="sessionId" @changed="$emit('changed')" />
         <!-- 命令输出留存(V4.0 批 2): 回灌给模型的输出是截断的, 完整版在这里查 -->
@@ -138,7 +142,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import AgentContextPicker from '@/components/AgentContextPicker.vue'
 import ModelPicker from '@/components/ModelPicker.vue'
-import WorkspaceSelector from '@/components/WorkspaceSelector.vue'
+import WorkspaceBadge from '@/components/WorkspaceBadge.vue'
 import WorkspaceChangePanel from '@/components/WorkspaceChangePanel.vue'
 import ExecOutputPanel from '@/components/ExecOutputPanel.vue'
 import ContextUsageRing from '@/components/ContextUsageRing.vue'
@@ -172,6 +176,8 @@ const props = defineProps({
   currentPlanState: { type: String, default: '' },
   approvalBusy: { type: Boolean, default: false },
   sessionId: { type: String, default: '' },
+  /** 空间容器改动版本号：组头改档位/开关后 +1，会话内徽标据此刷新 */
+  workspaceRev: { type: Number, default: 0 },
   todos: { type: Object, default: () => ({ total: 0, items: [], done: 0 }) },
   /* ---- 流式状态 ---- */
   streaming: { type: Boolean, default: false },
@@ -200,7 +206,7 @@ const props = defineProps({
 
 defineEmits([
   'send', 'stop', 'send-image', 'remove-file', 'files-selected',
-  'approve-plan', 'ensure-session', 'changed', 'picker-open',
+  'approve-plan', 'workspace-bound', 'workspace-created', 'changed', 'picker-open',
   'remove-kb', 'remove-skill', 'update-limit'
 ])
 
@@ -357,7 +363,9 @@ defineExpose({
   display: inline-flex; align-items: center; justify-content: center; transition: 0.15s ease; transition-property: var(--dcdr-transition-props);
 }
 .pchip-x:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
-.input-box textarea { flex: none; width: 100%; border: none; outline: none; resize: none; font-size: 13px; line-height: 1.65; max-height: 240px; font-family: inherit; padding: 2px 2px 0; background: transparent; color: var(--dcdr-text-1); }
+/* 字号跟基准（14px）对齐：输入的内容与上方消息正文必须一样大，
+   否则"我打的字"和"它显示的字"看起来像两个尺寸 */
+.input-box textarea { flex: none; width: 100%; border: none; outline: none; resize: none; font-size: 14px; line-height: 1.65; max-height: 240px; font-family: inherit; padding: 2px 2px 0; background: transparent; color: var(--dcdr-text-1); }
 /* 有附件预览时收窄上限: 预览区 + 超长输入框会把消息区挤没 */
 .input-box textarea.has-files { max-height: 120px; }
 .send-btn { flex: none; width: 34px; height: 34px; border: none; border-radius: var(--dcdr-radius-pill); color: #fff; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; transition: 0.25s ease; transition-property: var(--dcdr-transition-props); background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); box-shadow: var(--dcdr-glow-accent); }

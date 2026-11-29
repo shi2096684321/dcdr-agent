@@ -15,9 +15,12 @@ body {
   font-family: var(--dcdr-font-sans);
   background: var(--dcdr-bg);
   color: var(--dcdr-text-1);
-  /* 设计稿的正文是 13px，原来 14px 会让所有默认字号偏大一档，
-     叠在密集面板里显得"后台管理系统"。 */
-  font-size: 13px;
+  /* 基准字号 14px（2026-11-29 由 13px 上调）。
+     影响的是**没有显式设字号**的元素：消息正文、段落、表单项、列表等整体放大一档。
+     10–13px 的显式小字保持不动 —— 那些是层级设计（角色名、辅助说明、侧栏紧凑控件、
+     密集表格），跟着基准一起长会让窄侧栏和表格变形。
+     行高 1.55 保持：14px × 1.55 ≈ 21.7px，正文段落不散。 */
+  font-size: 14px;
   line-height: 1.55;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;

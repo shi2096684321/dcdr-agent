@@ -23,7 +23,6 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -41,6 +40,8 @@ import java.util.concurrent.Callable;
 public class SessionWorkspaceController {
 
     private final SessionRepository sessionRepository;
+    /** V4.0: 绑定/解绑统一走 SessionManager.bindWorkspace, 与「创建时直接落到空间」同一实现 */
+    private final com.dcdr.agent.agent.session.SessionManager sessionManager;
     private final WorkspaceService workspaceService;
     private final SessionRewindService rewindService;
     private final WorkspaceChangeService changeService;
@@ -84,9 +85,7 @@ public class SessionWorkspaceController {
                 // 只允许绑定自己的(或 admin 绑定任意)工作区, 且要求工作区本身存在
                 workspaceService.requireOwned(workspaceId, ctx.userId(), ctx.admin());
             }
-            session.setWorkspaceId(workspaceId);
-            session.setUpdatedAt(LocalDateTime.now());
-            sessionRepository.save(session);
+            sessionManager.bindWorkspace(id, workspaceId);
             return Result.success(Map.of("sessionId", id,
                     "workspaceId", workspaceId == null ? "" : workspaceId));
         }));
@@ -112,10 +111,8 @@ public class SessionWorkspaceController {
     public Mono<Result<Void>> unbind(
             @Parameter(description = "会话 ID", required = true) @PathVariable String id) {
         return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
-            SessionEntity session = requireSession(id, ctx.userId(), ctx.admin());
-            session.setWorkspaceId(null);
-            session.setUpdatedAt(LocalDateTime.now());
-            sessionRepository.save(session);
+            requireSession(id, ctx.userId(), ctx.admin());
+            sessionManager.bindWorkspace(id, null);
             return Result.<Void>success();
         }));
     }

@@ -87,6 +87,8 @@ public class SessionController {
     private final com.dcdr.agent.agent.todo.TodoService todoService;
     /** V4.0 批 3: 计划确认后要接着生成, 走与对话相同的编排链路 */
     private final com.dcdr.agent.agent.AgentOrchestrator orchestrator;
+    /** V4.0: 创建时直接落到某个空间(墙内建对话), 需要校验空间归属 */
+    private final com.dcdr.agent.workspace.WorkspaceService workspaceService;
 
     /** Plan 模式开关(部署级), 前端据此决定是否显示「新建计划」 */
     @org.springframework.beans.factory.annotation.Value("${agent.plan.enabled:false}")
@@ -114,9 +116,12 @@ public class SessionController {
 
     @Operation(summary = "创建会话",
             description = "创建新会话; V2.2 关联当前登录用户; V4.0 起 body 可选 mode=chat|agent(缺省 chat)。"
-                    + "用途创建后不可改 —— 中途改会让同一会话前几轮没工具、后几轮有, 历史不可解释")
+                    + "用途创建后不可改 —— 中途改会让同一会话前几轮没工具、后几轮有, 历史不可解释。"
+                    + "V4.0 起 body 还可选 workspaceId(仅 mode=agent): 一次请求建好并落到某个空间, "
+                    + "省掉「先建会话再 PUT 绑定」的中间态(中间态里新建会话会短暂出现在「未选空间」组)")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = SessionDTO.class)))
-    @ApiResponse(responseCode = "400", description = "无法识别的会话用途")
+    @ApiResponse(responseCode = "400", description = "无法识别的会话用途 / 对话会话试图绑定空间")
+    @ApiResponse(responseCode = "404", description = "空间不存在或无权访问")
     @PostMapping
     public Mono<Result<SessionDTO>> create(@RequestBody Map<String, String> body) {
         String title = body.get("title");
@@ -126,14 +131,30 @@ public class SessionController {
         // V4.0 批 3: plan=true 表示"先出计划再执行"。先建会话再置计划态(而不是给 createSession
         // 加第七个参数): 计划态是会话的一个可演进状态, 不属于"创建时必须给定"的属性。
         boolean plan = "true".equalsIgnoreCase(body.get("plan"));
+        String workspaceId = body.get("workspaceId");
+        boolean bindWorkspace = workspaceId != null && !workspaceId.isBlank();
         if (plan && mode != SessionMode.AGENT) {
             throw new com.dcdr.agent.common.exception.BusinessException(400,
                     "只有工作会话(mode=agent)可以先出计划");
         }
+        // 与 PUT /sessions/{id}/workspace 同一口径: 对话会话绑空间会在界面上留下一个
+        // "看起来在工作"的徽标, 实际却没有任何文件工具 —— 宁可 400 说清楚
+        if (bindWorkspace && mode != SessionMode.AGENT) {
+            throw new com.dcdr.agent.common.exception.BusinessException(400,
+                    "对话会话不能绑定空间; 要在目录里干活, 请创建 mode=agent 的工作会话");
+        }
         return ownershipGuard.currentContext()
                 .map(ctx -> {
+                    // 归属校验放在落库之前: 先建后验的话, 校验失败会留下一条无主的空白会话
+                    if (bindWorkspace) {
+                        workspaceService.requireOwned(workspaceId, ctx.userId(), ctx.admin());
+                    }
                     SessionDTO dto = sessionManager.createSession(
                             title, model, ctx.userId(), SessionSource.USER.code(), null, mode);
+                    if (bindWorkspace) {
+                        sessionManager.bindWorkspace(dto.getId(), workspaceId);
+                        dto.setWorkspaceId(workspaceId);
+                    }
                     return Result.success(plan ? sessionManager.startPlanning(dto.getId()) : dto);
                 });
     }

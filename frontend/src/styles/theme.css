@@ -54,7 +54,7 @@
   /* 层级: 新浮层从这里取, 别再手写数字(见 docs/frontend-optimization.md 第 6 项)。
      Element Plus 弹层(ElDialog / ElMessage 等)自 2000 起递增, 普通抽屉/遮罩放在它之上 */
   --dcdr-z-viewer: 200;    /* 生成结果查看器 GenerationDetailDialog */
-  --dcdr-z-modal: 3000;    /* 抽屉 / 遮罩: ExecOutputPanel、WorkspaceChangePanel、WorkspaceSelector */
+  --dcdr-z-modal: 3000;    /* 抽屉 / 遮罩: ExecOutputPanel、WorkspaceChangePanel、WorkspaceCreate/SettingsDialog */
   --dcdr-z-palette: 3200;  /* 命令面板: 永远压在普通弹层之上 */
   --dcdr-z-preview: 9999;  /* 图片 / 代码全屏预览 */
 
@@ -317,6 +317,17 @@
 }
 
 .dcdr-mono {
+  font-family: var(--dcdr-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* `.mono` 是历史写法：30+ 处模板在用（路径 / 命令 / 会话 ID / 时间），
+   但全局一直没有定义，只有 WorkspaceChangePanel 等少数组件在自己的 scoped 里补过一份 ——
+   其余地方写着 `class="mono"` 却渲染成普通无衬线，等宽完全没生效。
+   在全局补一份别名，比逐个组件补更不容易再漏；组件内已有的 scoped 定义优先级更高，
+   仍会覆盖这里（想额外改字号/颜色不受影响）。
+   等宽字体只覆盖拉丁与数字，中文会回退到 --dcdr-font-sans，不会出现"中文变方块"。 */
+.mono {
   font-family: var(--dcdr-font-mono);
   font-variant-numeric: tabular-nums;
 }

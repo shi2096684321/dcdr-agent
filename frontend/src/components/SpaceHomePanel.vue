@@ -354,7 +354,9 @@ watch(() => props.visible, async (v) => {
   if (!workspaces.value.length) {
     try { workspaces.value = await listWorkspaces() || [] } catch (e) { workspaces.value = [] }
   }
-  if (props.initialWorkspaceId && !workspaceId.value) {
+  // 每次打开都以入口给的空间为准：从 A 空间组头打开、关掉、再从 B 空间组头打开时，
+  // 沿用"只在没选过时才赋值"会让第二次仍停在 A。面板内的下拉仍可临时改选。
+  if (props.initialWorkspaceId) {
     workspaceId.value = props.initialWorkspaceId
   }
   if (workspaceId.value) await onWorkspaceChange()

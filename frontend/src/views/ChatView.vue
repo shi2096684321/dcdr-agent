@@ -2,13 +2,15 @@
   <div class="chat-mode">
     <aside class="sidebar" :class="{collapsed: sidebarCollapsed}">
       <!-- 会话导航栏: 标题 + 会话数 + 收起。原来这里只有一颗"新建对话"按钮,
-           没有"这是哪"的标题, 也没有搜索入口 —— 会话一多只能靠滚动找。 -->
+           没有"这是哪"的标题, 也没有搜索入口 —— 会话一多只能靠滚动找。
+           空间模式下不显示总数: 会话已经按空间分组、每组各带计数, 标题旁再来一个
+           全局数字既和分组重复, 也答不上"这些对话分别在哪" -->
       <div class="sidebar-header">
         <span class="sidebar-title">{{ isAgent ? '空间' : '对话' }}</span>
-        <span v-if="sessions.length" class="sidebar-count">{{ sessions.length }}</span>
+        <span v-if="sessions.length && !isAgent" class="sidebar-count">{{ sessions.length }}</span>
         <!-- 空间主页(V4.0 批 3): 只读目录与产物。刻意不做成第四个一级导航 ——
              它回答的是"这个目录里有什么", 属于「空间」内部的一个视图 -->
-        <button v-if="isAgent" class="collapse-btn home-btn" @click="openSpaceHome"
+        <button v-if="isAgent" class="collapse-btn home-btn" @click="openSpaceHomeFor(currentWorkspaceId || '')"
                 title="空间主页（只读：目录 / 产物）" aria-label="空间主页（只读：目录 / 产物）">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 9.5 12 4l8 5.5V19H4z"/><path d="M9.5 19v-5h5v5"/>
@@ -17,9 +19,15 @@
         <button class="collapse-btn" @click="sidebarCollapsed = true" title="收起侧边栏" aria-label="收起侧边栏">«</button>
       </div>
       <div class="sidebar-nav">
-        <button class="new-btn" @click="newSession">
+        <!-- 空间模式：这里建的是「空间」（对话的容器），不是在容器外建一条无主对话 ——
+             新建对话的入口在各空间组头的 +。对话模式仍是原来的「新建对话」。 -->
+        <button v-if="isAgent" class="new-btn" @click="createWsVisible = true">
           <svg class="new-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-          <span>{{ isAgent ? '新建工作' : '新建对话' }}</span>
+          <span>新建空间</span>
+        </button>
+        <button v-else class="new-btn" @click="newSession">
+          <svg class="new-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          <span>新建对话</span>
         </button>
         <!-- Plan 模式(V4.0 批 3): 只有部署方开启时才出现 —— 关着却显示按钮,
              点一次报一次错, 用户会以为功能坏了 -->
@@ -39,9 +47,26 @@
       </div>
       <div class="session-list">
         <template v-for="g in sessionGroups" :key="g.key">
-          <div class="session-group">{{ g.label }}</div>
+          <!-- 空间组头（agent）：折叠 / 在此空间新建对话 / 空间设置。
+               设置入口在这里而不在会话里 —— 空间是对话的容器，容器属性在容器上改；
+               会话里再放一份就变成"每个对话都有自己的目录设置"，语义错位。 -->
+          <div v-if="isAgent" class="ws-group-head" :class="{ collapsed: collapsedGroups.has(g.key) }">
+            <button class="ws-group-toggle" type="button" :aria-expanded="!collapsedGroups.has(g.key)"
+                    :title="g.workspace ? g.workspace.rootPath : '尚未绑定空间的会话'"
+                    @click="toggleGroup(g.key)">
+              <svg class="ws-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+              <span class="ws-group-name">{{ g.label }}</span>
+            </button>
+            <span v-if="g.workspace" class="ws-group-acts">
+              <button class="ws-group-act" type="button" title="在此空间新建对话" aria-label="在此空间新建对话"
+                      @click.stop="newSessionInGroup(g.workspace)">+</button>
+              <button class="ws-group-act" type="button" title="空间设置" aria-label="空间设置"
+                      @click.stop="openWorkspaceSettings(g.workspace)">⋯</button>
+            </span>
+          </div>
+          <div v-else class="session-group">{{ g.label }}</div>
         <!-- 可键盘操作(第 20 项): Tab 聚焦, Enter / 空格切换; 编辑标题时让给输入框 -->
-        <div v-for="s in g.items" :key="s.id" class="session-item" :class="{active: s.id===currentSessionId}"
+        <div v-for="s in visibleGroupItems(g)" :key="s.id" class="session-item" :class="{active: s.id===currentSessionId}"
              role="button" :tabindex="editingId === s.id ? -1 : 0" :aria-current="s.id===currentSessionId ? 'true' : undefined"
              @click="switchSession(s.id)" @keydown.enter.self.prevent="switchSession(s.id)" @keydown.space.self.prevent="switchSession(s.id)">
           <template v-if="editingId === s.id">
@@ -74,10 +99,16 @@
             </div>
           </template>
         </div>
+        <!-- 空空间也要显示（组头有 +）：WorkBuddy 是空组隐藏，但他们的任务可以不进组；
+             我们的对话只能落在某个空间里，新空间刚建就消失会让人以为添加失败 -->
+          <div v-if="isAgent && !collapsedGroups.has(g.key) && !g.items.length" class="ws-group-empty">
+            还没有对话，点组头的 + 新建
+          </div>
         </template>
-        <div v-if="!filteredSessions.length" class="session-empty">
+        <div v-if="!sessionGroups.length" class="session-empty">
           <span v-if="sessionQuery">没有匹配「{{ sessionQuery }}」的会话</span>
-          <span v-else>{{ isAgent ? '还没有工作会话，点上方「新建工作」开始' : '还没有对话，点上方「新建对话」开始' }}</span>
+          <span v-else-if="isAgent">还没有空间，点上方「新建空间」开始</span>
+          <span v-else>还没有对话，点上方「新建对话」开始</span>
         </div>
       </div>
     </aside>
@@ -87,8 +118,21 @@
     <SpaceHomePanel
       v-if="isAgent"
       v-model:visible="spaceHomeVisible"
-      :initial-workspace-id="currentWorkspaceId || ''"
+      :initial-workspace-id="spaceHomeTargetId || currentWorkspaceId || ''"
       @open-session="onOpenSessionFromHome"
+    />
+
+    <!-- 容器级弹窗：新建空间 / 空间设置。挂在视图层而不是输入区 ——
+         它们操作的是"容器"，与当前在哪个对话里无关 -->
+    <WorkspaceCreateDialog v-if="isAgent" v-model:visible="createWsVisible" @created="onWorkspaceCreated" />
+    <WorkspaceSettingsDialog
+      v-if="isAgent"
+      v-model:visible="settingsVisible"
+      :workspace="settingsWorkspace"
+      :session-count="settingsWorkspace ? sessionCountOf(settingsWorkspace.id) : 0"
+      @updated="onWorkspaceUpdated"
+      @removed="onWorkspaceRemoved"
+      @open-home="openSpaceHomeFor"
     />
 
     <div class="chat-area" :style="{ '--chat-scrollbar-w': scrollbarW + 'px' }">
@@ -96,7 +140,7 @@
       <div v-if="contextWarning" class="context-warning">
         <svg class="cw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5l8.2 14.5H3.8L12 4.5z"/><path d="M12 10v4M12 17h.01"/></svg>
         <span class="cw-text">{{ contextWarning }}</span>
-        <button class="cw-new" @click="newSession">{{ isAgent ? '新建工作' : '开启新对话' }}</button>
+        <button class="cw-new" @click="newSessionLikeCurrent">{{ isAgent ? '新建对话' : '开启新对话' }}</button>
         <button class="cw-close" @click="contextWarning = null" title="忽略" aria-label="忽略">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
@@ -117,7 +161,7 @@
                对话给看/画, 空间给读/改/跑。混用会让用户第一眼就误判这个页面能做什么 -->
           <template v-if="isAgent">
             <h2>在空间里干活</h2>
-            <p>先在输入框上方选一个目录，然后让我读代码、改文件、跑构建</p>
+            <p>在左侧空间组头点 <b>+</b> 新建一个对话，然后让我读代码、改文件、跑构建</p>
             <div class="quick-actions">
               <button class="quick-card" @click="quickSend('讲讲这个目录的结构和主要模块')">
                 <svg class="quick-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -371,6 +415,7 @@
         :current-plan-state="currentPlanState"
         :approval-busy="approvalBusy"
         :session-id="currentSessionId || ''"
+        :workspace-rev="workspaceRev"
         :todos="todos"
         :streaming="streaming"
         :interject-enabled="interjectEnabled"
@@ -394,7 +439,8 @@
         @remove-file="removeFile"
         @files-selected="handleFileSelect"
         @approve-plan="approvePlanNow"
-        @ensure-session="ensureSession"
+        @workspace-bound="onWorkspaceBound"
+        @workspace-created="onWorkspaceCreated"
         @changed="onChangesReverted"
         @picker-open="onPickerOpen"
         @remove-kb="removeKb"
@@ -479,7 +525,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick, watch, onUnmounted } from 'vue'
+import { ref, computed, defineAsyncComponent, onMounted, nextTick, watch, onUnmounted } from 'vue'
 import {
   getSessions, createSession, getMessages, deleteMessages,
   streamChat, streamChatImage, stopChat,
@@ -505,6 +551,10 @@ import { pendingApprovalsOf } from '@/utils/execApproval'
 import { resumeExecApproval } from '@/api/execApprovals'
 import { getPlanCapability, approvePlanStream } from '@/api/chat'
 import SpaceHomePanel from '@/components/SpaceHomePanel.vue'
+// 空间的两个弹窗按需加载：它们只在点击「新建空间 / 空间设置」时出现，
+// 静态引入会把目录下钻面板（几十 KB）塞进入口 chunk，首屏用不到
+const WorkspaceCreateDialog = defineAsyncComponent(() => import('@/components/WorkspaceCreateDialog.vue'))
+const WorkspaceSettingsDialog = defineAsyncComponent(() => import('@/components/WorkspaceSettingsDialog.vue'))
 import { listWorkspaces } from '@/api/workspaces'
 import { useExecApproval } from '@/composables/useExecApproval'
 import { useTodoList } from '@/composables/useTodoList'
@@ -622,8 +672,19 @@ const interjectEnabled = ref(false)
 /** 插话请求在途（防连点：连点会往队列里塞两条一模一样的话） */
 const interjecting = ref(false)
 /** 空间主页（只读）的开关状态：同上，抽到 useSpaceHome 后这里只解构 */
-const { spaceHomeVisible, currentWorkspaceId, openSpaceHome, onOpenSessionFromHome } =
+const { spaceHomeVisible, currentWorkspaceId, onOpenSessionFromHome } =
   useSpaceHome(switchSession, sessions, currentSessionId)
+/**
+ * 空间主页的"从哪个空间打开"。
+ * <p>侧栏组头的「⋯」可以直接打开某个空间的主页（不限于当前会话绑定的那个），
+ * 所以入口要能把目标空间传进去；header 的按钮传空串，退回"当前会话的空间"。
+ */
+const spaceHomeTargetId = ref('')
+function openSpaceHomeFor(workspaceId) {
+  spaceHomeTargetId.value = workspaceId || ''
+  settingsVisible.value = false
+  spaceHomeVisible.value = true
+}
 /**
  * 当前会话的计划态。
  * <p>取自己加载的会话列表（DTO 带 planState），确认计划后列表会重新拉一次，确认条随之消失。
@@ -1229,42 +1290,71 @@ function dayBucket(iso) {
 }
 
 /**
- * 空间 ID → 名称。工作会话按空间分组时用。
- * <p>空间数量是个位到十位级, 前端自己做映射就够, 不值得让后端 join 会话列表;
- * 拉取失败只把组名退化成"未知空间", 不阻断会话列表本身。
+ * 空间全量列表（agent 模式）。侧栏分组、组头设置、新建空间都以它为准。
+ * <p>以前只存 id→name 映射，因为分组标题只需要名字；现在组头要拿档位/命令开关/路径，
+ * 必须保留完整 DTO。空间数量是个位到十位级，一次全量拉取足够。
  */
-const workspaceNames = ref({})
+const workspaces = ref([])
+/** 空间容器改动版本号：传给输入区的徽标，让它在组头改档位后立刻反映，而不必切会话 */
+const workspaceRev = ref(0)
 
-async function loadWorkspaceNames() {
+async function loadWorkspaces() {
   if (!isAgent.value) return
   try {
-    const list = await listWorkspaces()
-    workspaceNames.value = Object.fromEntries((list || []).map((w) => [w.id, w.name]))
+    workspaces.value = (await listWorkspaces()) || []
   } catch {
-    workspaceNames.value = {}
+    workspaces.value = []
   }
 }
 
+/** 组头折叠状态（key = workspaceId 或 'unbound'） */
+const collapsedGroups = ref(new Set())
+function toggleGroup(key) {
+  const next = new Set(collapsedGroups.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  collapsedGroups.value = next
+}
+/** 折叠时不渲染组内会话（用函数而不是过滤 computed，模板里一个 v-for 即可） */
+function visibleGroupItems(g) {
+  return collapsedGroups.value.has(g.key) ? [] : g.items
+}
+
 /**
- * 分组后的会话（空组不下发）。
+ * 分组后的会话。
  * <p>对话按"今天 / 昨天 / 更早"切分：会话一多，纯时间倒序排下来，找三天前的那条只能靠
  * 记住滚动位置。
- * <p>空间按"绑定的目录"分组：用户记的是"这是我那个项目的会话"，不是"这是周二的会话"——
- * 未绑定空间的会话(准备态)统一归入「未选空间」。
+ * <p>空间按"绑定的目录"分组（V4.0 交互重构）：组是容器、对话在容器里，
+ * 因此<b>空空间也要出现</b> —— 组头的 + 是新建对话的唯一入口，组隐藏了就无从建起。
+ * <p>绑着已移除空间、以及从未绑定的工作会话，统一落到末尾的「未选空间」组，
+ * 那里是它们的补救入口（输入框上的选择空间徽标）。
  */
 const sessionGroups = computed(() => {
   if (isAgent.value) {
     const buckets = new Map()
     for (const s of filteredSessions.value) {
-      const key = s.workspaceId || ''
+      const key = s.workspaceId || 'unbound'
       if (!buckets.has(key)) buckets.set(key, [])
       buckets.get(key).push(s)
     }
-    return [...buckets.entries()].map(([id, items]) => ({
-      key: id || 'unbound',
-      label: id ? (workspaceNames.value[id] || '未知空间') : '未选空间',
-      items
-    }))
+    const groups = []
+    for (const w of workspaces.value) {
+      groups.push({
+        key: w.id,
+        label: w.name,
+        workspaceId: w.id,
+        workspace: w,
+        items: buckets.get(w.id) || []
+      })
+      buckets.delete(w.id)
+    }
+    // 剩下的桶 = 未绑定 + 绑着已移除空间；合成一组，不让它们凭空消失
+    const rest = [...buckets.values()].flat()
+    if (rest.length) {
+      groups.push({ key: 'unbound', label: '未选空间', workspaceId: '', workspace: null, items: rest })
+    }
+    // 搜索时只保留有命中的组：否则会列出一排"还没有对话"的空空间，把结果挤到屏幕外
+    return sessionQuery.value.trim() ? groups.filter((g) => g.items.length) : groups
   }
   const buckets = { today: [], yesterday: [], earlier: [] }
   for (const s of filteredSessions.value) {
@@ -1282,12 +1372,19 @@ async function loadSessions() {
   // 两个入口会看到同一锅会话, "这是两个模式"这件事就不成立
   const [list] = await Promise.all([
     getSessions('user', props.sessionMode),
-    loadWorkspaceNames()
+    loadWorkspaces()
   ])
   sessions.value = list
 }
 
-async function newSession(plan = false) {
+/**
+ * 新建会话。
+ *
+ * @param {boolean} plan        计划模式（先出计划再执行）
+ * @param {string}  workspaceId 在哪个空间下新建；只在「空间组头的 +」传，
+ *                              一次请求建好并绑定，避免先落到「未选空间」再跳组的中间态
+ */
+async function newSession(plan = false, workspaceId = '') {
   // 用途必须显式传: 后端缺省是 chat, 走默认会在「空间」里建出一条对话会话,
   // 表现为"文件工具突然都没了"(见 docs/24 第 10.2 节)
   const s = await createSession({
@@ -1295,7 +1392,8 @@ async function newSession(plan = false) {
     model: props.currentModel,
     mode: props.sessionMode,
     // Plan 模式(V4.0 批 3): 先出计划再执行。计划态不是用途, 所以仍传 mode=agent
-    plan: plan === true ? true : undefined
+    plan: plan === true ? true : undefined,
+    ...(workspaceId ? { workspaceId } : {})
   })
   sessions.value.unshift(s)
   // 清掉搜索词: 否则新建的会话被上一轮的过滤条件挡住, 用户会以为"新建没成功"
@@ -1317,23 +1415,79 @@ async function newSession(plan = false) {
 /** 新建计划会话: 建完直接进会话, 提示用户先说需求(模型只会出计划) */
 async function newPlanSession() {
   try {
-    await newSession(true)
+    // 计划会话同样落在当前空间里：计划是"在这个目录里先想后做"，不在容器外
+    await newSessionLikeCurrent(true)
   } catch (e) {
     ElMessage.error(e?.message || '新建计划会话失败')
   }
 }
 
-/**
- * 工作区选择器需要一个真实会话才能绑定, 而新会话是懒创建的(首次发消息才落库)。
- * 用户先在空白页选了工作区时, 这里补建一个会话; WorkspaceSelector 收到新 sessionId 后完成绑定。
- */
-async function ensureSession() {
-  if (currentSessionId.value) return
+// ===== 空间容器（V4.0 交互重构）=====
+/** 新建空间弹窗 */
+const createWsVisible = ref(false)
+/** 空间设置弹窗 + 正在设置的那个空间 */
+const settingsVisible = ref(false)
+const settingsWorkspace = ref(null)
+
+/** 组头 +：在这个空间里新建对话（一次请求建好并绑定，不经过「未选空间」） */
+async function newSessionInGroup(w) {
+  if (!w) return
   try {
-    await newSession()
+    await newSession(false, w.id)
   } catch (e) {
-    ElMessage.error(e?.message || '创建会话失败，无法绑定工作区')
+    ElMessage.error(e?.message || '新建对话失败')
   }
+}
+
+function openWorkspaceSettings(w) {
+  if (!w) return
+  settingsWorkspace.value = w
+  settingsVisible.value = true
+}
+
+/** 该空间下有多少个会话：移除空间前用于把影响说清楚 */
+function sessionCountOf(workspaceId) {
+  return sessions.value.filter((s) => s.workspaceId === workspaceId).length
+}
+
+/** 新建空间成功：插到列表最前（后端按 updatedAt 排序，新建即最新） */
+function onWorkspaceCreated(w) {
+  if (!w) return
+  workspaces.value = [w, ...workspaces.value]
+  workspaceRev.value++
+}
+
+/** 设置弹窗改档位/开关后，用返回的 DTO 就地更新，避免整列表重拉导致闪动 */
+function onWorkspaceUpdated(updated) {
+  if (!updated) return
+  const i = workspaces.value.findIndex((w) => w.id === updated.id)
+  if (i >= 0) workspaces.value[i] = updated
+  if (settingsWorkspace.value?.id === updated.id) settingsWorkspace.value = updated
+  workspaceRev.value++
+}
+
+/** 移除空间：只删记录。会话仍绑着那个 id，会自然落到「未选空间」组 */
+async function onWorkspaceRemoved(id) {
+  workspaces.value = workspaces.value.filter((w) => w.id !== id)
+  settingsWorkspace.value = null
+  workspaceRev.value++
+  await loadSessions()
+}
+
+/** 输入框徽标绑定成功后，同步会话列表里的 workspaceId —— 侧栏分组依赖它 */
+function onWorkspaceBound({ sessionId, workspaceId }) {
+  const s = sessions.value.find((x) => x.id === sessionId)
+  if (s) s.workspaceId = workspaceId
+}
+
+/**
+ * 在当前会话所属的空间里新建一个对话（上下文快满时的「新建」、以及计划会话都走这里）。
+ * <p>不带空间新建会掉进「未选空间」组 —— 用户明明在同一目录里干活，
+ * 却要重新选一次目录，等于把"容器"这件事又拆散了。
+ */
+function newSessionLikeCurrent(plan = false) {
+  const s = sessions.value.find((x) => x.id === currentSessionId.value)
+  return newSession(plan === true, s?.workspaceId || '')
 }
 
 async function switchSession(id) {
@@ -2753,6 +2907,38 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 /* 分组标签: 等宽小字, 与标题形成层级; 首个分组不留上边距, 否则列表顶部会空一块 */
 .session-group { padding: 8px 6px 4px; font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.6px; color: var(--dcdr-text-3); }
 .session-group:first-child { padding-top: 2px; }
+
+/* ===== 空间组头（agent）=====
+   与时间分组不同，它是"可折叠的容器标题"：用正文色而不是等宽灰字。
+   操作按钮绝对不参与布局 —— 侧栏只有 ~150px，两个常驻按钮会把空间名挤成"我的..." */
+.ws-group-head {
+  position: relative; display: flex; align-items: center;
+  padding: 6px 4px 4px; border-radius: 6px;
+}
+.ws-group-head:first-child { padding-top: 2px; }
+.ws-group-head:hover { background: var(--dcdr-bg-subtle); }
+.ws-group-toggle {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px;
+  border: none; background: transparent; cursor: pointer; padding: 0;
+  color: var(--dcdr-text-2); font-size: 13px; font-weight: 600; line-height: 1.4; text-align: left;
+}
+.ws-group-toggle:hover { color: var(--dcdr-text-1); }
+.ws-caret { width: 12px; height: 12px; flex: none; color: var(--dcdr-text-3); transition: transform 0.15s ease; }
+.ws-group-head.collapsed .ws-caret { transform: rotate(-90deg); }
+.ws-group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-group-acts {
+  display: flex; align-items: center; gap: 2px; padding-left: 6px;
+  opacity: 0; pointer-events: none; transition: opacity 0.16s ease;
+}
+.ws-group-head:hover .ws-group-acts { opacity: 1; }
+.ws-group-head:hover .ws-group-acts .ws-group-act { pointer-events: auto; }
+.ws-group-act {
+  width: 20px; height: 20px; border: none; background: transparent; cursor: pointer;
+  color: var(--dcdr-text-3); border-radius: 4px; font-size: 14px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; padding: 0;
+}
+.ws-group-act:hover { color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
+.ws-group-empty { padding: 2px 6px 8px 22px; font-size: 12px; line-height: 1.6; color: var(--dcdr-text-3); }
 .session-empty { padding: 18px 10px; text-align: center; font-size: 11px; line-height: 1.7; color: var(--dcdr-text-3); }
 .session-list { flex: 1; overflow-y: auto; padding: 12px 10px; }
 .session-list::-webkit-scrollbar { width: 4px; }

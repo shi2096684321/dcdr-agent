@@ -126,6 +126,27 @@ public class SessionManager {
     }
 
     /**
+     * 绑定 / 解绑工作区(V4.0)。
+     * <p>
+     * 抽到本类是为了让「创建时直接落到某个空间」与「事后 PUT 绑定」共用同一段落库逻辑 ——
+     * 两处各写一次 {@code setWorkspaceId + save} 迟早漂移(比如一边忘了更新 updatedAt)。
+     * <p>
+     * <b>归属与用途校验不在本方法</b>: 那需要当前请求的用户身份与 admin 标记, 属于
+     * Controller / 归属框架的职责。本方法只做"把值写进去", 调用方必须先验完再进来。
+     *
+     * @param workspaceId null / 空串表示解绑
+     */
+    @Transactional
+    public void bindWorkspace(String sessionId, String workspaceId) {
+        SessionEntity entity = sessionRepository.findById(sessionId)
+                .orElseThrow(() -> new com.dcdr.agent.common.exception.BusinessException(
+                        404, "会话不存在: " + sessionId));
+        entity.setWorkspaceId(workspaceId == null || workspaceId.isBlank() ? null : workspaceId);
+        entity.setUpdatedAt(LocalDateTime.now());
+        sessionRepository.save(entity);
+    }
+
+    /**
      * 取会话用途(V4.0), 供工具注入期决定给不给工作区工具({@code AgentOrchestrator} 准备阶段)。
      * <p>
      * 只查一列: 注入期每轮都要这个值, 而完整 DTO 会带上知识库解析、反馈回填等无关开销。
