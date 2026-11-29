@@ -1,0 +1,20 @@
+fix(frontend): 修复对话页白屏（composable 互相引用触发 TDZ）
+
+现象
+- 拆分后进入对话页什么都看不到：组件在 setup 阶段抛
+  ReferenceError: Cannot access 'streaming' before initialization，
+  整个 ChatView 挂载失败（消息区、侧栏、输入区一起消失）。
+
+根因
+- useMessageScroll({ ..., streaming }) 的调用写在 useChatStream 之前，
+  而 streaming 正是后者的返回值。const 声明未初始化就被读取 → TDZ。
+  原代码里 streaming 是组件自身的 ref，声明在导航逻辑之前，所以搬家时才暴露。
+
+修复
+- 交换两者顺序：先 useChatStream 建流式状态机，再把 forceScrollBottom / scrollBottom
+  以箭头函数（调用时才取值）交给它，最后建 useMessageScroll。
+  两个 composable 的依赖仍是单向的，不再有环形引用。
+
+验证
+- npm run lint ✅ / npm run build ✅
+- 另跑了一遍"传参标识符声明位置"的静态检查：其余调用点只有 function 声明（会被提升），无同类问题

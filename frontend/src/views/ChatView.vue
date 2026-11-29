@@ -1325,19 +1325,13 @@ const navItems = computed(() => {
 })
 
 /**
- * 滚动度量、"回到最新"、导航高亮与跳转都在 useMessageScroll。
- * <p>它们和 navItems / rows / messages 是一组循环依赖（导航看回合、滚动看导航条数），
- * 留在本组件只会让两边互相引用；composable 里同时接管 ResizeObserver 与 rAF 的清理。
- */
-const {
-  msgBox, msgWrap, scrollbarW,
-  setRowEl, navActive, navPinned, navVisible, onMessagesScroll, jumpTo,
-  forceScrollBottom, scrollBottom, showScrollToBottom, jumpToLatest
-} = useMessageScroll({ navItems, rows, messages, streaming })
-
-/**
  * 一轮对话的流式状态机（发起 / chunk / 收尾）在 useChatStream。
  * <p>本组件只交依赖、拿状态：会话增删与审批通道仍留在上面 —— 那是业务，不是流。
+ *
+ * <p><b>顺序有讲究</b>：useChatStream 要用滚动能力，而 useMessageScroll 要用 streaming，
+ * 两个 const 互相直接引用会在 setup 期触发 TDZ（Cannot access 'streaming' before
+ * initialization），表现是整个对话页白屏、一条消息都看不到。所以先建流式状态机，
+ * 滚动函数以"调用时才取值"的箭头函数传进去（它们只在发送/收尾等回调里被调用）。
  */
 const {
   streaming, streamFailed, streamSessionId, streamContent, streamHtml,
@@ -1364,13 +1358,24 @@ const {
   ensureChatModel,
   approval: { approvalRound, approvalBusy, clearRound },
   refreshPanels: () => inputBoxRef.value?.refreshPanels(),
-  forceScrollBottom,
-  scrollBottom,
+  forceScrollBottom: () => forceScrollBottom(),
+  scrollBottom: () => scrollBottom(),
   loadTodos,
   loadSessions,
   loadSummary,
   loadPendingApprovals
 })
+
+/**
+ * 滚动度量、"回到最新"、导航高亮与跳转都在 useMessageScroll。
+ * <p>它们和 navItems / rows / messages 是一组循环依赖（导航看回合、滚动看导航条数），
+ * 留在本组件只会让两边互相引用；composable 里同时接管 ResizeObserver 与 rAF 的清理。
+ */
+const {
+  msgBox, msgWrap, scrollbarW,
+  setRowEl, navActive, navPinned, navVisible, onMessagesScroll, jumpTo,
+  forceScrollBottom, scrollBottom, showScrollToBottom, jumpToLatest
+} = useMessageScroll({ navItems, rows, messages, streaming })
 
 /**
  * 卡片提交: 答案结构化回传, 气泡文案用可读文本(用户能看懂自己在回什么)。
