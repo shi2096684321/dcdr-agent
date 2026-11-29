@@ -1,0 +1,83 @@
+/* 创作页左栏表单的公共样式（图片面板 / 视频面板共用）。
+ *
+ * 两个面板的输入控件必须是同一套外观：图片和视频只是换了参数类型，用户切 Tab 时
+ * 不该看到输入框换了个样子。所以逐字相同的规则放这里，各自特有的（视频的进度条等）留在组件里。
+ *
+ * 依赖 --cv-* 令牌：它们定义在 CreativeView 的 .creative-mode 上，自定义属性会继承进子组件。
+ */
+
+.model-card {
+  background: var(--cv-surface); border: 1px solid var(--dcdr-border);
+  border-radius: var(--cv-radius-card); padding: 14px;
+  display: flex; align-items: center; gap: 12px; margin-bottom: 6px;
+  transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props);
+}
+.model-card:hover { border-color: var(--dcdr-border-strong); background: var(--cv-surface-2); }
+.model-avatar {
+  width: 38px; height: 38px; border-radius: 10px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  background: linear-gradient(135deg, var(--dcdr-accent), var(--dcdr-accent-2));
+  box-shadow: 0 4px 14px var(--cv-accent-glow);
+}
+.avatar-img { width: 100%; height: 100%; object-fit: cover; }
+.model-select-wrap { flex: 1; min-width: 0; }
+
+.section-title {
+  font-size: 11px; color: var(--dcdr-text-3); margin: 18px 0 8px;
+  text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600;
+}
+.upload-zone {
+  background: var(--cv-surface); border: 1.5px dashed var(--dcdr-border-strong);
+  border-radius: var(--cv-radius-card); padding: 22px; text-align: center; cursor: pointer;
+  transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props);
+}
+.upload-zone:hover { border-color: var(--dcdr-accent); background: var(--cv-surface-2); }
+.placeholder { color: var(--dcdr-text-3); font-size: 13px; }
+.refer-preview { max-width: 100%; border-radius: 10px; }
+.param-hint { margin: 6px 2px 0; color: var(--dcdr-text-3); font-size: 12px; }
+.num-input {
+  width: 120px; background: var(--cv-surface); border: 1px solid var(--dcdr-border);
+  border-radius: var(--cv-radius-card); padding: 7px 10px; color: var(--dcdr-text-1);
+  font-size: 14px; outline: none; font-family: inherit;
+}
+.num-input:focus { border-color: var(--dcdr-accent); background: var(--cv-surface-2); }
+
+.prompt-input {
+  width: 100%; background: var(--cv-surface); border: 1px solid var(--dcdr-border);
+  border-radius: var(--cv-radius-card); padding: 13px; color: var(--dcdr-text-1);
+  font-size: 14px; resize: vertical; outline: none; font-family: inherit;
+  line-height: 1.6; transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props);
+}
+.prompt-input::placeholder { color: var(--dcdr-text-3); }
+.prompt-input:focus { border-color: var(--dcdr-accent); background: var(--cv-surface-2); box-shadow: 0 0 0 3px var(--cv-accent-glow); }
+
+.param-row {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 10px; font-size: 13px; color: var(--dcdr-text-2);
+}
+.select {
+  background: var(--cv-surface); border: 1px solid var(--dcdr-border);
+  border-radius: var(--cv-radius-input); padding: 7px 12px; color: var(--dcdr-text-1);
+  font-size: 13px; outline: none; cursor: pointer; min-width: 130px;
+  transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props);
+}
+.select:hover { border-color: var(--dcdr-border-strong); background: var(--cv-surface-2); }
+.select:focus { border-color: var(--dcdr-accent); box-shadow: 0 0 0 3px var(--cv-accent-glow); }
+.select option { background: var(--dcdr-surface); color: var(--dcdr-text-1); }
+
+.switch { position: relative; display: inline-block; width: 42px; height: 24px; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch .slider {
+  position: absolute; cursor: pointer; inset: 0;
+  background: var(--dcdr-hover); border-radius: var(--dcdr-radius-pill);
+  transition: 0.25s var(--cv-ease); border: 1px solid var(--dcdr-border);
+}
+.switch .slider:before {
+  content: ""; position: absolute; height: 18px; width: 18px; left: 2px; top: 2px;
+  background: var(--dcdr-text-3); border-radius: 50%; transition: 0.25s var(--cv-ease);
+}
+.switch input:checked + .slider {
+  background: linear-gradient(135deg, var(--dcdr-success), #2dd4bf);
+  border-color: transparent; box-shadow: 0 0 12px rgba(52, 211, 153, 0.4);
+}
+.switch input:checked + .slider:before { transform: translateX(18px); background: var(--dcdr-surface); }

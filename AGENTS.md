@@ -157,6 +157,9 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
    `docs/` 文件名**不改**（全仓 140+ 处引用）。
 10. **提交前**跑 `mvn -q -o compile -DskipTests`（后端）与 `npm run lint && npm run test && npm run build`（动过前端）；
     动到样式或依赖时再补一次 `npm run size`（需先 build）。
+11. **文件粒度**（到线就拆，拆时只搬家不改行为）：`views/*.vue` ≤ 800 行（`<script setup>` ≤ 450）、
+    `components/*.vue` ≤ 400、composable/util ≤ 300、Java 类 ≤ 500、单方法 ≤ 80。细则见
+    `skills/coding-manual.md` 4.1。
 
 ---
 

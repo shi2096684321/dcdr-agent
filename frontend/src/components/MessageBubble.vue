@@ -55,9 +55,9 @@
           <svg v-else class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.6"/><path d="M20 20l-3.6-3.6"/></svg>
           <span class="search-text">{{ allKbSources ? `已参考 ${msg.sources.length} 个知识库片段` : `已阅读 ${msg.sources.length } 个网页` }}</span>
           <div v-if="!allKbSources" class="favicon-stack">
-            <img v-for="(f, i) in topFavicons" :key="i" :src="f" class="favicon-img"
-                 :style="{ zIndex: topFavicons.length - i }" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt=""
-                 @error="onFaviconError" />
+            <img v-for="(f, i) in topFaviconList" :key="i" :src="f" class="favicon-img"
+                 :style="{ zIndex: topFaviconList.length - i }" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt=""
+                 @error="hideBrokenFavicon" />
           </div>
         </div>
 
@@ -80,37 +80,8 @@
           <WidgetFrame v-for="(w, i) in widgets" :key="'widget-' + i" :html="w" />
         </div>
 
-        <!-- 正文下方精简 favicon 汇总(二次强化"有来源"的感知) -->
-        <div v-if="hasSources && !hideBody" class="search-summary-bottom">
-          <div v-if="!allKbSources" class="favicon-stack">
-            <img v-for="(f, i) in topFavicons" :key="i" :src="f" class="favicon-img"
-                 :style="{ zIndex: topFavicons.length - i }" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt=""
-                 @error="onFaviconError" />
-          </div>
-          <span class="summary-count">{{ allKbSources ? `${msg.sources.length} 个知识库片段` : `${msg.sources.length} 个网页` }}</span>
-          <button class="sources-toggle-mini" @click="sourcesOpen = !sourcesOpen">
-            {{ sourcesOpen ? '收起来源' : '查看来源' }}
-          </button>
-        </div>
-
-        <!-- 引用来源卡片(可展开) -->
-        <div v-if="hasSources && !hideBody" v-show="sourcesOpen" class="sources-list">
-          <article v-for="(s, idx) in msg.sources" :key="idx"
-                   class="source-card" :class="{ highlight: activeCite && (s.index || (idx + 1)) === activeCite }"
-                   :ref="el => registerSourceCard(el, s.index || (idx + 1))">
-            <div class="source-card-head">
-              <span class="source-index">{{ s.index || (idx + 1) }}</span>
-              <img v-if="faviconOf(s.url)" :src="faviconOf(s.url)" class="source-favicon" loading="lazy" @error="onFaviconError" />
-              <a v-if="s.url" class="source-title" :href="s.url" target="_blank" rel="noopener noreferrer"
-                 v-html="sourceHtml[idx]?.title"></a>
-              <span v-else class="source-title source-title-plain" v-html="sourceHtml[idx]?.title"></span>
-              <span class="source-host">{{ hostOf(s.url) }}</span>
-            </div>
-            <div class="source-snippet" v-html="sourceHtml[idx]?.body"></div>
-            <button v-if="hasLongBody(s, idx)" class="source-toggle"
-                    @click="toggleSource(idx)">{{ expandedSources.has(idx) ? '收起 ▲' : '展开全文 ▼' }}</button>
-          </article>
-        </div>
+        <!-- 正文下方汇总 + 引用来源卡片(第 4 批拆到 MessageSources: 展开/高亮状态自成一套) -->
+        <MessageSources ref="sourcesRef" :sources="msg.sources || []" :hide-body="hideBody" />
 
         <div v-if="msg.interrupted" class="msg-interrupted">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5l8.2 14.5H3.8L12 4.5z"/><path d="M12 10v4M12 17h.01"/></svg>
@@ -123,82 +94,39 @@
           <span v-if="msg.tokenUsage != null">{{ formatTokens(msg.tokenUsage) }} token</span>
         </div>
 
-        <!-- 操作: 复制 / 编辑历史消息 / 重新生成助手回答 -->
-        <div v-if="!streaming && !hideBody" class="msg-actions">
-          <button v-if="msg.role === 'user' && !readonly" class="btn btn-small" @click="$emit('start-edit', msg)" title="编辑并重新生成">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l9.5-9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/></svg>
-            编辑
-          </button>
-          <!-- V3.3 F-49 撤回: 连同该轮的本地文件改动一起回滚 -->
-          <button v-if="msg.role === 'user' && !readonly" class="btn btn-small" @click="$emit('rewind', msg)" title="撤回此轮（含该轮的文件改动，可恢复）">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h9.5a5.5 5.5 0 0 1 0 11H8"/></svg>
-            撤回
-          </button>
-          <button v-if="msg.role === 'assistant' && !readonly && retryable" class="btn btn-small" @click="$emit('retry', msg)" title="重新生成此回答">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 4v4.2h-4.2"/></svg>
-            重新生成
-          </button>
-          <!-- 复制: 只读回看(自动化 → 任务对话)也要能复制, 因此不受 readonly 限制。
-               复制的是原始正文(markdown 源码), 不是渲染后的 HTML —— 粘到编辑器里代码块才不会散架 -->
-          <button v-if="displayContent" class="btn btn-small" :class="{ 'btn-copied': copied }" @click="copyMessage"
-                  :title="copied ? '已复制' : '复制这条消息的正文'">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.2"/><path d="M15.6 6.2A2.2 2.2 0 0 0 13.4 4H6.2A2.2 2.2 0 0 0 4 6.2v7.2c0 1 .7 1.8 1.7 2.1"/></svg>
-            {{ copied ? '已复制' : '复制' }}
-          </button>
-        </div>
-
-        <!-- V3.1 F-48 回答反馈(收集): 点赞 / 点踩; 点踩可多选原因 -->
-        <div v-if="canFeedback" class="msg-feedback">
-          <button class="fb-btn" :class="{ active: feedback === 'up' }" :disabled="fbSubmitting"
-                  @click="quickUp" :title="feedback === 'up' ? '已点赞，点击取消' : '这个回答有帮助'" :aria-label="feedback === 'up' ? '已点赞，点击取消' : '这个回答有帮助'">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10.5v9H4.4c-.8 0-1.4-.6-1.4-1.4v-6.2c0-.8.6-1.4 1.4-1.4H7z"/><path d="M7 10.5l4-6.3c1.3.2 2 1 2 2.3v2.6h5.1c1.3 0 2.3 1.2 2 2.5l-1.3 6c-.2.9-1 1.6-2 1.6H7"/></svg>
-          </button>
-          <button class="fb-btn" :class="{ active: feedback === 'down' }" :disabled="fbSubmitting"
-                  @click="openDownPicker" :title="feedback === 'down' ? '已点踩，点击修改' : '这个回答没帮助'" :aria-label="feedback === 'down' ? '已点踩，点击修改' : '这个回答没帮助'">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 13.5v-9h2.6c.8 0 1.4.6 1.4 1.4v6.2c0 .8-.6 1.4-1.4 1.4H17z"/><path d="M17 13.5l-4 6.3c-1.3-.2-2-1-2-2.3v-2.6H5.9c-1.3 0-2.3-1.2-2-2.5l1.3-6c.2-.9 1-1.6 2-1.6H17"/></svg>
-          </button>
-          <span v-if="feedback" class="fb-state">
-            {{ feedback === 'up' ? '已点赞' : '已点踩' }}
-            <button class="fb-undo" @click="withdraw" :disabled="fbSubmitting">撤销</button>
-          </span>
-        </div>
-
-        <!-- 点踩原因面板: 采集"为什么不好"的结构化标签, 这是反馈能被归因的前提 -->
-        <div v-if="pickerOpen" class="fb-picker">
-          <div class="fb-picker-head">
-            <span class="fb-picker-title">{{ feedback === 'down' ? '修改反馈内容' : '哪里不满意？' }}</span>
-            <span class="fb-picker-tip">可多选（最多 5 个）</span>
-          </div>
-          <div class="fb-tags">
-            <button v-for="t in reasonTags" :key="t.code" class="fb-tag"
-                    :class="{ on: picked.includes(t.code) }" @click="toggleTag(t.code)">{{ t.label }}</button>
-          </div>
-          <textarea v-model="fbComment" class="fb-comment" rows="2" maxlength="1000"
-                    placeholder="补充说明（可选）：例如回答缺少出处、步骤跳太快、格式不便阅读…"></textarea>
-          <div class="fb-picker-actions">
-            <button class="btn btn-small" @click="closePicker" :disabled="fbSubmitting">取消</button>
-            <button class="btn btn-small btn-primary" @click="submitDown" :disabled="fbSubmitting">提交</button>
-          </div>
-        </div>
+        <!-- 操作区与反馈区(第 4 批拆到 MessageActions: 反馈面板的交互不再牵动正文渲染) -->
+        <MessageActions
+          :msg="msg"
+          :streaming="streaming"
+          :hide-body="hideBody"
+          :readonly="readonly"
+          :retryable="retryable"
+          :content="displayContent"
+          @start-edit="$emit('start-edit', $event)"
+          @rewind="$emit('rewind', $event)"
+          @retry="$emit('retry', $event)"
+          @feedback="$emit('feedback', $event)"
+        />
       </template>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onBeforeUpdate, onBeforeUnmount, onMounted, nextTick, watch } from 'vue'
+import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import logoUrl from '@/assets/dcdr-logo.png'
 import ThinkingTrace from '@/components/ThinkingTrace.vue'
 import WidgetFrame from '@/components/WidgetFrame.vue'
+import MessageSources from '@/components/MessageSources.vue'
+import MessageActions from '@/components/MessageActions.vue'
 import { buildTraceSegments } from '@/utils/toolTrace'
 import { widgetsFromInvocations } from '@/utils/widget'
 import { isInterjection, stripInterjectMarker } from '@/utils/interject'
+import { hideBrokenFavicon, topFavicons } from '@/utils/sources'
 import { useMarkdown } from '@/composables/useMarkdown'
-import { useCodeBlock, copyText } from '@/composables/useCodeBlock'
+import { useCodeBlock } from '@/composables/useCodeBlock'
 import { renderMermaidBlocks, handleMermaidClick } from '@/composables/useMermaid'
 import { renderMathBlocks } from '@/composables/useMath'
-import { submitFeedback, withdrawFeedback, getFeedbackReasonTags, extractMessage } from '@/api'
-import { ElMessage } from 'element-plus'
 
 const props = defineProps({
   msg: { type: Object, required: true },
@@ -244,7 +172,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:editBuffer', 'start-edit', 'save-edit', 'cancel-edit', 'retry', 'rewind', 'undo-op', 'preview-image', 'preview-code', 'cite-click', 'feedback'])
 
-const { renderMarkdown, renderBubbleHtml } = useMarkdown()
+const { renderBubbleHtml } = useMarkdown()
 // 代码块按钮实现「复制 / 运行预览」: 预览交给父级统一弹窗
 const { handleCodeClick } = useCodeBlock((payload) => emit('preview-code', payload))
 
@@ -325,53 +253,10 @@ const isHidden = computed(() => {
 const traceSegments = computed(() => (props.mergedTrace != null
   ? props.mergedTrace
   : buildTraceSegments(props.msg)))
-// 默认收起来源卡片(正文上下两处汇总已足够展示来源存在; 用户点"查看来源"或角标时展开)
-const sourcesOpen = ref(false)
-const expandedSources = ref(new Set())
-const activeCite = ref(0)
-const sourceCards = new Map()
-function registerSourceCard(el, index) {
-  if (el) sourceCards.set(index, el)
-  else sourceCards.delete(index)
-}
-onBeforeUpdate(() => sourceCards.clear())
-
-// === favicon 工具 ===
-// 用 Google s2 favicon 服务按域名取图标(国内可访问, 比 deepseek 自建 cdn 更通用)
-function faviconOf(url) {
-  const host = hostOf(url)
-  if (!host) return ''
-  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=32`
-}
-// 取 URL 的 host, 失败返回空串
-function hostOf(url) {
-  if (!url) return ''
-  try {
-    const u = url.startsWith('http') ? url : 'https://' + url
-    return new URL(u).host || ''
-  } catch (e) {
-    return ''
-  }
-}
-// 正文上下汇总行用: 前 4 个不重复域名的 favicon
-const topFavicons = computed(() => {
-  if (!hasSources.value) return []
-  const seen = new Set()
-  const out = []
-  for (const s of props.msg.sources) {
-    const h = hostOf(s.url)
-    if (h && !seen.has(h)) {
-      seen.add(h)
-      out.push(faviconOf(s.url))
-    }
-    if (out.length >= 4) break
-  }
-  return out
-})
-function onFaviconError(e) {
-  // favicon 加载失败: 隐藏 img, 避免显示裂图
-  if (e.target) e.target.style.display = 'none'
-}
+/** 来源组件的句柄: 点正文角标时让它展开并高亮对应卡片（卡片 DOM 在它内部） */
+const sourcesRef = ref(null)
+// 正文上方汇总行要的 favicon（来源卡片自己算一份，两处走同一个 util，避免图标不一致）
+const topFaviconList = computed(() => topFavicons(props.msg?.sources || []))
 
 // 把模型正文里的 [[n]] 与行内 [n] 引用标记渲染成圆形数字角标(deepseek 风格)
 // 复用 useMarkdown.renderBubbleHtml, 与流式输出保持完全一致。
@@ -402,45 +287,7 @@ onMounted(paintRichContent)
 // 已画过的节点带着 data-mermaid-rendered / data-math-rendered, 会被跳过, 不会重复渲染
 watch(bubbleHtml, paintRichContent)
 
-function renderInline(text) {
-  if (!text) return ''
-  return renderMarkdown(text).replace(/^<p>/, '').replace(/<\/p>$/, '')
-}
-
-const BODY_LIMIT = 1200
-function sourceBodyHtml(s, idx) {
-  const raw = (s.content && String(s.content).trim())
-      ? String(s.content)
-      : (s.snippet || '')
-  if (!raw.trim()) return '<p class="source-empty">（该来源未能提取到正文，仅作链接参考）</p>'
-  const collapsed = idx >= 3 && !expandedSources.value.has(idx) && raw.length > BODY_LIMIT
-  const shown = collapsed ? raw.slice(0, BODY_LIMIT) + '…' : raw
-  return renderMarkdown(shown)
-}
-// 来源卡片的标题 / 正文同样缓存: 只在来源列表或展开状态变化时重算
-const sourceHtml = computed(() => {
-  if (props.hideBody) return []
-  const list = props.msg?.sources || []
-  if (!list.length) return []
-  expandedSources.value // 依赖收集: 展开/收起某张卡片时重算
-  return list.map((s, idx) => ({
-    title: renderInline(s.url ? (s.title || s.url) : (s.title || '知识库片段')),
-    body: sourceBodyHtml(s, idx)
-  }))
-})
-function hasLongBody(s, idx) {
-  const raw = (s.content && String(s.content).trim()) ? String(s.content) : (s.snippet || '')
-  return idx >= 3 && raw.length > BODY_LIMIT
-}
-function toggleSource(idx) {
-  const next = new Set(expandedSources.value)
-  if (next.has(idx)) next.delete(idx)
-  else next.add(idx)
-  expandedSources.value = next
-}
-
 // 点击正文内角标: 角标本身是 <a href> 已能跳转, 这里额外展开来源面板并高亮(便于用户回看)
-let citeTimer = null
 function onBubbleClick(e) {
   // 图表工具条(图表/代码 切换、复制、下载、全屏)优先处理
   if (e.target instanceof Element && e.target.closest('.mmd-tab, .mmd-copy, .mmd-download, .mmd-fullscreen')) {
@@ -460,151 +307,11 @@ function onBubbleClick(e) {
   const el = e.target.closest('.cite')
   if (!el) return
   const idx = Number(el.dataset.cite)
-  if (!sourcesOpen.value) sourcesOpen.value = true
-  activeCite.value = idx
-  const card = sourceCards.get(idx)
-  if (card) {
-    setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100)
-  }
-  clearTimeout(citeTimer)
-  citeTimer = setTimeout(() => { activeCite.value = 0 }, 2000)
+  // 展开与高亮由来源组件自己处理（它持有卡片 DOM 与展开状态）
+  sourcesRef.value?.highlightCite(idx)
   emit('cite-click', idx)
 }
 
-// ===== 复制整条消息 =====
-// 复制 displayContent(==展示出来的正文) 而不是 bubbleHtml: 后者是渲染后的 HTML,
-// 粘贴出去会带上标签; 前者是原始 markdown, 代码块/表格粘到编辑器里还能用。
-// 复用 useCodeBlock 里的 copyText: 非安全上下文(局域网 http)下 Clipboard API 不可用, 那里有 execCommand 兜底。
-const copied = ref(false)
-let copyTimer = null
-async function copyMessage() {
-  const ok = await copyText(displayContent.value || '')
-  if (!ok) {
-    ElMessage.error('复制失败，请手动选中文本复制')
-    return
-  }
-  copied.value = true
-  clearTimeout(copyTimer)
-  copyTimer = setTimeout(() => { copied.value = false }, 1500)
-}
-onBeforeUnmount(() => clearTimeout(copyTimer))
-
-// ===== V3.1 F-48 回答反馈(点赞/点踩收集) =====
-// 反馈以 (sessionId, seq) 定位回答: seq 是后端 messages 表的会话内序号, 刷新后依然稳定。
-// 因此流式刚结束时 (seq 尚未回写) 不展示反馈按钮, 避免提交到错误的回答上。
-// 注: 不跟随 streaming 隐藏 —— 评价的是已完成的回答, 与正在生成的回答无关
-const canFeedback = computed(() => !props.readonly
-  && !props.hideBody   // 提问轮的正文是占位文案, 评价它没有意义
-  && props.msg?.role === 'assistant'
-  && props.msg?.seq != null
-  && !props.msg?.error)
-// 反馈状态以父级传入的 msg.feedback 为准 (父级在提交成功后回写), 保证与后端一致
-const feedback = computed(() => props.msg?.feedback || null)
-
-const fbSubmitting = ref(false)
-const pickerOpen = ref(false)
-const picked = ref([])
-const fbComment = ref('')
-const reasonTags = ref([])
-
-// 后端不可用时的兜底标签; 正常情况下以后端 /api/feedback/reason-tags 为准
-const FALLBACK_TAGS = [
-  { code: 'INACCURATE', label: '内容不准确' },
-  { code: 'IRRELEVANT', label: '答非所问' },
-  { code: 'INCOMPLETE', label: '回答不完整' },
-  { code: 'OUTDATED', label: '信息过时' },
-  { code: 'FORMAT', label: '排版/格式差' },
-  { code: 'VERBOSE', label: '太啰嗦' },
-  { code: 'UNSAFE', label: '内容不安全' },
-  { code: 'OTHER', label: '其他' }
-]
-
-async function loadReasonTags() {
-  if (reasonTags.value.length) return
-  try {
-    const list = await getFeedbackReasonTags()
-    reasonTags.value = (list && list.length) ? list : FALLBACK_TAGS
-  } catch (e) {
-    reasonTags.value = FALLBACK_TAGS
-  }
-}
-
-/** 点赞: 再次点击则取消 */
-async function quickUp() {
-  if (feedback.value === 'up') return withdraw()
-  await submit('up', [], null)
-}
-
-/** 点踩: 先选原因再提交; 已点踩时点击用于修改 */
-async function openDownPicker() {
-  await loadReasonTags()
-  picked.value = []
-  fbComment.value = ''
-  pickerOpen.value = true
-}
-
-function closePicker() {
-  pickerOpen.value = false
-}
-
-function toggleTag(code) {
-  const i = picked.value.indexOf(code)
-  if (i >= 0) picked.value.splice(i, 1)
-  else if (picked.value.length < 5) picked.value.push(code)
-  else ElMessage.warning('最多选择 5 个原因')
-}
-
-async function submitDown() {
-  const ok = await submit('down', picked.value.slice(), fbComment.value.trim() || null)
-  if (ok) pickerOpen.value = false
-}
-
-/**
- * 提交反馈。
- * @param {'up'|'down'} rating
- * @param {string[]} tags 原因标签 code
- * @param {string|null} comment 补充说明
- * @returns {Promise<boolean>} 是否成功
- */
-async function submit(rating, tags, comment) {
-  const seq = props.msg?.seq
-  const sessionId = props.msg?.sessionId
-  if (seq == null || !sessionId) return false
-  fbSubmitting.value = true
-  try {
-    await submitFeedback({
-      sessionId,
-      messageSeq: seq,
-      rating,
-      reasonTags: tags && tags.length ? tags : undefined,
-      comment: comment || undefined
-    })
-    emit('feedback', { seq, rating })
-    return true
-  } catch (e) {
-    ElMessage.error('反馈提交失败：' + extractMessage(e))
-    return false
-  } finally {
-    fbSubmitting.value = false
-  }
-}
-
-/** 撤销反馈 (幂等) */
-async function withdraw() {
-  const seq = props.msg?.seq
-  const sessionId = props.msg?.sessionId
-  if (seq == null || !sessionId) return
-  fbSubmitting.value = true
-  try {
-    await withdrawFeedback(sessionId, seq)
-    pickerOpen.value = false
-    emit('feedback', { seq, rating: null })
-  } catch (e) {
-    ElMessage.error('撤销失败：' + extractMessage(e))
-  } finally {
-    fbSubmitting.value = false
-  }
-}
 </script>
 
 <!-- 气泡正文公共样式(与 ChatView / MessageBubble 共用), 必须放在本组件样式之前: 下方规则可覆盖它 -->
@@ -706,42 +413,7 @@ async function withdraw() {
 .msg-bubble :deep(.cite:hover) { transform: scale(1.15); box-shadow: 0 2px 8px var(--dcdr-accent-line); }
 .msg-bubble :deep(.cite .cite-num) { pointer-events: none; }
 
-/* 正文下方精简汇总行 */
-.search-summary-bottom { display: flex; align-items: center; gap: 8px; padding: 10px 0 4px; }
-.summary-count { font-size: 12px; color: var(--dcdr-text-3); }
-.sources-toggle-mini { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 16px; cursor: pointer; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); }
-.sources-toggle-mini:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
-
-/* 引用来源卡片列表 */
-.sources-list { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
-.source-card { padding: 12px 14px; border: 1px solid var(--dcdr-border); border-radius: 12px; background: var(--dcdr-surface); box-shadow: var(--dcdr-shadow-xs); scroll-margin: 80px; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); }
-.source-card.highlight { border-color: var(--dcdr-accent); box-shadow: 0 0 0 2px var(--dcdr-accent-wash), 0 2px 12px var(--dcdr-accent-wash); animation: citeFlash 1.2s ease; }
-@keyframes citeFlash { 0% { background: var(--dcdr-accent-wash); } 100% { background: var(--dcdr-surface); } }
-.source-card-head { display: flex; align-items: center; gap: 8px; }
-.source-index { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--dcdr-accent); color: #fff; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
-.source-favicon { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; background: var(--dcdr-bg-subtle); }
-.source-title { font-size: 14px; font-weight: 600; color: var(--dcdr-text-1); line-height: 1.5; text-decoration: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.source-title:hover { color: var(--dcdr-accent); text-decoration: underline; }
-.source-title-plain { cursor: default; }
-.source-title-plain:hover { color: var(--dcdr-text-1); text-decoration: none; }
-.source-host { font-size: 11px; color: var(--dcdr-text-3); flex-shrink: 0; }
-.source-snippet { font-size: 13px; line-height: 1.7; color: var(--dcdr-text-2); margin-top: 8px; word-break: break-word; }
-.source-snippet :deep(p) { margin: 4px 0; }
-.source-snippet :deep(strong) { color: var(--dcdr-text-1); }
-.source-snippet :deep(code) { background: var(--dcdr-bg-subtle); padding: 2px 6px; border-radius: 5px; font-size: 12px; color: var(--dcdr-text-1); }
-/* 抓取到的正文里也可能有代码块: 语法高亮是深色主题, 深底必须跟上, 否则浅底白字看不清 */
-.source-snippet :deep(pre) { background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 10px 12px; border-radius: 8px; overflow-x: auto; margin: 6px 0; font-size: 12px; }
-.source-snippet :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; }
-/* 同正文: 来源片段里的代码块也是深底, 选区不能沿用全局 ::selection 的 --dcdr-text-1 */
-.source-snippet :deep(pre)::selection,
-.source-snippet :deep(pre) ::selection { background: var(--dcdr-code-selection); color: var(--dcdr-code-fg); }
-.source-snippet :deep(.table-wrap) { overflow-x: auto; margin: 6px 0; }
-.source-snippet :deep(ul), .source-snippet :deep(ol) { margin: 4px 0; padding-left: 20px; }
-.source-snippet :deep(li) { margin: 2px 0; }
-.source-snippet :deep(a) { color: var(--dcdr-accent); }
-.source-empty { color: var(--dcdr-text-3); font-style: italic; }
-.source-toggle { margin-top: 6px; background: none; border: none; color: var(--dcdr-accent); font-size: 12px; cursor: pointer; padding: 2px 0; }
-.source-toggle:hover { text-decoration: underline; }
+/* 下方汇总行与来源卡片的样式已随组件搬进 MessageSources.vue */
 .msg-interrupted { margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dcdr-warning); background: color-mix(in srgb, var(--dcdr-warning) 10%, transparent); border: 1px solid color-mix(in srgb, var(--dcdr-warning) 32%, transparent); border-radius: 8px; padding: 4px 10px; }
 .msg-interrupted svg { width: 13px; height: 13px; flex: none; }
 
@@ -755,16 +427,7 @@ async function withdraw() {
 .cursor { animation: blink 1s infinite; color: var(--dcdr-accent); font-weight: bold; }
 @keyframes blink { 50% { opacity: 0; } }
 
-/* 消息操作(编辑/重试) */
-.msg-actions { margin-top: 8px; display: flex; gap: 8px; }
-.btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); padding: 5px 12px; border-radius: 8px; font-size: 12px; cursor: pointer; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
-.btn:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
-.btn-small { padding: 4px 10px; font-size: 12px; }
-.btn-small svg { width: 12px; height: 12px; }
-.btn-primary { background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); border-color: transparent; color: #fff; }
-.btn-primary:hover { color: #fff; opacity: 0.9; }
-/* 复制成功: 与代码块的「✓ 已复制」同一套反馈口径 */
-.btn-copied, .btn-copied:hover { border-color: var(--dcdr-success); color: var(--dcdr-success); background: color-mix(in srgb, var(--dcdr-success) 10%, transparent); }
+/* .msg-actions / .btn* 在 styles/bubble.css（与 MessageActions 共用），本组件不再重复定义 */
 
 /* 编辑历史消息 */
 .edit-box { background: var(--dcdr-surface); border: 1px solid var(--dcdr-accent-wash); border-radius: 14px; padding: 10px; box-shadow: 0 2px 8px var(--dcdr-accent-wash); }
@@ -775,27 +438,7 @@ async function withdraw() {
 .msg-meta { margin-top: 8px; display: flex; gap: 10px; font-size: 12px; color: var(--dcdr-text-3); }
 .msg-meta span { background: var(--dcdr-bg-subtle); border: 1px solid var(--dcdr-border); border-radius: 8px; padding: 3px 10px; }
 
-/* ===== V3.1 F-48 回答反馈: 点赞/点踩 + 原因选择 ===== */
-.msg-feedback { margin-top: 8px; display: flex; align-items: center; gap: 8px; }
-.fb-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 28px; border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); border-radius: 8px; cursor: pointer; color: var(--dcdr-text-3); line-height: 1; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
-.fb-btn svg { width: 15px; height: 15px; }
-.fb-btn:hover:not(:disabled) { border-color: var(--dcdr-accent); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
-.fb-btn.active { border-color: transparent; color: var(--dcdr-accent-soft); background: var(--dcdr-accent-wash); box-shadow: inset 0 0 0 1px var(--dcdr-accent-line); }
-.fb-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.fb-state { font-size: 12px; color: var(--dcdr-text-3); }
-.fb-undo { border: none; background: none; color: var(--dcdr-accent); cursor: pointer; font-size: 12px; padding: 0 2px; }
-.fb-undo:hover { text-decoration: underline; }
-.fb-picker { margin-top: 8px; padding: 12px 14px; border: 1px solid var(--dcdr-border); border-radius: 12px; background: var(--dcdr-bg-subtle); box-shadow: var(--dcdr-shadow-xs); animation: fadeInUp 0.2s ease; }
-.fb-picker-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
-.fb-picker-title { font-size: 13px; font-weight: 600; color: var(--dcdr-text-1); }
-.fb-picker-tip { font-size: 11px; color: var(--dcdr-text-3); }
-.fb-tags { display: flex; flex-wrap: wrap; gap: 8px; }
-.fb-tag { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: 12px; padding: 5px 12px; border-radius: 16px; cursor: pointer; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
-.fb-tag:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); }
-.fb-tag.on { border-color: transparent; background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); color: #fff; }
-.fb-comment { width: 100%; margin-top: 10px; resize: vertical; border: 1px solid var(--dcdr-border); border-radius: 8px; background: var(--dcdr-surface); color: var(--dcdr-text-1); padding: 8px 10px; font-size: 13px; line-height: 1.6; outline: none; font-family: inherit; box-sizing: border-box; }
-.fb-comment:focus { border-color: var(--dcdr-accent); }
-.fb-picker-actions { margin-top: 10px; display: flex; justify-content: flex-end; gap: 8px; }
+/* 反馈区的样式随组件搬进 MessageActions.vue */
 
 @media (max-width: 768px) {
   .msg-image { max-width: 100%; }

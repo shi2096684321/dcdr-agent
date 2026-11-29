@@ -15,88 +15,39 @@
       </div>
 
       <div class="cp-body">
-        <!-- 图片生成控制面板 -->
-        <template v-if="genType==='image'">
-          <div class="model-card">
-            <div class="model-avatar"><img :src="logoUrl" class="avatar-img" alt="DCDR" /></div>
-            <div class="model-select-wrap">
-              <el-select :model-value="selectedImageModel" @update:model-value="onSelectImageModel" placeholder="选择图片模型" size="default" style="width:100%">
-                <el-option v-for="m in imageModels" :key="m.name" :label="m.label" :value="m.name" />
-              </el-select>
-            </div>
-          </div>
-          <div class="section-title">提示词</div>
-          <textarea v-model="prompt" class="prompt-input" placeholder="描述你想生成的画面..." rows="5"></textarea>
-          <div class="section-title">参考图 (可选)</div>
-          <div class="upload-zone" @click="$refs.fileInput.click()">
-            <span v-if="!referImage" class="placeholder">点击上传 · 挑张参考图</span>
-            <img v-else :src="referImage" class="refer-preview" />
-            <input type="file" ref="fileInput" accept="image/*" style="display:none" @change="onUpload" />
-          </div>
-          <div class="section-title">参数</div>
-          <div class="param-row"><span>尺寸</span>
-            <select v-model="size" class="select"><option value="1024x1024">1024x1024</option><option value="1024x1536">1024x1536</option><option value="1536x1024">1536x1024</option><option value="2048x2048">2048x2048</option><option value="2688x1536">2688x1536</option><option value="1536x2688">1536x2688</option></select>
-          </div>
-          <div class="param-row"><span>风格</span>
-            <select v-model="styleVal" class="select"><option value="vivid">生动</option><option value="natural">自然</option><option value="anime">动漫</option><option value="oil">油画</option></select>
-          </div>
-          <div class="param-row"><span>生成数量</span>
-            <select v-model.number="n" class="select"><option :value="1">1</option><option :value="2">2</option><option :value="3">3</option><option :value="4">4</option><option :value="5">5</option><option :value="6">6</option></select>
-          </div>
-          <div class="param-row"><span>智能改写</span>
-            <label class="switch"><input type="checkbox" v-model="promptExtend" /><span class="slider"></span></label>
-          </div>
-          <div class="param-row"><span>水印</span>
-            <label class="switch"><input type="checkbox" v-model="watermark" /><span class="slider"></span></label>
-          </div>
-          <div class="section-title">反向提示词 (可选)</div>
-          <textarea v-model="negativePrompt" class="prompt-input" placeholder="描述不希望出现的内容，如：低分辨率、肢体畸形、画面过饱和..." rows="3"></textarea>
-        </template>
+        <!-- 图片生成控制面板(第 5 批拆出: 纯表单, 状态仍在本组件, 生成时要一次读全参数) -->
+        <CreativeImagePanel
+          v-if="genType==='image'"
+          :selected-image-model="selectedImageModel"
+          @update:selected-image-model="onSelectImageModel"
+          v-model:prompt="prompt"
+          v-model:refer-image="referImage"
+          v-model:size="size"
+          v-model:style-val="styleVal"
+          v-model:n="n"
+          v-model:prompt-extend="promptExtend"
+          v-model:watermark="watermark"
+          v-model:negative-prompt="negativePrompt"
+          :image-models="imageModels"
+        />
 
-        <!-- 视频生成控制面板 -->
-        <template v-else>
-          <div class="model-card">
-            <div class="model-avatar"><img :src="logoUrl" class="avatar-img" alt="DCDR" /></div>
-            <div class="model-select-wrap">
-              <el-select :model-value="selectedVideoModel" @update:model-value="onSelectVideoModel" placeholder="选择视频模型" size="default" style="width:100%">
-                <el-option v-for="m in videoModels" :key="m.name" :label="m.label" :value="m.name" />
-              </el-select>
-            </div>
-          </div>
-          <div class="section-title">提示词</div>
-          <textarea v-model="videoPrompt" class="prompt-input" placeholder="描述你想要生成的视频画面..." rows="5"></textarea>
-          <div class="section-title">首帧参考图 (可选)</div>
-          <div class="upload-zone" @click="$refs.videoFileInput.click()">
-            <span v-if="!videoReferImage" class="placeholder">点击上传首帧参考图（图生视频）</span>
-            <img v-else :src="videoReferImage" class="refer-preview" />
-            <input type="file" ref="videoFileInput" accept="image/*" style="display:none" @change="onVideoUpload" />
-          </div>
-          <template v-if="capEndImage">
-            <div class="section-title">尾帧参考图 (首尾帧模式, 可选)</div>
-            <div class="upload-zone" @click="$refs.videoEndFileInput.click()">
-              <span v-if="!videoEndImage" class="placeholder">点击上传尾帧参考图（需配合首帧）</span>
-              <img v-else :src="videoEndImage" class="refer-preview" />
-              <input type="file" ref="videoEndFileInput" accept="image/*" style="display:none" @change="onVideoEndUpload" />
-            </div>
-            <p v-if="!videoReferImage" class="param-hint">尾帧需配合首帧参考图一起使用</p>
-          </template>
-          <template v-if="capNegativePrompt">
-            <div class="section-title">反向提示词 (可选)</div>
-            <textarea v-model="videoNegativePrompt" class="prompt-input" placeholder="描述不希望出现的画面，例如：模糊、变形、文字..." rows="2"></textarea>
-          </template>
-          <template v-if="capSeed">
-            <div class="param-row"><span>随机种子</span>
-              <input v-model.number="videoSeed" type="number" class="num-input" placeholder="留空随机" />
-            </div>
-          </template>
-          <div class="section-title">参数</div>
-          <div class="param-row"><span>时长</span>
-            <select v-model.number="videoDuration" class="select"><option :value="5">5 秒</option><option :value="10">10 秒</option></select>
-          </div>
-          <div class="param-row"><span>比例</span>
-            <select v-model="videoAspect" class="select"><option value="16:9">16:9 横版</option><option value="9:16">9:16 竖版</option><option value="1:1">1:1 方形</option></select>
-          </div>
-        </template>
+        <!-- 视频生成控制面板(第 5 批拆出): 能力开关由后端下发, 这里只传"能不能用" -->
+        <CreativeVideoPanel
+          v-else
+          :selected-video-model="selectedVideoModel"
+          @update:selected-video-model="onSelectVideoModel"
+          v-model:video-prompt="videoPrompt"
+          v-model:video-duration="videoDuration"
+          v-model:video-aspect="videoAspect"
+          v-model:video-refer-image="videoReferImage"
+          v-model:video-end-image="videoEndImage"
+          v-model:video-negative-prompt="videoNegativePrompt"
+          v-model:video-seed="videoSeed"
+          :video-models="videoModels"
+          :cap-end-image="capEndImage"
+          :cap-negative-prompt="capNegativePrompt"
+          :cap-seed="capSeed"
+        />
       </div>
 
       <div class="cp-footer">
@@ -216,30 +167,22 @@
         <span class="pi-variant" v-if="selVariantText">{{ selVariantText }}</span>
       </div>
 
-      <!-- 胶片条: 生成中显示实时任务, 空闲显示当前历史页 -->
-      <div class="filmstrip" v-if="filmCells.length">
-        <div class="film-head">
-          <span class="film-title">{{ filmGenerating ? '正在生成' : '本次生成' }}</span>
-          <span v-if="filmGenerating" class="film-count">{{ doneCount }} / {{ totalCount }}</span>
-          <div class="film-nav" v-else>
-            <button class="hist-nav" :disabled="filmPage<=1" @click="filmGo(filmPage-1)" title="上一页">‹</button>
-            <span class="hist-meta">{{ filmPage }} / {{ filmTotalPages }} · 共 {{ filmTotal }} {{ genType === 'image' ? '张' : '个' }}</span>
-            <button class="hist-nav" :disabled="filmPage>=filmTotalPages" @click="filmGo(filmPage+1)" title="下一页">›</button>
-          </div>
-        </div>
-        <div class="film-grid">
-          <div v-for="cell in filmCells" :key="cell.key" class="film-cell"
-               :class="{active: cell.idx>=0 && cell.idx===selIdx, failed: cell.failed, video: cell.video}"
-               @click="cell.idx>=0 && selectFilm(cell)">
-            <img v-if="cell.url && !cell.video" :src="cell.url" class="cell-img" alt="" loading="lazy" decoding="async" />
-            <video v-else-if="cell.url && cell.video" :src="cell.url" class="cell-img" muted preload="metadata"></video>
-            <div v-else class="cell-shimmer"></div>
-            <span v-if="cell.label" class="cell-label">{{ cell.label }}</span>
-            <div v-if="cell.busy" class="cell-bar"><i></i></div>
-            <button v-else-if="cell.idx>=0" class="cell-detail" title="查看详情" @click.stop="openDetail(genAt(cell))">ⓘ</button>
-          </div>
-        </div>
-      </div>
+      <!-- 胶片条: 生成中显示实时任务, 空闲显示当前历史页(第 5 批拆出) -->
+      <CreativeFilmstrip
+        v-if="filmCells.length"
+        :cells="filmCells"
+        :generating="filmGenerating"
+        :done-count="doneCount"
+        :total-count="totalCount"
+        :page="filmPage"
+        :total-pages="filmTotalPages"
+        :total="filmTotal"
+        :gen-type="genType"
+        :sel-idx="selIdx"
+        @select="selectFilm"
+        @go="filmGo"
+        @detail="cell => openDetail(genAt(cell))"
+      />
     </div>
 
     <!-- 详情弹窗 -->
@@ -264,6 +207,9 @@ import { generateVideo as submitVideoTask, getVideoStatus } from '@/api/video'
 import { buildZip, downloadBlob } from '@/utils/zip'
 import logoUrl from '@/assets/dcdr-logo.png'
 import GenerationDetailDialog from '@/components/GenerationDetailDialog.vue'
+import CreativeImagePanel from '@/components/CreativeImagePanel.vue'
+import CreativeVideoPanel from '@/components/CreativeVideoPanel.vue'
+import CreativeFilmstrip from '@/components/CreativeFilmstrip.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 
@@ -794,9 +740,7 @@ async function removeProject(p) {
     console.error('删除项目失败', e)
   }
 }
-function onUpload(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = ev => referImage.value = ev.target.result; r.readAsDataURL(f) }
-function onVideoUpload(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = ev => videoReferImage.value = ev.target.result; r.readAsDataURL(f) }
-function onVideoEndUpload(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = ev => videoEndImage.value = ev.target.result; r.readAsDataURL(f) }
+// 参考图的读取在各自的表单组件里（纯前端动作，父组件不需要知道 FileReader 细节）
 // 轮询生成任务状态, 直到完成/失败或超时
 async function pollGeneration(id, interval = 2000, timeout = 180000) {
   const start = Date.now()
@@ -1066,83 +1010,7 @@ onUnmounted(() => { stopVideoPolling() })
 .gtab:hover { color: var(--dcdr-text-1); background: var(--cv-surface-hover); }
 .gtab.active { color: #fff; background: linear-gradient(135deg, var(--dcdr-accent), var(--dcdr-accent-2)); box-shadow: 0 2px 12px var(--cv-accent-glow); }
 
-.model-card {
-  background: var(--cv-surface); border: 1px solid var(--dcdr-border);
-  border-radius: var(--cv-radius-card); padding: 14px;
-  display: flex; align-items: center; gap: 12px; margin-bottom: 6px;
-  transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props);
-}
-.model-card:hover { border-color: var(--dcdr-border-strong); background: var(--cv-surface-2); }
-.model-avatar {
-  width: 38px; height: 38px; border-radius: 10px; overflow: hidden;
-  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  background: linear-gradient(135deg, var(--dcdr-accent), var(--dcdr-accent-2));
-  box-shadow: 0 4px 14px var(--cv-accent-glow);
-}
-.avatar-img { width: 100%; height: 100%; object-fit: cover; }
-.model-name { font-size: 14px; font-weight: 600; letter-spacing: 0.01em; }
-.model-desc { font-size: 11px; color: var(--dcdr-text-3); margin-top: 2px; }
-.model-select-wrap { flex: 1; min-width: 0; }
-
-.section-title {
-  font-size: 11px; color: var(--dcdr-text-3); margin: 18px 0 8px;
-  text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600;
-}
-.upload-zone {
-  background: var(--cv-surface); border: 1.5px dashed var(--dcdr-border-strong);
-  border-radius: var(--cv-radius-card); padding: 22px; text-align: center; cursor: pointer;
-  transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props);
-}
-.upload-zone:hover { border-color: var(--dcdr-accent); background: var(--cv-surface-2); }
-.placeholder { color: var(--dcdr-text-3); font-size: 13px; }
-.refer-preview { max-width: 100%; border-radius: 10px; }
-.param-hint { margin: 6px 2px 0; color: var(--dcdr-text-3); font-size: 12px; }
-.num-input {
-  width: 120px; background: var(--cv-surface); border: 1px solid var(--dcdr-border);
-  border-radius: var(--cv-radius-card); padding: 7px 10px; color: var(--dcdr-text-1);
-  font-size: 14px; outline: none; font-family: inherit;
-}
-.num-input:focus { border-color: var(--dcdr-accent); background: var(--cv-surface-2); }
-
-.prompt-input {
-  width: 100%; background: var(--cv-surface); border: 1px solid var(--dcdr-border);
-  border-radius: var(--cv-radius-card); padding: 13px; color: var(--dcdr-text-1);
-  font-size: 14px; resize: vertical; outline: none; font-family: inherit;
-  line-height: 1.6; transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props);
-}
-.prompt-input::placeholder { color: var(--dcdr-text-3); }
-.prompt-input:focus { border-color: var(--dcdr-accent); background: var(--cv-surface-2); box-shadow: 0 0 0 3px var(--cv-accent-glow); }
-
-.param-row {
-  display: flex; justify-content: space-between; align-items: center;
-  margin-bottom: 10px; font-size: 13px; color: var(--dcdr-text-2);
-}
-.select {
-  background: var(--cv-surface); border: 1px solid var(--dcdr-border);
-  border-radius: var(--cv-radius-input); padding: 7px 12px; color: var(--dcdr-text-1);
-  font-size: 13px; outline: none; cursor: pointer; min-width: 130px;
-  transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props);
-}
-.select:hover { border-color: var(--dcdr-border-strong); background: var(--cv-surface-2); }
-.select:focus { border-color: var(--dcdr-accent); box-shadow: 0 0 0 3px var(--cv-accent-glow); }
-.select option { background: var(--dcdr-surface); color: var(--dcdr-text-1); }
-
-.switch { position: relative; display: inline-block; width: 42px; height: 24px; }
-.switch input { opacity: 0; width: 0; height: 0; }
-.switch .slider {
-  position: absolute; cursor: pointer; inset: 0;
-  background: var(--dcdr-hover); border-radius: var(--dcdr-radius-pill);
-  transition: 0.25s var(--cv-ease); border: 1px solid var(--dcdr-border);
-}
-.switch .slider:before {
-  content: ""; position: absolute; height: 18px; width: 18px; left: 2px; top: 2px;
-  background: var(--dcdr-text-3); border-radius: 50%; transition: 0.25s var(--cv-ease);
-}
-.switch input:checked + .slider {
-  background: linear-gradient(135deg, var(--dcdr-success), #2dd4bf);
-  border-color: transparent; box-shadow: 0 0 12px rgba(52, 211, 153, 0.4);
-}
-.switch input:checked + .slider:before { transform: translateX(18px); background: var(--dcdr-surface); }
+/* 表单控件的样式在两个面板组件里，共用 styles/creative-form.css（--cv-* 令牌会继承进去） */
 
 .thread-status {
   display: flex; align-items: center; gap: 9px;
@@ -1298,58 +1166,7 @@ onUnmounted(() => { stopVideoPolling() })
 }
 .pv-info .pi-variant { color: var(--dcdr-text-2); flex: none; }
 
-/* ===== 胶片条 ===== */
-.filmstrip { flex: none; padding: 14px 20px 18px; border-top: 1px solid var(--dcdr-border); }
-.film-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.film-title { font-size: 12px; font-weight: 600; color: var(--dcdr-text-2); }
-.film-count { font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-accent); font-variant-numeric: tabular-nums; }
-.film-nav { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.hist-nav {
-  width: 26px; height: 26px; flex-shrink: 0; border: 1px solid var(--dcdr-border);
-  border-radius: 8px; background: var(--cv-surface); color: var(--dcdr-text-2);
-  cursor: pointer; font-size: 16px; line-height: 1;
-  display: flex; align-items: center; justify-content: center;
-  transition: 0.18s var(--cv-ease); transition-property: var(--dcdr-transition-props);
-}
-.hist-nav:hover:not(:disabled) { background: var(--cv-accent-glow); color: var(--dcdr-accent); border-color: var(--dcdr-accent); }
-.hist-nav:disabled { opacity: 0.3; cursor: not-allowed; }
-.hist-meta { font-size: 11px; color: var(--dcdr-text-3); font-variant-numeric: tabular-nums; }
-.film-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.film-cell {
-  position: relative; aspect-ratio: 1 / 1; border-radius: 12px; overflow: hidden;
-  background: rgba(255, 255, 255, 0.03); border: 1px solid var(--dcdr-border);
-  cursor: pointer; transition: 0.18s var(--cv-ease); transition-property: var(--dcdr-transition-props);
-}
-.film-cell.video { aspect-ratio: 16 / 9; }
-.film-cell .cell-img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.film-cell:hover { border-color: var(--dcdr-border-strong); }
-.film-cell.active { border-color: var(--dcdr-accent); box-shadow: 0 0 0 3px var(--cv-accent-glow); }
-.film-cell.failed { border-color: rgba(248, 113, 113, 0.35); }
-.film-cell .cell-label {
-  position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 0; text-align: center;
-  font-size: 11px; color: #fff; background: rgba(0, 0, 0, 0.55); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
-}
-.film-cell.failed .cell-label { background: rgba(248, 113, 113, 0.85); }
-.film-cell .cell-shimmer {
-  position: absolute; inset: 0;
-  background: linear-gradient(100deg, rgba(255, 255, 255, 0.02) 30%, rgba(255, 255, 255, 0.08) 50%, rgba(255, 255, 255, 0.02) 70%);
-  background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite;
-}
-.film-cell .cell-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0, 0, 0, 0.3); overflow: hidden; }
-.film-cell .cell-bar > i {
-  display: block; height: 100%; width: 40%;
-  background: linear-gradient(90deg, var(--dcdr-accent), var(--dcdr-success));
-  animation: tile-indeterminate 1.3s ease-in-out infinite;
-}
-.film-cell .cell-detail {
-  position: absolute; right: 5px; top: 5px; z-index: 2;
-  width: 20px; height: 20px; border-radius: 50%; line-height: 18px; text-align: center;
-  background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 11px; border: none; cursor: pointer;
-  opacity: 0; transition: opacity 0.15s ease;
-}
-.film-cell:hover .cell-detail { opacity: 1; }
-@keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-@keyframes tile-indeterminate { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+/* 胶片条样式随组件搬进 CreativeFilmstrip.vue */
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 
 /* ===== 操作按钮(预览区下方) ===== */

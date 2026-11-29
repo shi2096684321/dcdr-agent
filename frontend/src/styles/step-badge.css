@@ -1,0 +1,18 @@
+/* 调用链步骤徽标的配色（步骤类型 → 颜色）。
+ *
+ * 列表页的展开区与详情抽屉里都要画同一套徽标；两份各写一遍的话，
+ * 加一个步骤类型时必然漏掉一处，表现为"抽屉里是灰色、列表里是蓝色"。
+ * 所以配色只在这里定义，两边都 <style scoped src="@/styles/step-badge.css"> 引入。
+ */
+
+.step-badge { font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.4px; border-radius: 4px; padding: 1px 6px; }
+.step-llm { color: var(--dcdr-accent-soft); background: var(--dcdr-accent-wash); }
+.step-route { color: var(--dcdr-text-2); background: var(--dcdr-hover); }
+.step-tool { color: var(--dcdr-success); background: color-mix(in srgb, var(--dcdr-success) 14%, transparent); }
+.step-rag { color: var(--dcdr-warning); background: color-mix(in srgb, var(--dcdr-warning) 14%, transparent); }
+.step-memory { color: var(--dcdr-accent-2); background: color-mix(in srgb, var(--dcdr-accent-2) 14%, transparent); }
+.step-web { color: var(--dcdr-accent); background: color-mix(in srgb, var(--dcdr-accent) 14%, transparent); }
+.step-prompt { color: var(--dcdr-text-2); background: var(--dcdr-hover); }
+.step-citation { color: var(--dcdr-accent-2); background: color-mix(in srgb, var(--dcdr-accent-2) 12%, transparent); }
+.step-ask { color: var(--dcdr-accent-2); background: color-mix(in srgb, var(--dcdr-accent-2) 18%, transparent); }
+.step-error { color: var(--dcdr-danger); background: color-mix(in srgb, var(--dcdr-danger) 14%, transparent); }
