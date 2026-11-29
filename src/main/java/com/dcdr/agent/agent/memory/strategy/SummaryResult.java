@@ -23,7 +23,7 @@ public record SummaryResult(String text, String model, long costMs, String failu
         return new SummaryResult(null, null, costMs, reason == null || reason.isBlank() ? "摘要生成失败" : reason);
     }
 
-    /** 成功与否只看正文, 与旧接口"返回 null 表示失败"保持同一口径 */
+    /** 成功与否只看正文: 空串与 null 一律视为失败 */
     public boolean ok() {
         return text != null && !text.isBlank();
     }

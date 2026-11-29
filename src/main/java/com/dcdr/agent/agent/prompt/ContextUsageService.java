@@ -230,6 +230,27 @@ public class ContextUsageService {
     }
 
     /**
+     * 除"对话消息"以外的固定开销(系统提示词 + 工具定义 + 连接器 + 技能)。
+     *
+     * <p><b>供压缩判定复用</b>: pre-turn 阶段策略只拿到历史消息, 平台提示词、工具定义还没组装,
+     * 直接拿历史估算当"上下文"会系统性低估 —— Agent 模式下工具定义 + 人设常有上万 token,
+     * 于是"预算还松"时其实已经快撞窗。这里读上一轮落库的占用快照: 它是真实发出去时的统计,
+     * 比另造一套估算更接近请求口径。
+     *
+     * <p>刻意<b>不含</b> messages 段: 那一块就是本轮历史视图本身, 由策略自己估算,
+     * 算进来会把它重复计一遍。
+     */
+    public int overheadTokens(ContextUsage usage) {
+        if (usage == null || usage.getSegments() == null) return 0;
+        int total = 0;
+        for (ContextUsage.Segment s : usage.getSegments()) {
+            if (s == null || KEY_MESSAGES.equals(s.getKey())) continue;
+            total += s.getTokens();
+        }
+        return total;
+    }
+
+    /**
      * 单条消息在<b>下一轮会被重发</b>的 token 数。
      * <p>
      * 与 {@code TokenEstimator#estimate(List)} 的差别只有一条: <b>不计思维链</b>。

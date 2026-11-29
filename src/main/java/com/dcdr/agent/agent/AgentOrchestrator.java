@@ -468,7 +468,8 @@ public class AgentOrchestrator {
             List<Message> volatileFragments, // 档位三: 每轮都变的 system 片段(记忆/时间/RAG), 追加在本轮 user 之后
             SessionMode sessionMode,         // 会话用途(V4.0): 决定是否给工作区工具, 见 ToolScope
             PlanState planState,             // 计划态(V4.0 批 3): planned 时只给读类工具, 见 ToolScope.PLAN
-            String planText                  // 已确认的计划正文(approved 阶段才有值)
+            String planText,                 // 已确认的计划正文(approved 阶段才有值)
+            int compactionTriggerTokens      // 本轮压缩触发阈值(工具循环中段复核用; 0=当前策略不压缩)
     ) {}
 
     /** 图片预处理结果(含路由元信息, 用于落库与前端提示) */
@@ -723,6 +724,9 @@ public class AgentOrchestrator {
                         //
                         // 重新生成不走这一步: 提问那条消息还留在库里, prepare 阶段已随历史加载进 history,
                         // 再补一遍会让模型看到同一个问题两次(也更像"用户又问了一遍")。
+                        // 本轮提问在 history 中的下标: 工具轮中段压缩以它为界, 只压提问之前的历史
+                        // (提问之后是每轮变量片段与工具往返, 两者都不能重排, 见 midTurnCompact)
+                        final int userStartIndex = history.size();
                         if (!resume && !request.isRegenerate()) {
                             history.add(Message.user(request.getMessage(), request.getImages()));
                         }
@@ -787,6 +791,10 @@ public class AgentOrchestrator {
                         // 不挡的话 tailFlux 会被再订阅一次, 结果发出两个 done(界面上看不出来, 但成本与
                         // token 统计各走一遍, 排查时数字对不上)
                         final boolean[] haltToolLoop = {false};
+                        // V4.0: 本次请求是否已在工具轮中段压缩过 —— 一次请求最多压一次。
+                        // 压完仍超阈值是常态(平台提示词/工具定义这些固定开销不会消失),
+                        // 每轮都压只会连续触发摘要模型调用, 收益却只在前几次
+                        final boolean[] midTurnCompacted = {false};
                         Flux<ChatChunk> tailFlux = Flux.defer(() -> {
                             // 回灌轮需重新捕获本轮新产生的工具调用(多步: 模型在第 2 轮可能又发起工具)
                             List<ChatChunk> currentRound = new ArrayList<>(toolCallsHolder[0]);
@@ -992,6 +1000,22 @@ public class AgentOrchestrator {
                                                 haltToolLoop[0] = true;
                                                 log.info("会话 {} 命令待确认, 本轮结束等待用户恢复", sessId);
                                                 return finish;
+                                            }
+                                            // V4.0: 工具轮边界复核上下文。pre-turn 只判一次, 而一轮工具就
+                                            // 可能灌进几万 token(读文件/大结果) —— 等下一轮 pre-turn 才发现
+                                            // 已经顶到窗口, 请求会被上游直接 400。
+                                            // 恢复轮/重新生成轮不做: 它们没有"本轮提问"这条天然分界,
+                                            // 压缩会把刚拿到的工具结果一起压掉, 模型下一轮就看不到刚查到的内容。
+                                            if (!midTurnCompacted[0] && ctx.compactionTriggerTokens() > 0
+                                                    && !resume && !request.isRegenerate()) {
+                                                boolean compacted = midTurnCompact(sessId, currentUserId,
+                                                        history, userStartIndex, sentToolDefs,
+                                                        ctx.contextLimit(), ctx.compactionTriggerTokens(),
+                                                        contextForEstimate);
+                                                if (compacted) {
+                                                    midTurnCompacted[0] = true;
+                                                    sink.next(ChatChunk.contextWarning(MID_TURN_COMPACT_NOTICE));
+                                                }
                                             }
                                             // 下一轮: 不再追加当前 user 消息(user 消息已注入 history)
                                             // 清空上一轮实测值, 保证收尾校准时 usage 一定属于最后一轮(见首轮注释)
@@ -3422,8 +3446,11 @@ public class AgentOrchestrator {
         } catch (Exception e) {
             log.warn("落定待确认命令结果失败(不影响本轮): {}", e.getMessage());
         }
-        ContextStrategy.View historyView =
-                contextStrategyFactory.current().apply(sessId, userId, fullHistory, contextLimit);
+        // 压缩判定必须带上"不属于历史"的固定开销: 平台提示词/工具定义在 pre-turn 还没组装,
+        // 但上一轮的占用快照里有 —— 拿它当开销估算, 判定口径才与用户看到的占用圆环一致
+        int overheadTokens = estimateOverheadTokens(sessId, contextLimit);
+        ContextStrategy.View historyView = contextStrategyFactory.current()
+                .apply(sessId, userId, fullHistory, contextLimit, overheadTokens);
         List<Message> history = new ArrayList<>(historyView.messages());
         String historyNotice = historyView.notice();
         // 方案B: 历史里只留最近 N 轮检索片段, 更早的成对裁掉 —— 否则每轮一份文档原文会让
@@ -3682,7 +3709,74 @@ public class AgentOrchestrator {
                 // 会话用途同样在准备阶段解析(V4.0): 工具注入期据此决定给不给工作区工具
                 sessionMode,
                 // 计划态(V4.0 批 3): planned → ToolScope.PLAN; approved → 计划正文注入 volatileTail
-                planState, planText);
+                planState, planText,
+                // 工具循环中段复核用的阈值: 与 pre-turn 同源(策略工厂), 避免两处各算一套
+                contextStrategyFactory.triggerTokens(contextLimit));
+    }
+
+    /**
+     * 估算"不属于对话历史"的上下文开销(系统提示词 + 工具定义 + 连接器 + 技能)。
+     *
+     * <p><b>为什么读快照而不是现算</b>: pre-turn 阶段工具定义还没组装(要等 provider 路由
+     * 与作用域解析), 而 {@code sessions.context_usage} 里存着上一轮真实发出时的分段统计 ——
+     * 它比另造一套"按工具名估个平均大小"的算法更接近请求口径。
+     *
+     * <p>首轮没有快照 → 返回 0(首轮也压不到阈值); 读失败只记 warn: 少算一笔开销的后果是
+     * "压得晚一点", 不该让对话起不来。
+     */
+    private int estimateOverheadTokens(String sessionId, int contextLimit) {
+        try {
+            String json = sessionManager.findContextUsage(sessionId);
+            if (json == null) return 0;
+            return contextUsageService.overheadTokens(
+                    contextUsageService.fromJson(json, contextLimit));
+        } catch (Exception e) {
+            log.warn("会话 {} 读取上下文快照失败, 压缩判定按无固定开销估算: {}", sessionId, e.toString());
+            return 0;
+        }
+    }
+
+    /** 工具轮中段压缩后的用户提示: 说清"没删原文, 只是较早部分被压成了摘要" */
+    private static final String MID_TURN_COMPACT_NOTICE =
+            "本轮上下文已超过预算，已将较早的对话压缩成摘要（最近消息仍保留原文）。";
+
+    /**
+     * 工具循环中段的上下文压缩(V4.0)。
+     *
+     * <p><b>只压"本轮提问之前"的历史</b>: 提问之后是每轮变量片段(记忆/时间/RAG)与工具往返 ——
+     * 前者放前置会让"每轮都变"的内容进入稳定前缀(前缀缓存全断), 后者重排会破坏
+     * {@code assistant.tool_calls} 与 tool 结果的配对(上游直接 400)。所以切点固定在
+     * {@code userStartIndex}, 尾部整段原样接回。
+     *
+     * <p><b>只在真的生成摘要时改写历史</b>: 降级路径(超时/空返回/条数不足)返回的是滑动窗口视图,
+     * 拿它替换中段历史等于"用丢消息换取继续跑", 比不压更糟 —— 中段保持现状, 由轮次/token 上限兜底。
+     *
+     * @return 是否真的替换了历史
+     */
+    private boolean midTurnCompact(String sessId, String userId, List<Message> history,
+                                   int userStartIndex, List<Map<String, Object>> toolDefs,
+                                   int contextLimit, int trigger, List<Message> contextForEstimate) {
+        int toolDefTokens = contextUsageService.estimateToolDefs(toolDefs);
+        int currentTokens = tokenEstimator.estimate(history) + toolDefTokens;
+        if (currentTokens <= trigger) return false;
+        if (userStartIndex <= 0 || userStartIndex > history.size()) return false;
+
+        List<Message> head = new ArrayList<>(history.subList(0, userStartIndex));
+        // 平台提示词/人设已经在 head 的 system 消息里, overhead 只需补工具定义
+        ContextStrategy.View view = contextStrategyFactory.current()
+                .apply(sessId, userId, head, contextLimit, toolDefTokens);
+        if (!view.compacted()) return false;
+
+        List<Message> tail = new ArrayList<>(history.subList(userStartIndex, history.size()));
+        history.clear();
+        history.addAll(view.messages());
+        history.addAll(tail);
+        // 收尾的用量估算用的就是这份列表: 不改它, done 块与占用面板会按压缩前的规模上报
+        contextForEstimate.clear();
+        contextForEstimate.addAll(history);
+        log.info("会话 {} 工具轮中段压缩: 提问前 {} 条 → {} 条(约 {} token, 阈值 {})",
+                sessId, head.size(), view.messages().size(), currentTokens, trigger);
+        return true;
     }
 
     /**

@@ -54,4 +54,17 @@ public class ContextStrategyFactory {
         ContextStrategy s = name == null ? null : strategies.get(name);
         return s != null ? s : defaultStrategy;
     }
+
+    /**
+     * 当前策略的压缩触发阈值; {@code <=0} 表示当前策略不做压缩(如 {@code sliding-window})。
+     * <p>
+     * <b>为什么暴露它</b>: 工具循环中段要按同一个数字复核上下文(见
+     * {@code AgentOrchestrator} 的 mid-turn 检查)。若编排器自己再算一套阈值, 改了配置
+     * 只会在 pre-turn 生效、中段仍按旧口径判断 —— 两处阈值必须同源。
+     */
+    public int triggerTokens(int contextLimit) {
+        if (!SummaryCompactionStrategy.NAME.equals(current().name())) return 0;
+        return SummaryCompactionStrategy.triggerTokens(
+                properties.getMemory().getCompaction(), contextLimit);
+    }
 }

@@ -19,8 +19,8 @@ import java.util.Objects;
  * 压缩把那些内容变成一段可复述的事实, 同样预算下信息量大得多。
  *
  * <p><b>不变式</b>: 任何路径都要返回"能发出去"的消息列表, 绝不抛异常。
- * 摘要不可用(模型失败/超时/内容为空)时退回滑动窗口, 并如实告知用户本轮是降级状态 ——
- * 悄悄降级会让"为什么它忘了"变成无法解释的事故。
+ * 摘要不可用(模型失败/超时/内容为空)时退回滑动窗口(是否提示用户取决于滑窗是否真的裁了历史) ——
+ * 悄悄丢消息会让"为什么它忘了"变成无法解释的事故。
  *
  * <p><b>边界与自愈</b>: 摘要只丢弃 {@code seq <= summarySeq} 的消息。用户撤回/删除历史后,
  * 若这个边界消息已不存在, 说明摘要描述的是被删掉的内容, 必须整份作废(见 {@link #apply}),
@@ -50,12 +50,16 @@ public class SummaryCompactionStrategy implements ContextStrategy {
     }
 
     @Override
-    public View apply(String sessionId, String userId, List<Message> fullHistory, int contextLimit) {
+    public View apply(String sessionId, String userId, List<Message> fullHistory, int contextLimit,
+                      int overheadTokens) {
         if (fullHistory == null || fullHistory.isEmpty()) return View.of(List.of());
 
         AgentProperties.CompactionConfig cfg = properties.getMemory().getCompaction();
         int keepRecent = Math.max(1, cfg.getKeepRecent());
         int trigger = triggerTokens(cfg, contextLimit);
+        // 不属于 fullHistory 的固定开销(平台提示词/工具定义): 判定必须算进来, 否则 Agent 模式下
+        // "历史才 40K"时请求可能已经 70K —— 压缩永远慢半拍, 而它恰恰是最该压的场景
+        int overhead = Math.max(0, overheadTokens);
 
         List<Message> systemMsgs = new ArrayList<>();
         List<Message> dialogue = new ArrayList<>();
@@ -87,13 +91,14 @@ public class SummaryCompactionStrategy implements ContextStrategy {
         //    每轮都下发会变成一条永远挂在界面上的提示(前端把它渲染成告警条), 直到用户开新会话。
         //    这份状态由右侧摘要卡片呈现(见 SessionController#summary 的 applied 标记)。
         List<Message> base = compose(systemMsgs, snapshot, dialogue);
-        int tokens = tokenEstimator.estimate(base);
+        int tokens = tokenEstimator.estimate(base) + overhead;
         if (tokens <= trigger) {
             return View.of(base);
         }
 
         // 3. 最近几条本身就超预算: 没有可摘的内容, 只能退化成窗口
-        if (dialogue.size() <= keepRecent) {
+        int keepStart = keepStart(dialogue, keepRecent);
+        if (keepStart <= 0) {
             log.info("会话 {} 待保留的 {} 条消息已超预算(约 {} token, 阈值 {}), 摘要无从下手, 降级为窗口",
                     sessionId, dialogue.size(), tokens, trigger);
             compactionRecorder.degraded(sessionId, userId,
@@ -103,8 +108,8 @@ public class SummaryCompactionStrategy implements ContextStrategy {
         }
 
         // 4. 压缩: 除最近 keepRecent 条之外的全部, 连同已有摘要一起交给模型
-        List<Message> toSummarize = dialogue.subList(0, dialogue.size() - keepRecent);
-        List<Message> keep = dialogue.subList(dialogue.size() - keepRecent, dialogue.size());
+        List<Message> toSummarize = dialogue.subList(0, keepStart);
+        List<Message> keep = dialogue.subList(keepStart, dialogue.size());
         SummaryResult result = summaryGenerator.summarize(
                 snapshot == null ? null : snapshot.text(), toSummarize, userId, sessionId);
         if (!result.ok()) {
@@ -117,10 +122,23 @@ public class SummaryCompactionStrategy implements ContextStrategy {
         String merged = result.text();
 
         int newBoundary = lastSeq(toSummarize, snapshot == null ? 0 : snapshot.seq());
-        summaryStore.save(sessionId, merged, newBoundary);
-
         List<Message> compacted = compose(systemMsgs, new SessionSummaryStore.Snapshot(merged, newBoundary), keep);
-        int compactedTokens = tokenEstimator.estimate(compacted);
+        // 与 beforeTokens 同口径(都含 overhead): 否则事件里的"省了多少"会把系统开销算成压缩收益
+        int compactedTokens = tokenEstimator.estimate(compacted) + overhead;
+
+        if (compactedTokens >= tokens) {
+            // 压完不比原来小: 摘要正文 + 保留原文已经抵掉了压缩收益(短对话 + 大固定开销时常见)。
+            // 静默接受会让"每轮都压、每轮都没省"成为常态, 还白付一次模型调用 ——
+            // 与 Gemini CLI 的"压完反而更大则拒绝压缩"同一口径。旧摘要(若有)保持不动。
+            log.info("会话 {} 压缩无收益(约 {} → {} token), 放弃本次摘要并退回窗口",
+                    sessionId, tokens, compactedTokens);
+            compactionRecorder.degraded(sessionId, userId,
+                    "压缩后反而更大(" + compactedTokens + " ≥ " + tokens + " token), 已放弃",
+                    trigger, tokens, toSummarize.size(), keep.size());
+            return slidingWindow.apply(sessionId, userId, fullHistory, contextLimit);
+        }
+
+        summaryStore.save(sessionId, merged, newBoundary);
         log.info("会话 {} 上下文压缩: {} 条对话 → 摘要 {} 字, 约 {} token → 约 {} token (边界 seq={}, 保留最近 {} 条)",
                 sessionId, toSummarize.size(), merged.length(), tokens, compactedTokens, newBoundary, keepRecent);
         compactionRecorder.compacted(sessionId, userId, trigger, tokens, compactedTokens,
@@ -130,29 +148,54 @@ public class SummaryCompactionStrategy implements ContextStrategy {
         String notice = String.format(
                 "已把较早的 %d 条对话压缩成摘要（约 %d token），最近 %d 条保留原文；原文仍可在会话中查看。",
                 toSummarize.size(), compactedTokens, keep.size());
-        return new View(compacted, notice);
+        return View.afterCompaction(compacted, notice);
     }
 
     /**
-     * 实际触发阈值 = min(配置预算, 生效上限的 60%)。
+     * 实际触发阈值 = 生效窗口 × {@code trigger-ratio}, 再套可选的成本上限。
      * <p>
-     * <b>为什么不能只用配置值</b>: {@code trigger-tokens} 是"每轮愿意付的预算"(默认 24K),
-     * 而上限是"模型窗口有多大"。用户把上限调成 32K 时, 24K 才触发已经太晚 ——
-     * 加上本轮提问与回答就会顶到窗口边界。取两者较小值, 小窗口按比例提前, 大窗口仍按预算走。
+     * <b>为什么不再用"{@code trigger-tokens} 与窗口比例取较小值"</b>: 那个公式对大窗口永远返回
+     * 固定预算 —— 1M 窗口下 4.8% 就压一次。后果不是省钱, 而是频繁的同步模型调用(卡首字节)、
+     * 前缀缓存全断、摘要被反复合并成"摘要的摘要"。这里按窗口比例, 默认 0.7:
+     * 留 30% 给本轮提问 + 回答 + 工具回灌 + 分词器差异。
      * <p>
-     * 留 40% 余量给"本轮提问 + 回答 + 工具回灌": 上下文不是发出去就结束, 还要在窗口里生长。
+     * {@code trigger-tokens} 降级为"窗口未知时的兜底"; 想控单轮成本的部署用
+     * {@code max-trigger-tokens} 设一个绝对上限。
      */
     // 包级可见: 阈值算法要能单独断言(按窗口收敛这段一旦算错, 表现是"永远不压缩"或"每轮都压缩",
     // 两者都不会报错, 只能靠测试锁定)
-    static int triggerTokens(AgentProperties.CompactionConfig cfg, int contextLimit) {
-        int budget = Math.max(1000, cfg.getTriggerTokens());
-        if (contextLimit <= 0) return budget;
-        int byLimit = (int) (contextLimit * WINDOW_HEADROOM_RATIO);
-        return Math.max(1000, Math.min(budget, byLimit));
+    public static int triggerTokens(AgentProperties.CompactionConfig cfg, int contextLimit) {
+        int fallback = Math.max(1000, cfg.getTriggerTokens());
+        if (contextLimit <= 0) return fallback;
+        double ratio = cfg.getTriggerRatio();
+        // 配置写坏(0/负数/>1)时退回默认, 而不是让阈值变成 0 或超过窗口
+        if (ratio <= 0 || ratio > 1) ratio = DEFAULT_TRIGGER_RATIO;
+        int byRatio = (int) (contextLimit * ratio);
+        int cap = cfg.getMaxTriggerTokens();
+        if (cap > 0) byRatio = Math.min(byRatio, Math.max(1000, cap));
+        return Math.max(1000, Math.min(byRatio, contextLimit));
     }
 
-    /** 触发点占生效上限的比例: 保留 40% 给本轮提问、回答与工具回灌 */
-    private static final double WINDOW_HEADROOM_RATIO = 0.6;
+    /** 默认触发点占窗口比例: 留 30% 给本轮提问、回答、工具回灌与分词器差异 */
+    public static final double DEFAULT_TRIGGER_RATIO = 0.7;
+
+    /**
+     * 保留区的起点: 从末尾数 {@code keepRecent} 条, 但不能停在 tool 结果上。
+     * <p>
+     * <b>为什么必须回退</b>: OpenAI 兼容协议要求每条 {@code tool} 消息都紧跟它的
+     * {@code assistant.tool_calls}。若保留区以 tool 消息开头, 说明调用本身被压掉了,
+     * 上游会直接 400 —— 这不是理论风险, 工具轮的边界处处都是这种形状。
+     * 回退到对应的 assistant 消息即可(它的结果都在后面, 成对完整)。
+     *
+     * @return 保留区起点(index); {@code <=0} 表示没有可压缩的更早内容
+     */
+    static int keepStart(List<Message> dialogue, int keepRecent) {
+        int start = Math.max(0, dialogue.size() - Math.max(1, keepRecent));
+        while (start > 0 && "tool".equals(dialogue.get(start).getRole())) {
+            start--;
+        }
+        return start;
+    }
 
     /** 摘要边界消息是否还在历史里 —— 不在就说明那段历史被撤回/删除了 */
     private static boolean boundaryAlive(List<Message> dialogue, int seq) {
