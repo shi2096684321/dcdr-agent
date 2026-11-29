@@ -24,8 +24,14 @@ import dev.langchain4j.model.chat.request.ResponseFormat;
 import dev.langchain4j.model.chat.request.ResponseFormatType;
 import dev.langchain4j.model.chat.request.ToolChoice;
 import dev.langchain4j.model.chat.request.json.JsonSchema;
+import dev.langchain4j.model.chat.response.PartialResponse;
+import dev.langchain4j.model.chat.response.PartialResponseContext;
 import dev.langchain4j.model.chat.response.PartialThinking;
+import dev.langchain4j.model.chat.response.PartialThinkingContext;
+import dev.langchain4j.model.chat.response.PartialToolCall;
+import dev.langchain4j.model.chat.response.PartialToolCallContext;
 import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
+import dev.langchain4j.model.chat.response.StreamingHandle;
 import dev.langchain4j.model.openai.OpenAiChatModel;
 import dev.langchain4j.model.openai.OpenAiChatRequestParameters;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
@@ -41,6 +47,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 基于 LangChain4j 的对话模型 Provider (V3.0 框架化改造)。
@@ -61,9 +69,12 @@ import java.util.Set;
  * <p>
  * 已知差异(可接受):
  * <ul>
- *   <li>下游取消订阅(用户中断)后框架的 HTTP 流在后台继续读完, 不再向上游主动断流</li>
  *   <li>框架默认对 429/5xx 自动重试(手写版不重试)</li>
  * </ul>
+ * <p>
+ * 中断口径: 下游取消订阅(用户点停止 / SSE 断开)时, {@code stream} 经框架 1.8+ 的
+ * {@link StreamingHandle} 关闭上游响应流, 底层 HTTP 请求随之终止 —— 不再有
+ * "界面已停、模型还在生成"的孤儿流(那段时间照常计费)。
  */
 @Slf4j
 public class LangChain4jChatProvider implements ChatModelProvider {
@@ -283,50 +294,95 @@ public class LangChain4jChatProvider implements ChatModelProvider {
                 buildChatRequest(request, history, includeCurrentUser);
         // 框架流式为回调式 API(StreamingChatResponseHandler), 用 Flux.create 桥接为响应式流;
         // 回调发生在框架 HTTP 客户端线程上, FluxSink 保证线程安全
-        return Flux.create(sink -> streamingChatModel.chat(chatRequest, new StreamingChatResponseHandler() {
-
-            @Override
-            public void onPartialResponse(String partialResponse) {
-                sink.next(ChatChunk.chunk(partialResponse));
-            }
-
-            @Override
-            public void onPartialThinking(PartialThinking partialThinking) {
-                // 思维链(reasoning_content): 与正文同为 chunk 块, 以 reasoningContent 字段区分
-                sink.next(ChatChunk.chunk(null, partialThinking.text()));
-            }
-
-            @Override
-            public void onCompleteResponse(dev.langchain4j.model.chat.response.ChatResponse completeResponse) {
-                // usage 块: token 消耗 + 结束原因(与手写版流尾 usage 块契约一致, 先于 tool_call)
-                TokenUsage usage = completeResponse.metadata().tokenUsage();
-                if (usage != null) {
-                    ChatChunk usageChunk = ChatChunk.usage(
-                            nz(usage.inputTokenCount()), nz(usage.outputTokenCount()), nz(usage.totalTokenCount()),
-                            cacheReadTokens(usage), 0);
-                    String fr = mapFinishReason(completeResponse.metadata().finishReason());
-                    if (fr != null) {
-                        usageChunk.setFinishReason(fr);
-                    }
-                    sink.next(usageChunk);
+        return Flux.create(sink -> {
+            // 上游取消句柄(LangChain4j 1.8+ 才有): 只从带 context 的回调里下发, 且要等首个
+            // chunk 才出现 —— 所以先用 cancelled 记号兜住"首 token 前就中断", 句柄一到立刻补一次 cancel。
+            // 只 dispose 下游订阅是不够的: 那只挡住 Reactor 往下的信号, 框架内部仍在读 SSE,
+            // 模型会一路生成到自然结束, 这段时间的 token 照常计费(见 docs/11-代码地图.md 第 7 节)
+            AtomicReference<StreamingHandle> upstreamHandle = new AtomicReference<>();
+            AtomicBoolean cancelled = new AtomicBoolean(false);
+            sink.onCancel(() -> {
+                cancelled.set(true);
+                StreamingHandle handle = upstreamHandle.get();
+                if (handle != null) {
+                    handle.cancel();
                 }
-                // 工具调用块: 框架聚合好的完整 tool calls(与手写版流尾 concat 行为一致)
-                AiMessage aiMessage = completeResponse.aiMessage();
-                if (aiMessage != null && aiMessage.hasToolExecutionRequests()) {
-                    for (ToolExecutionRequest toolRequest : aiMessage.toolExecutionRequests()) {
-                        sink.next(ChatChunk.toolCall(toolRequest.id(), toolRequest.name(), toolRequest.arguments()));
-                    }
-                }
-                sink.complete();
-            }
+            });
+            streamingChatModel.chat(chatRequest, new StreamingChatResponseHandler() {
 
-            @Override
-            public void onError(Throwable error) {
-                log.error("{} 流式调用失败", name, error);
-                sink.next(ChatChunk.error("流式调用失败: " + error.getMessage(), "MODEL_ERROR"));
-                sink.complete();
-            }
-        }));
+                @Override
+                public void onPartialResponse(PartialResponse partialResponse, PartialResponseContext context) {
+                    bindUpstreamHandle(context.streamingHandle(), upstreamHandle, cancelled);
+                    sink.next(ChatChunk.chunk(partialResponse.text()));
+                }
+
+                @Override
+                public void onPartialThinking(PartialThinking partialThinking, PartialThinkingContext context) {
+                    // 思维链(reasoning_content): 与正文同为 chunk 块, 以 reasoningContent 字段区分
+                    bindUpstreamHandle(context.streamingHandle(), upstreamHandle, cancelled);
+                    sink.next(ChatChunk.chunk(null, partialThinking.text()));
+                }
+
+                @Override
+                public void onPartialToolCall(PartialToolCall partialToolCall, PartialToolCallContext context) {
+                    // 本 Provider 不在流中逐块转发工具调用(完整块在 onCompleteResponse 统一发),
+                    // 这里只取句柄: 强制工具调用(结构化输出)时正文可能一个 chunk 都没有,
+                    // 全靠这里才拿得到取消能力
+                    bindUpstreamHandle(context.streamingHandle(), upstreamHandle, cancelled);
+                }
+
+                @Override
+                public void onCompleteResponse(dev.langchain4j.model.chat.response.ChatResponse completeResponse) {
+                    // usage 块: token 消耗 + 结束原因(与手写版流尾 usage 块契约一致, 先于 tool_call)
+                    TokenUsage usage = completeResponse.metadata().tokenUsage();
+                    if (usage != null) {
+                        ChatChunk usageChunk = ChatChunk.usage(
+                                nz(usage.inputTokenCount()), nz(usage.outputTokenCount()), nz(usage.totalTokenCount()),
+                                cacheReadTokens(usage), 0);
+                        String fr = mapFinishReason(completeResponse.metadata().finishReason());
+                        if (fr != null) {
+                            usageChunk.setFinishReason(fr);
+                        }
+                        sink.next(usageChunk);
+                    }
+                    // 工具调用块: 框架聚合好的完整 tool calls(与手写版流尾 concat 行为一致)
+                    AiMessage aiMessage = completeResponse.aiMessage();
+                    if (aiMessage != null && aiMessage.hasToolExecutionRequests()) {
+                        for (ToolExecutionRequest toolRequest : aiMessage.toolExecutionRequests()) {
+                            sink.next(ChatChunk.toolCall(toolRequest.id(), toolRequest.name(), toolRequest.arguments()));
+                        }
+                    }
+                    sink.complete();
+                }
+
+                @Override
+                public void onError(Throwable error) {
+                    // 用户中断会让我们关掉响应流, 框架把随之而来的 IOException 当错误上报 ——
+                    // 这不是模型故障, 不能往下游发 error 块(前端此刻已在按"中断"收尾)
+                    if (cancelled.get()) {
+                        log.debug("{} 流式调用已中断, 忽略中断引发的异常: {}", name, error.getMessage());
+                        return;
+                    }
+                    log.error("{} 流式调用失败", name, error);
+                    sink.next(ChatChunk.error("流式调用失败: " + error.getMessage(), "MODEL_ERROR"));
+                    sink.complete();
+                }
+            });
+        });
+    }
+
+    /**
+     * 记住框架下发的取消句柄(同一条响应流每次回调给的都是同一个对象, 只认第一次);
+     * 若用户在首个 chunk 之前就已中断, 句柄到手立刻关流, 把"提前停止"补上。
+     */
+    private static void bindUpstreamHandle(StreamingHandle handle, AtomicReference<StreamingHandle> holder,
+                                           AtomicBoolean cancelled) {
+        if (handle == null) {
+            return;
+        }
+        if (holder.compareAndSet(null, handle) && cancelled.get()) {
+            handle.cancel();
+        }
     }
 
     // ===== 请求转换: 业务模型 → LangChain4j ChatRequest =====

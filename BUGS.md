@@ -290,6 +290,24 @@ SELECT session_id, seq, created_at FROM messages
 - **防复发**：`tests/api-smoke.mjs` 增 `REGEN-01/02`（截断必须返回实际删除条数、且条数确实减少）；
   `LlmCallLogRepositoryTest#sessionFilterIsolatesConversation` 钉住"按会话对账"的能力。
 
+### [模型调用] 用户点停止后界面停了，模型仍在生成并计费（2026-11-29）
+- **状态**：✅ 已修复
+- **现象**：中断/关闭 SSE 后前端立刻停止，但服务端日志里该轮仍在持续收 chunk；
+  账单与 `llm_calls` 时长明显长于用户实际等待时间。长回答与 reasoning 模型上最明显。
+- **根因**：取消只走到 Reactor 层。`AgentOrchestrator` 的 `upstreamSub.dispose()`（`sink.onDispose` 与
+  `ActiveChatRegistry.ChatHandle` 两个入口）只停止向下游发信号；`LangChain4jChatProvider.stream()` 用
+  `Flux.create` 桥接框架回调时，只要了**单参** `onPartialResponse(String)`，拿不到 1.8+ 才下发的
+  `StreamingHandle`，也没有 `sink.onCancel` —— 框架内部 SSE 读线程一路读到模型自然结束。
+  仓库里那句"`ResponseHandle.cancel()` 空实现"是 1.0 beta 时期的结论，1.19.0 已换成 `StreamingHandle`，
+  其 `cancel()` 会关闭响应 `InputStream`、真断流，误导了一直没接线。
+- **修复**：Provider 改重写带 context 的回调（`onPartialResponse(PartialResponse, PartialResponseContext)`、
+  `onPartialThinking(..., PartialThinkingContext)`、`onPartialToolCall(..., PartialToolCallContext)`），
+  把 `StreamingHandle` 存进 `AtomicReference` 并在 `sink.onCancel` 里 `cancel()`；
+  用 `cancelled` 记号覆盖"首个 chunk 之前就中断"（句柄还没到手）的窗口；
+  `onError` 里判 `cancelled` 后只记 debug —— 关流引发的 `IOException` 不是模型故障，不能下发 error 块。
+- **防复发**：`docs/11-代码地图.md` 第 7 节那条改成当前口径；改动 `stream()` 的桥接方式时，
+  必须保留"下游取消 → `handle.cancel()`"这条链，否则症状是静默的（只剩账单）。
+
 ---
 
 ## RAG 与检索
