@@ -88,7 +88,8 @@
               <span class="step-meta" v-if="s.kbCount != null">{{ s.kbCount }} 库</span>
               <span class="step-meta" v-if="s.outputChars">输出 {{ fmtNumber(s.outputChars) }} 字</span>
               <span class="step-cost" v-if="s.costMs != null">{{ fmtDuration(s.costMs) }}</span>
-              <span class="step-interrupted" v-if="s.interrupted">已中断</span>
+              <span class="step-interrupted" v-if="s.interrupted"
+                    :title="s.interruptReason || ''">已中断<template v-if="s.interruptReason"> · {{ s.interruptReason }}</template></span>
             </div>
           </div>
 

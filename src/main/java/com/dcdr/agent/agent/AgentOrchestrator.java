@@ -1118,6 +1118,9 @@ public class AgentOrchestrator {
 
                         // 注册句柄: 支持主动中断 + 客户端断开时自动取消上游模型调用
                         ActiveChatRegistry.ChatHandle handle = new ActiveChatRegistry.ChatHandle(sink, upstreamSub);
+                        // 取消原因必须在 dispose 之前落到调用链上: dispose 会同步触发该轮的 doOnCancel,
+                        // 晚了就只能记成"已中断"而说不出是谁取消的
+                        handle.setOnCancelReason(t::markInterrupt);
                         // 中断回调: 下发 interrupted + done。真实 usage 优先(竞态: usage 块可能先于
                         // 中断到达), 拿不到再估算兜底 —— 统一收敛在 TokenEstimator.resolveUsage
                         handle.setOnInterrupt(() -> {
@@ -1189,6 +1192,7 @@ public class AgentOrchestrator {
                         sink.onDispose(() -> {
                             if (sink.isCancelled()) {
                                 log.info("会话 {} 对话被中断: 原因=客户端断开 SSE(下游取消订阅)", sessId);
+                                t.markInterrupt("客户端断开 SSE(下游取消订阅)");
                             }
                             if (!upstreamSub.isDisposed()) upstreamSub.dispose();
                             // V4.0 批 4: 子链路虽然挂在同一条链上, 但它自己还在跑十几轮工具循环,

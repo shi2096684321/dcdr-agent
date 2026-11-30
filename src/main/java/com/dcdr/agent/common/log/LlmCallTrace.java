@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 单轮对话的 LLM 调用链追踪。
@@ -69,6 +70,9 @@ public final class LlmCallTrace {
     private long totalOut;
     /** 汇总只输出一次(流式管线 doFinally 与 Controller doFinally 可能都触发) */
     private final AtomicBoolean summaryLogged = new AtomicBoolean(false);
+    /** 本次请求的中断原因(首个为准): 必须在 dispose 之前标记, 否则对应轮次已先落步骤 */
+    private static final String DEFAULT_INTERRUPT_REASON = "下游取消(用户停止/SSE 断开/新请求顶替)";
+    private final AtomicReference<String> interruptReason = new AtomicReference<>(DEFAULT_INTERRUPT_REASON);
     /** 汇总完成回调(可选): 由 Spring 侧注册, 把调用链快照持久化到独立日志表供前端独立查看 */
     private volatile CallSummaryListener summaryListener;
 
@@ -104,6 +108,11 @@ public final class LlmCallTrace {
     /** 请求入口创建追踪器 */
     public static LlmCallTrace begin() {
         return new LlmCallTrace();
+    }
+
+    /** 标记中断原因: 用户停止 / SSE 断开 / 新请求顶替, 首个为准(后续竞态事件不覆盖) */
+    public void markInterrupt(String reason) {
+        if (reason != null && !reason.isBlank()) interruptReason.compareAndSet(DEFAULT_INTERRUPT_REASON, reason);
     }
 
     /** 步骤字段: 本轮模型输出预览(调用链详情页展示"这一轮答了什么") */
@@ -161,6 +170,7 @@ public final class LlmCallTrace {
         step.put("outTokens", outTokens);
         step.put("costMs", costMs);
         step.put("interrupted", interrupted);
+        if (interrupted) step.put("interruptReason", interruptReason.get());
         if (params != null && !params.isEmpty()) {
             step.putAll(params);
         }
@@ -169,7 +179,7 @@ public final class LlmCallTrace {
         log.info("[llm-trace] turn={} #{} LLM {} model={} tokens={}/{} {}{}",
                 turnId, llmCalls, purpose, model,
                 inTokens == null ? "-" : inTokens, outTokens == null ? "-" : outTokens,
-                fmtMs(costMs), interrupted ? " [中断]" : "");
+                fmtMs(costMs), interrupted ? " [中断: " + interruptReason.get() + "]" : "");
     }
 
     /** 记录一次工具执行步骤(非 LLM 调用, 但占据链路时延, 是理解多轮成因的关键) */
@@ -192,6 +202,7 @@ public final class LlmCallTrace {
         step.put("tools", tools);
         step.put("costMs", costMs);
         step.put("interrupted", interrupted);
+        if (interrupted) step.put("interruptReason", interruptReason.get());
         if (calls != null && !calls.isEmpty()) {
             step.put("calls", calls);
         }
@@ -709,7 +720,8 @@ public final class LlmCallTrace {
             log.info("[llm-trace] turn={} SUMMARY 结束={} LLM={}次 工具={}步 tokens(入/出)={}/{} 总耗时={} 链路={}{}",
                     turnId, signal, llmCalls, toolSteps, totalIn, totalOut,
                     fmtMs(totalMs), String.join(" → ", chain),
-                    errorMessage == null ? "" : " 失败于=" + failedStep + " 错误=" + errorMessage);
+                    errorMessage != null ? " 失败于=" + failedStep + " 错误=" + errorMessage
+                            : ("ON_CANCEL".equals(signal) ? " 中断原因=" + interruptReason.get() : ""));
             // 回调持久化: 独立日志表存完整快照供前端查询
             CallSummaryListener listener = summaryListener;
             if (listener != null) {

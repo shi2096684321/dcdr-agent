@@ -8,12 +8,13 @@ import reactor.core.publisher.FluxSink;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /**
  * 活跃对话注册表 - 按 sessionId 持有进行中的对话句柄，用于支持"中断会话"。
  * <p>
  * 关键点:
- * 1. 客户端断开 SSE 连接或调用 stop 接口时, 通过 {@link ChatHandle#cancelUpstream()}
+ * 1. 客户端断开 SSE 连接或调用 stop 接口时, 通过 {@link ChatHandle#cancelUpstream(String)}
  *    取消上游 WebClient 订阅, 真正中断底层 HTTP 请求(大模型调用)。
  * 2. 主动停止时通过 {@link ChatHandle#interrupt(FluxSink)} 向前端下发 interrupted 信号。
  * 3. V4.0 批 5: 流式中途的「插话」也挂在这里 —— 队列随句柄生灭(见 {@link #interject})。
@@ -31,7 +32,7 @@ public class ActiveChatRegistry {
         ChatHandle old = handles.put(sessionId, handle);
         if (old != null && !old.isFinished()) {
             log.warn("会话 {} 已有进行中的对话, 取消旧对话: 原因=同会话新请求顶替", sessionId);
-            old.cancelUpstream();
+            old.cancelUpstream("同会话新请求顶替");
         }
     }
 
@@ -91,6 +92,8 @@ public class ActiveChatRegistry {
         private final AtomicBoolean finished = new AtomicBoolean(false);
         /** 中断时由调用方注入的回调: 负责下发 interrupted + 带(估算)token 的 done + complete */
         private Runnable onInterrupt;
+        /** 取消原因回调: 必须在 dispose 之前触发, 否则调用链已先把该轮记成"中断"、原因来不及带上 */
+        private volatile Consumer<String> onCancelReason;
         /**
          * 本回合的插话队列(V4.0 批 5)。跟着句柄生灭: 句柄被 {@link #register} 顶掉或被
          * {@link #unregister} 移除时, 残留的插话随之消失 —— 不会漏到下一个问题里。
@@ -125,9 +128,15 @@ public class ActiveChatRegistry {
             this.onInterrupt = onInterrupt;
         }
 
+        /** 注册取消原因回调(在 dispose 之前调用) */
+        public void setOnCancelReason(Consumer<String> listener) {
+            this.onCancelReason = listener;
+        }
+
         /** 仅取消上游(客户端断开连接时使用, 不再向已关闭的通道写数据) */
-        public void cancelUpstream() {
+        public void cancelUpstream(String reason) {
             if (finished.compareAndSet(false, true)) {
+                notifyCancelReason(reason);
                 // 流已经没了, 队列里的补充再也不会有人取 —— 留着只会变成"下一轮凭空多出一条用户发言"
                 interjections.clear();
                 if (!upstream.isDisposed()) {
@@ -139,6 +148,7 @@ public class ActiveChatRegistry {
         /** 主动中断: 取消上游 + 向前端下发 interrupted 信号并结束流 */
         public void interrupt() {
             if (finished.compareAndSet(false, true)) {
+                notifyCancelReason("用户主动停止(/api/chat/stop)");
                 // 停止是终止: 用户已经明确不要这一轮了, 排队中的补充一并作废
                 interjections.clear();
                 if (!upstream.isDisposed()) {
@@ -155,6 +165,18 @@ public class ActiveChatRegistry {
                 } catch (Exception e) {
                     log.warn("下发中断信号失败(连接可能已关闭)", e);
                 }
+            }
+        }
+
+        private void notifyCancelReason(String reason) {
+            Consumer<String> listener = onCancelReason;
+            if (listener == null) {
+                return;
+            }
+            try {
+                listener.accept(reason);
+            } catch (Exception e) {
+                log.warn("记录中断原因失败(不影响取消): {}", reason, e);
             }
         }
 

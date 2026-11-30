@@ -307,7 +307,8 @@ SELECT session_id, seq, created_at FROM messages
   `onError` 里判 `cancelled` 后只记 debug —— 关流引发的 `IOException` 不是模型故障，不能下发 error 块。
 - **补充（2026-11-30）**：中断日志补上原因。用户停止 / SSE 断开 / 同会话新请求顶替分别打 INFO；
   各 Provider 的线程中断、调用超时、上游连接中断统一走 `ModelCallFailures` 判定，日志带 `原因=...`
-  （只记异常类型，不记可能含 URI/凭据的 message）。
+  （只记异常类型，不记可能含 URI/凭据的 message）。调用链步骤同步落 `interruptReason` 字段，
+  面板在「已中断」旁边直接显示原因；旧记录不回填，需复现一次才能看到。
 - **防复发**：`docs/11-代码地图.md` 第 7 节那条改成当前口径；改动 `stream()` 的桥接方式时，
   必须保留"下游取消 → `handle.cancel()`"这条链，否则症状是静默的（只剩账单）。
 

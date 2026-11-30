@@ -6,6 +6,10 @@ import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.FluxSink;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -72,6 +76,21 @@ class ActiveChatRegistryInterjectionTest {
         handle.interrupt();
         assertFalse(handle.hasInterjection());
         assertNull(handle.drainInterjections());
+    }
+
+    @Test
+    @DisplayName("中断原因先于 dispose 记录 —— 否则调用链已先把该轮记成没有原因的「已中断」")
+    void cancelReasonRecordedBeforeDispose() {
+        final FluxSink<ChatChunk>[] holder = new FluxSink[1];
+        Flux.<ChatChunk>create(sink -> holder[0] = sink).subscribe();
+        List<String> events = new ArrayList<>();
+        ActiveChatRegistry.ChatHandle handle = new ActiveChatRegistry.ChatHandle(holder[0], () -> events.add("dispose"));
+        handle.setOnCancelReason(events::add);
+
+        handle.interrupt();
+
+        assertEquals(List.of("用户主动停止(/api/chat/stop)", "dispose"), events,
+                "dispose 会同步触发该轮的 doOnCancel, 原因必须排在它前面");
     }
 
     @Test

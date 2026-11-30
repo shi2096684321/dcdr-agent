@@ -13,7 +13,7 @@ export const STEP_LABELS = {
   purpose: '用途', model: '模型', temperature: '温度',
   messageCount: '上下文消息数', toolSpecCount: '注入工具数',
   inTokens: '输入 token', outTokens: '输出 token', costMs: '耗时',
-  interrupted: '是否中断', tools: '工具', query: '检索词',
+  interrupted: '是否中断', interruptReason: '中断原因', tools: '工具', query: '检索词',
   kbCount: '知识库数', hits: '命中条数', outputChars: '输出字数',
   // 记忆召回步骤(kind=memory): 与 rag 共用 query/hits/costMs, 额外的两个是它特有的
   chars: '注入字数', memoryIds: '召回记忆',
@@ -34,10 +34,10 @@ export const STEP_LABELS = {
  * 不会因为前端忘了配置就把字段静默丢掉。
  */
 export const STEP_HEAD_FIELDS = {
-  llm: ['kind', 'seq', 'purpose', 'model', 'inTokens', 'outTokens', 'costMs', 'interrupted',
+  llm: ['kind', 'seq', 'purpose', 'model', 'inTokens', 'outTokens', 'costMs', 'interrupted', 'interruptReason',
     'messageCount', 'toolSpecCount', 'temperature', 'finishReason',
     'systemPrompt', 'messages', 'wireRequest', 'outputPreview', 'outputChars'],
-  tool: ['kind', 'seq', 'tools', 'costMs', 'interrupted', 'calls'],
+  tool: ['kind', 'seq', 'tools', 'costMs', 'interrupted', 'interruptReason', 'calls'],
   rag: ['kind', 'seq', 'query', 'kbCount', 'hits', 'costMs', 'topScore', 'ragSource', 'ragSourceLabel'],
   web: ['kind', 'seq', 'tool', 'query', 'rawCount', 'results', 'extractOk', 'extractFailed',
     'contentChars', 'thinPages', 'emptyReason', 'emptyReasonLabel', 'costMs', 'phase',
@@ -118,7 +118,12 @@ export function buildStepCard(s, no, modelLabel = identity) {
     barLeft: 0,
     barWidth: 0
   }
-  const markInterrupted = () => { if (s.interrupted) card.chips.push({ text: '已中断', tone: 'warn' }) }
+  const markInterrupted = () => {
+    if (!s.interrupted) return
+    card.chips.push({ text: '已中断', tone: 'warn' })
+    // 原因与"已中断"并排: 只标中断不说是谁停的, 排查时仍要回去翻服务端日志
+    if (s.interruptReason) card.chips.push({ text: s.interruptReason, tone: 'warn' })
+  }
 
   switch (s.kind) {
     case 'llm':

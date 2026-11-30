@@ -10,6 +10,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 调用链步骤的<b>字段契约</b>测试。
@@ -280,6 +281,35 @@ class LlmCallTraceTest {
         LlmCallTrace trace = LlmCallTrace.begin();
         trace.recordAsk("call_bad", List.of());
         assertEquals(0, trace.snapshot().size());
+    }
+
+    @Test
+    @DisplayName("中断步骤: interrupted 必须带 interruptReason —— 只标中断说不清是谁取消的")
+    void interruptStepCarriesReason() {
+        LlmCallTrace trace = LlmCallTrace.begin();
+        trace.markInterrupt("用户主动停止(/api/chat/stop)");
+        trace.recordLlm("round-8", "amd-glm-5.3-flash", 100, 20, 120_000, true);
+
+        Map<String, Object> step = trace.snapshot().stream()
+                .filter(s -> "llm".equals(s.get("kind")))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("未写入 kind=llm 的步骤"));
+        assertEquals(true, step.get("interrupted"));
+        assertEquals("用户主动停止(/api/chat/stop)", step.get("interruptReason"));
+    }
+
+    @Test
+    @DisplayName("中断原因未显式标记时: 仍写入下游取消兜底, 不出现只有 interrupted 的裸步骤")
+    void interruptStepFallsBackToDefaultReason() {
+        LlmCallTrace trace = LlmCallTrace.begin();
+        trace.recordTool("workspace_exec", 900, true);
+
+        Map<String, Object> step = trace.snapshot().stream()
+                .filter(s -> "tool".equals(s.get("kind")))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("未写入 kind=tool 的步骤"));
+        assertTrue(String.valueOf(step.get("interruptReason")).contains("下游取消"),
+                "旧取消路径没有 markInterrupt 时也要有兜底原因");
     }
 
     private static Map<String, Object> webStep(LlmCallTrace trace) {
