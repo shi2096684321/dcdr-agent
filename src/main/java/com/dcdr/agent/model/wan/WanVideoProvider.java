@@ -3,6 +3,7 @@ package com.dcdr.agent.model.wan;
 import com.dcdr.agent.common.constant.ModelType;
 import com.dcdr.agent.dto.GenerationDTO;
 import com.dcdr.agent.dto.VideoRequest;
+import com.dcdr.agent.model.provider.ModelCallFailures;
 import com.dcdr.agent.model.provider.VideoModelProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -96,8 +97,12 @@ public class WanVideoProvider implements VideoModelProvider {
             result.setStatus("completed");
             result.setCreatedAt(LocalDateTime.now());
             return result;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.info("万相视频生成被中断: 原因={}", ModelCallFailures.reason(e));
+            throw new RuntimeException("视频生成已取消", e);
         } catch (Exception e) {
-            log.error("万相视频生成失败", e);
+            log.error("万相视频生成失败: 原因={}", ModelCallFailures.reason(e), e);
             throw new RuntimeException("视频生成失败: " + e.getMessage(), e);
         }
     }
@@ -213,6 +218,7 @@ public class WanVideoProvider implements VideoModelProvider {
             }
             Thread.sleep(POLL_INTERVAL.toMillis());
         }
+        log.error("万相视频生成超时: 原因=轮询超过{}分钟", MAX_WAIT.toMinutes());
         throw new RuntimeException("视频生成超时(>" + MAX_WAIT.toMinutes() + "分钟)");
     }
 

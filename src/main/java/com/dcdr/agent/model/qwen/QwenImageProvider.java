@@ -4,6 +4,7 @@ import com.dcdr.agent.common.constant.ModelType;
 import com.dcdr.agent.dto.ImageRequest;
 import com.dcdr.agent.dto.ImageResponse;
 import com.dcdr.agent.model.provider.ImageModelProvider;
+import com.dcdr.agent.model.provider.ModelCallFailures;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -16,7 +17,6 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeoutException;
 
 /**
  * 阿里云百炼(DashScope) 通义万相文生图 Provider。
@@ -73,18 +73,19 @@ public class QwenImageProvider implements ImageModelProvider {
         } catch (Exception e) {
             // 会话中断(用户停止生成/断开页面)时 Reactor 会 interrupt 阻塞线程,
             // 这是正常取消语义而非生图故障, 单独识别避免误导性的"图片生成失败"
-            if (isInterrupted(e)) {
+            if (ModelCallFailures.isInterrupted(e)) {
                 Thread.currentThread().interrupt();
-                log.info("{} 图片生成被取消(会话中断)", name);
+                log.info("{} 图片生成被中断: 原因={}", name, ModelCallFailures.reason(e));
                 throw new RuntimeException("图片生成已取消", e);
             }
-            if (isTimeout(e)) {
-                log.error("通义万相图片生成超时({}s), 判定失败", REQUEST_TIMEOUT.getSeconds(), e);
+            if (ModelCallFailures.isTimeout(e)) {
+                log.error("通义万相图片生成超时({}s), 判定失败: 原因={}", REQUEST_TIMEOUT.getSeconds(),
+                        ModelCallFailures.reason(e), e);
                 throw new RuntimeException("图片生成超时, 请稍后重试", e);
             }
             String raw = extractResponseBody(e);
             String bizMsg = parseBusinessError(raw);
-            log.error("通义万相图片生成失败{}", raw, e);
+            log.error("通义万相图片生成失败: 原因={}{}", ModelCallFailures.reason(e), raw, e);
             throw new RuntimeException("图片生成失败: " + (bizMsg != null ? bizMsg : e.getMessage()), e);
         }
     }
@@ -120,28 +121,6 @@ public class QwenImageProvider implements ImageModelProvider {
             // 非 JSON, 视为非结构化错误, 继续演示兜底
         }
         return null;
-    }
-
-    /** 判断异常链中是否包含超时(超时给出独立的错误提示) */
-    private boolean isTimeout(Throwable e) {
-        while (e != null) {
-            if (e instanceof TimeoutException) {
-                return true;
-            }
-            e = e.getCause();
-        }
-        return false;
-    }
-
-    /** 沿异常链识别中断(Reactor 会把 InterruptedException 包装为 ReactiveException) */
-    private boolean isInterrupted(Throwable e) {
-        while (e != null) {
-            if (e instanceof InterruptedException) {
-                return true;
-            }
-            e = e.getCause();
-        }
-        return false;
     }
 
     /** 同步调用 qwen-image-2.0 文生图接口, 返回所有图片 URL */

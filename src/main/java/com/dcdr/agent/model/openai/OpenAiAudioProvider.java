@@ -4,6 +4,7 @@ import com.dcdr.agent.common.constant.ModelType;
 import com.dcdr.agent.dto.TtsRequest;
 import com.dcdr.agent.dto.TranscriptionResponse;
 import com.dcdr.agent.model.provider.AudioModelProvider;
+import com.dcdr.agent.model.provider.ModelCallFailures;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -71,7 +72,12 @@ public class OpenAiAudioProvider implements AudioModelProvider {
             log.info("OpenAI STT 转写完成, 文本长度={}", text.length());
             return new TranscriptionResponse(text);
         } catch (Exception e) {
-            log.error("OpenAI STT 转写失败", e);
+            if (ModelCallFailures.isInterrupted(e)) {
+                Thread.currentThread().interrupt();
+                log.info("OpenAI STT 转写被中断: 原因={}", ModelCallFailures.reason(e));
+                throw new RuntimeException("语音转写已取消", e);
+            }
+            log.error("OpenAI STT 转写失败: 原因={}", ModelCallFailures.reason(e), e);
             throw new RuntimeException("语音转写失败: " + e.getMessage(), e);
         }
     }
@@ -98,7 +104,12 @@ public class OpenAiAudioProvider implements AudioModelProvider {
             log.info("OpenAI TTS 合成完成, 音频字节数={}", audio != null ? audio.length : 0);
             return audio;
         } catch (Exception e) {
-            log.error("OpenAI TTS 合成失败", e);
+            if (ModelCallFailures.isInterrupted(e)) {
+                Thread.currentThread().interrupt();
+                log.info("OpenAI TTS 合成被中断: 原因={}", ModelCallFailures.reason(e));
+                throw new RuntimeException("语音合成已取消", e);
+            }
+            log.error("OpenAI TTS 合成失败: 原因={}", ModelCallFailures.reason(e), e);
             throw new RuntimeException("语音合成失败: " + e.getMessage(), e);
         }
     }

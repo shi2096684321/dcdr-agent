@@ -2,6 +2,7 @@ package com.dcdr.agent.model.openai;
 
 import com.dcdr.agent.common.constant.ModelType;
 import com.dcdr.agent.model.provider.ImageModelProvider;
+import com.dcdr.agent.model.provider.ModelCallFailures;
 import com.dcdr.agent.dto.ImageRequest;
 import com.dcdr.agent.dto.ImageResponse;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -11,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.time.Duration;
-import java.util.concurrent.TimeoutException;
 
 /**
  * OpenAI 图片生成 Provider (DALL-E 3)
@@ -67,23 +67,18 @@ public class OpenAiImageProvider implements ImageModelProvider {
             response.setModel(model);
             return response;
         } catch (Exception e) {
-            if (isTimeout(e)) {
-                log.error("OpenAI图片生成超时({}s), 判定失败", REQUEST_TIMEOUT.getSeconds(), e);
+            if (ModelCallFailures.isInterrupted(e)) {
+                Thread.currentThread().interrupt();
+                log.info("OpenAI图片生成被中断: 原因={}", ModelCallFailures.reason(e));
+                throw new RuntimeException("图片生成已取消", e);
+            }
+            if (ModelCallFailures.isTimeout(e)) {
+                log.error("OpenAI图片生成超时({}s), 判定失败: 原因={}", REQUEST_TIMEOUT.getSeconds(),
+                        ModelCallFailures.reason(e), e);
                 throw new RuntimeException("图片生成超时, 请稍后重试", e);
             }
-            log.error("OpenAI图片生成失败", e);
+            log.error("OpenAI图片生成失败: 原因={}", ModelCallFailures.reason(e), e);
             throw new RuntimeException("图片生成失败: " + e.getMessage(), e);
         }
-    }
-
-    /** 判断异常链中是否包含超时(超时给出独立的错误提示) */
-    private boolean isTimeout(Throwable e) {
-        while (e != null) {
-            if (e instanceof TimeoutException) {
-                return true;
-            }
-            e = e.getCause();
-        }
-        return false;
     }
 }

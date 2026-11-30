@@ -275,7 +275,7 @@ public class LangChain4jChatProvider implements ChatModelProvider {
             }
             return response;
         } catch (Exception e) {
-            log.error("{} 同步调用失败", name, e);
+            log.error("{} 同步调用失败: 原因={}", name, com.dcdr.agent.model.provider.ModelCallFailures.reason(e), e);
             ChatResponse resp = new ChatResponse();
             resp.setContent("调用失败: " + e.getMessage());
             resp.setModel(model);
@@ -295,14 +295,14 @@ public class LangChain4jChatProvider implements ChatModelProvider {
         // 框架流式为回调式 API(StreamingChatResponseHandler), 用 Flux.create 桥接为响应式流;
         // 回调发生在框架 HTTP 客户端线程上, FluxSink 保证线程安全
         return Flux.create(sink -> {
-            // 上游取消句柄(LangChain4j 1.8+ 才有): 只从带 context 的回调里下发, 且要等首个
-            // chunk 才出现 —— 所以先用 cancelled 记号兜住"首 token 前就中断", 句柄一到立刻补一次 cancel。
-            // 只 dispose 下游订阅是不够的: 那只挡住 Reactor 往下的信号, 框架内部仍在读 SSE,
-            // 模型会一路生成到自然结束, 这段时间的 token 照常计费(见 docs/11-代码地图.md 第 7 节)
+            // 上游取消句柄(1.8+ 才有): 只从带 context 的回调里下发, 且要等首个 chunk 才出现 —— 先用 cancelled
+            // 记号兜住"首 token 前就中断", 句柄一到立刻补一次 cancel。只 dispose 下游订阅不够: 框架仍在读 SSE,
+            // 模型会一路生成到自然结束, 这段 token 照常计费(见 docs/11-代码地图.md 第 7 节)
             AtomicReference<StreamingHandle> upstreamHandle = new AtomicReference<>();
             AtomicBoolean cancelled = new AtomicBoolean(false);
             sink.onCancel(() -> {
                 cancelled.set(true);
+                log.info("{} 流式调用被中断: 原因=下游取消(用户停止/SSE 断开/新请求顶替)", name);
                 StreamingHandle handle = upstreamHandle.get();
                 if (handle != null) {
                     handle.cancel();
@@ -357,13 +357,13 @@ public class LangChain4jChatProvider implements ChatModelProvider {
 
                 @Override
                 public void onError(Throwable error) {
-                    // 用户中断会让我们关掉响应流, 框架把随之而来的 IOException 当错误上报 ——
-                    // 这不是模型故障, 不能往下游发 error 块(前端此刻已在按"中断"收尾)
+                    // 用户中断会关掉响应流, 框架把 IOException 当错误上报 —— 不是模型故障, 不能下发 error 块
                     if (cancelled.get()) {
-                        log.debug("{} 流式调用已中断, 忽略中断引发的异常: {}", name, error.getMessage());
+                        log.debug("{} 流式调用已中断: 原因=下游取消(用户停止/SSE 断开), 忽略中断引发的异常: {}",
+                                name, error.getMessage());
                         return;
                     }
-                    log.error("{} 流式调用失败", name, error);
+                    log.error("{} 流式调用失败: 原因={}", name, com.dcdr.agent.model.provider.ModelCallFailures.reason(error), error);
                     sink.next(ChatChunk.error("流式调用失败: " + error.getMessage(), "MODEL_ERROR"));
                     sink.complete();
                 }

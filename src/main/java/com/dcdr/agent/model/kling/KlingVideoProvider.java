@@ -3,6 +3,7 @@ package com.dcdr.agent.model.kling;
 import com.dcdr.agent.common.constant.ModelType;
 import com.dcdr.agent.dto.GenerationDTO;
 import com.dcdr.agent.dto.VideoRequest;
+import com.dcdr.agent.model.provider.ModelCallFailures;
 import com.dcdr.agent.model.provider.VideoModelProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -99,8 +100,12 @@ public class KlingVideoProvider implements VideoModelProvider {
             result.setStatus("completed");
             result.setCreatedAt(LocalDateTime.now());
             return result;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.info("可灵视频生成被中断: 原因={}", ModelCallFailures.reason(e));
+            throw new RuntimeException("视频生成已取消", e);
         } catch (Exception e) {
-            log.error("可灵视频生成失败", e);
+            log.error("可灵视频生成失败: 原因={}", ModelCallFailures.reason(e), e);
             throw new RuntimeException("视频生成失败: " + e.getMessage(), e);
         }
     }
@@ -200,6 +205,7 @@ public class KlingVideoProvider implements VideoModelProvider {
             }
             Thread.sleep(POLL_INTERVAL.toMillis());
         }
+        log.error("可灵视频生成超时: 原因=轮询超过{}分钟", MAX_WAIT.toMinutes());
         throw new RuntimeException("视频生成超时(>" + MAX_WAIT.toMinutes() + "分钟)");
     }
 

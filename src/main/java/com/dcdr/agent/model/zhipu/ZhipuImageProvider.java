@@ -2,6 +2,7 @@ package com.dcdr.agent.model.zhipu;
 
 import com.dcdr.agent.common.constant.ModelType;
 import com.dcdr.agent.model.provider.ImageModelProvider;
+import com.dcdr.agent.model.provider.ModelCallFailures;
 import com.dcdr.agent.dto.ImageRequest;
 import com.dcdr.agent.dto.ImageResponse;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -12,7 +13,6 @@ import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import java.time.Duration;
-import java.util.concurrent.TimeoutException;
 
 /**
  * 智谱 CogView 图片生成 Provider
@@ -61,13 +61,19 @@ public class ZhipuImageProvider implements ImageModelProvider {
             response.setModel(model);
             return response;
         } catch (Exception e) {
-            if (isTimeout(e)) {
-                log.error("智谱图片生成超时({}s), 判定失败", REQUEST_TIMEOUT.getSeconds(), e);
+            if (ModelCallFailures.isInterrupted(e)) {
+                Thread.currentThread().interrupt();
+                log.info("智谱图片生成被中断: 原因={}", ModelCallFailures.reason(e));
+                throw new RuntimeException("图片生成已取消", e);
+            }
+            if (ModelCallFailures.isTimeout(e)) {
+                log.error("智谱图片生成超时({}s), 判定失败: 原因={}", REQUEST_TIMEOUT.getSeconds(),
+                        ModelCallFailures.reason(e), e);
                 throw new RuntimeException("图片生成超时, 请稍后重试", e);
             }
             String raw = extractResponseBody(e);
             String bizMsg = parseBusinessError(raw);
-            log.error("智谱图片生成失败{}", raw, e);
+            log.error("智谱图片生成失败: 原因={}{}", ModelCallFailures.reason(e), raw, e);
             throw new RuntimeException("图片生成失败: " + (bizMsg != null ? bizMsg : e.getMessage()), e);
         }
     }
@@ -103,16 +109,5 @@ public class ZhipuImageProvider implements ImageModelProvider {
             // 非 JSON, 视为非结构化错误, 继续演示兜底
         }
         return null;
-    }
-
-    /** 判断异常链中是否包含超时(区别于其他网络/业务异常, 超时不走演示兜底) */
-    private boolean isTimeout(Throwable e) {
-        while (e != null) {
-            if (e instanceof TimeoutException) {
-                return true;
-            }
-            e = e.getCause();
-        }
-        return false;
     }
 }

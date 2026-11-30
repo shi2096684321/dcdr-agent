@@ -1187,10 +1187,10 @@ public class AgentOrchestrator {
                         handleHolder[0] = handle;
                         activeChatRegistry.register(sessId, handle);
                         sink.onDispose(() -> {
-                            // 客户端断开 SSE 连接时, 取消上游 HTTP 请求, 避免孤儿流继续消耗 token
-                            if (!upstreamSub.isDisposed()) {
-                                upstreamSub.dispose();
+                            if (sink.isCancelled()) {
+                                log.info("会话 {} 对话被中断: 原因=客户端断开 SSE(下游取消订阅)", sessId);
                             }
+                            if (!upstreamSub.isDisposed()) upstreamSub.dispose();
                             // V4.0 批 4: 子链路虽然挂在同一条链上, 但它自己还在跑十几轮工具循环,
                             // 不会因为下游一断就立刻停 —— 显式取消, 别留一个"界面上已经断了、
                             // 后台还在写文件"的子流。

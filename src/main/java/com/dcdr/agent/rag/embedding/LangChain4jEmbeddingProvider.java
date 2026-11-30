@@ -3,6 +3,7 @@ package com.dcdr.agent.rag.embedding;
 import com.dcdr.agent.common.constant.ModelType;
 import com.dcdr.agent.model.circuitbreaker.LlmCircuitBreaker;
 import com.dcdr.agent.model.langchain4j.LangChain4jHttp;
+import com.dcdr.agent.model.provider.ModelCallFailures;
 import com.dcdr.agent.rag.config.RagProperties;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
@@ -108,6 +109,8 @@ public class LangChain4jEmbeddingProvider implements EmbeddingProvider {
             return response.content().vector();
         } catch (RuntimeException e) {
             circuitBreaker.recordFailure(key);
+            if (ModelCallFailures.isInterrupted(e)) Thread.currentThread().interrupt();
+            log.warn("{} embedding 调用失败: 原因={}", name, ModelCallFailures.reason(e));
             throw e;
         }
     }
@@ -138,6 +141,8 @@ public class LangChain4jEmbeddingProvider implements EmbeddingProvider {
             return result;
         } catch (RuntimeException e) {
             circuitBreaker.recordFailure(key);
+            if (ModelCallFailures.isInterrupted(e)) Thread.currentThread().interrupt();
+            log.warn("{} 批量 embedding 失败: 原因={}", name, ModelCallFailures.reason(e));
             throw e;
         }
     }

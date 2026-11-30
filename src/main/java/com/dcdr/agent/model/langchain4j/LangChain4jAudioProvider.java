@@ -5,6 +5,7 @@ import com.dcdr.agent.config.AgentProperties;
 import com.dcdr.agent.dto.TtsRequest;
 import com.dcdr.agent.dto.TranscriptionResponse;
 import com.dcdr.agent.model.provider.AudioModelProvider;
+import com.dcdr.agent.model.provider.ModelCallFailures;
 import dev.langchain4j.data.audio.Audio;
 import dev.langchain4j.model.audio.AudioTranscriptionModel;
 import dev.langchain4j.model.audio.AudioTranscriptionRequest;
@@ -84,7 +85,12 @@ public class LangChain4jAudioProvider implements AudioModelProvider {
             log.info("{} STT 转写完成, 文本长度={}", name, text != null ? text.length() : 0);
             return new TranscriptionResponse(text);
         } catch (Exception e) {
-            log.error("{} STT 转写失败", name, e);
+            if (ModelCallFailures.isInterrupted(e)) {
+                Thread.currentThread().interrupt();
+                log.info("{} STT 转写被中断: 原因={}", name, ModelCallFailures.reason(e));
+                throw new RuntimeException("语音转写已取消", e);
+            }
+            log.error("{} STT 转写失败: 原因={}", name, ModelCallFailures.reason(e), e);
             throw new RuntimeException("语音转写失败: " + e.getMessage(), e);
         }
     }
@@ -104,7 +110,12 @@ public class LangChain4jAudioProvider implements AudioModelProvider {
             log.info("{} TTS 合成完成, 音频字节数={}", name, data.length);
             return data;
         } catch (Exception e) {
-            log.error("{} TTS 合成失败", name, e);
+            if (ModelCallFailures.isInterrupted(e)) {
+                Thread.currentThread().interrupt();
+                log.info("{} TTS 合成被中断: 原因={}", name, ModelCallFailures.reason(e));
+                throw new RuntimeException("语音合成已取消", e);
+            }
+            log.error("{} TTS 合成失败: 原因={}", name, ModelCallFailures.reason(e), e);
             throw new RuntimeException("语音合成失败: " + e.getMessage(), e);
         }
     }

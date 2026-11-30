@@ -7,6 +7,7 @@ import com.dcdr.agent.config.AgentProperties;
 import com.dcdr.agent.dto.ChatRequest;
 import com.dcdr.agent.dto.ChatResponse;
 import com.dcdr.agent.model.provider.ChatModelProvider;
+import com.dcdr.agent.model.provider.ModelCallFailures;
 import com.dcdr.agent.model.registry.ModelRegistry;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -141,8 +142,9 @@ public class LlmSummaryGenerator implements SummaryGenerator {
         } catch (Exception e) {
             // 超时/线程中断/模型报错都走同一条降级路径, 不动对话链路
             future.cancel(true);
-            log.warn("摘要生成失败(将降级为滑动窗口): session={}, err={}", sessionId, e.toString());
-            return SummaryResult.failed(failureReason(e, timeout), elapsedMs(startNanos));
+            String reason = failureReason(e, timeout);
+            log.warn("摘要生成失败(将降级为滑动窗口): session={}, 原因={}, err={}", sessionId, reason, e.toString());
+            return SummaryResult.failed(reason, elapsedMs(startNanos));
         }
     }
 
@@ -156,10 +158,10 @@ public class LlmSummaryGenerator implements SummaryGenerator {
      * "哪一类失败"(超时 vs 中断 vs 模型报错)。完整异常仍会进服务端日志。
      */
     private static String failureReason(Exception e, int timeoutSeconds) {
-        if (e instanceof java.util.concurrent.TimeoutException) {
+        if (ModelCallFailures.isTimeout(e)) {
             return "摘要模型调用超时(>" + timeoutSeconds + "s)";
         }
-        if (e instanceof InterruptedException) {
+        if (ModelCallFailures.isInterrupted(e)) {
             return "摘要调用被中断";
         }
         Throwable cause = e.getCause() == null ? e : e.getCause();

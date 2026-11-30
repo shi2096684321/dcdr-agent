@@ -4,6 +4,7 @@ import com.dcdr.agent.common.constant.ModelType;
 import com.dcdr.agent.dto.TtsRequest;
 import com.dcdr.agent.dto.TranscriptionResponse;
 import com.dcdr.agent.model.provider.AudioModelProvider;
+import com.dcdr.agent.model.provider.ModelCallFailures;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -150,15 +151,23 @@ public class QwenAudioProvider implements AudioModelProvider {
                             .then()
             ).block(Duration.ofSeconds(150));
         } catch (Exception e) {
+            if (ModelCallFailures.isInterrupted(e)) {
+                Thread.currentThread().interrupt();
+                log.info("{} TTS 合成被中断: 原因={}", name, ModelCallFailures.reason(e));
+                throw new IllegalStateException("Sambert TTS 已取消", e);
+            }
+            log.error("{} TTS 调用失败: 原因={}", name, ModelCallFailures.reason(e), e);
             throw new IllegalStateException("Sambert TTS 调用异常: " + e.getMessage(), e);
         }
 
         try {
             if (!latch.await(150, TimeUnit.SECONDS)) {
+                log.error("{} TTS 合成超时: 原因=调用超时(150s 内未收到 task-finished)", name);
                 throw new IllegalStateException("Sambert TTS 超时（150s 内未收到 task-finished）");
             }
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
+            log.info("{} TTS 合成被中断: 原因={}", name, ModelCallFailures.reason(ie));
             throw new IllegalStateException("Sambert TTS 被中断", ie);
         }
 

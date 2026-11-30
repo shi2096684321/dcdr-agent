@@ -30,7 +30,7 @@ public class ActiveChatRegistry {
     public void register(String sessionId, ChatHandle handle) {
         ChatHandle old = handles.put(sessionId, handle);
         if (old != null && !old.isFinished()) {
-            log.warn("会话 {} 已有进行中的对话, 取消旧对话", sessionId);
+            log.warn("会话 {} 已有进行中的对话, 取消旧对话: 原因=同会话新请求顶替", sessionId);
             old.cancelUpstream();
         }
     }
@@ -48,6 +48,7 @@ public class ActiveChatRegistry {
         if (handle == null || handle.isFinished()) {
             return false;
         }
+        log.info("会话 {} 对话被中断: 原因=用户主动停止(/api/chat/stop)", sessionId);
         handle.interrupt();
         return true;
     }

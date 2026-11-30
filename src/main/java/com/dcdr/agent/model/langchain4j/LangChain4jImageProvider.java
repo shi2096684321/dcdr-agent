@@ -5,6 +5,7 @@ import com.dcdr.agent.config.AgentProperties;
 import com.dcdr.agent.dto.ImageRequest;
 import com.dcdr.agent.dto.ImageResponse;
 import com.dcdr.agent.model.provider.ImageModelProvider;
+import com.dcdr.agent.model.provider.ModelCallFailures;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.langchain4j.data.image.Image;
@@ -115,8 +116,14 @@ public class LangChain4jImageProvider implements ImageModelProvider {
             response.setModel(model);
             return response;
         } catch (Exception e) {
-            if (isTimeout(e)) {
-                log.error("{} 图片生成超时({}s), 判定失败", name, TIMEOUT.getSeconds(), e);
+            if (ModelCallFailures.isInterrupted(e)) {
+                Thread.currentThread().interrupt();
+                log.info("{} 图片生成被中断: 原因={}", name, ModelCallFailures.reason(e));
+                throw new RuntimeException("图片生成已取消", e);
+            }
+            if (ModelCallFailures.isTimeout(e)) {
+                log.error("{} 图片生成超时({}s), 判定失败: 原因={}", name, TIMEOUT.getSeconds(),
+                        ModelCallFailures.reason(e), e);
                 throw new RuntimeException("图片生成超时, 请稍后重试", e);
             }
             HttpException http = findHttpException(e);
@@ -132,7 +139,7 @@ public class LangChain4jImageProvider implements ImageModelProvider {
                 log.error("{} 图片生成被平台拒绝: HTTP {} - {}", name, http.statusCode(), bizMsg, e);
                 throw new RuntimeException("图片生成失败: " + bizMsg, e);
             }
-            log.error("{} 图片生成失败", name, e);
+            log.error("{} 图片生成失败: 原因={}", name, ModelCallFailures.reason(e), e);
             throw new RuntimeException("图片生成失败: " + e.getMessage(), e);
         }
     }
@@ -170,19 +177,6 @@ public class LangChain4jImageProvider implements ImageModelProvider {
                 // 强制 HTTP/1.1: 消除 H2 连接池惰性清理竞态导致的高频 Connection reset(详见 LangChain4jHttp)
                 .httpClientBuilder(LangChain4jHttp.forcedHttp11())
                 .build();
-    }
-
-    /** 从异常链中识别超时(框架 TimeoutException / JDK HttpTimeoutException / Reactor TimeoutException) */
-    private boolean isTimeout(Throwable e) {
-        while (e != null) {
-            if (e instanceof dev.langchain4j.exception.TimeoutException
-                    || e instanceof java.util.concurrent.TimeoutException
-                    || e instanceof java.net.http.HttpTimeoutException) {
-                return true;
-            }
-            e = e.getCause();
-        }
-        return false;
     }
 
     /**

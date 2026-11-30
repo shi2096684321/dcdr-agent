@@ -1,6 +1,7 @@
 package com.dcdr.agent.rag.embedding;
 
 import com.dcdr.agent.common.constant.ModelType;
+import com.dcdr.agent.model.provider.ModelCallFailures;
 import com.dcdr.agent.rag.config.RagProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -127,7 +128,14 @@ public abstract class OpenAiCompatibleEmbeddingProvider implements EmbeddingProv
             try {
                 result.addAll(callEmbeddings(slice));
             } catch (Exception e) {
-                log.error("{} 批量向量化失败, 切片[{}..{}], 首条预览={}", name, i, end,
+                if (ModelCallFailures.isInterrupted(e)) {
+                    Thread.currentThread().interrupt();
+                    log.info("{} 批量向量化被中断: 原因={}, 切片[{}..{}]", name,
+                            ModelCallFailures.reason(e), i, end);
+                    throw e;
+                }
+                log.error("{} 批量向量化失败: 原因={}, 切片[{}..{}], 首条预览={}", name,
+                        ModelCallFailures.reason(e), i, end,
                         slice.isEmpty() ? "" : slice.get(0).substring(0, Math.min(50, slice.get(0).length())), e);
                 throw e;
             }

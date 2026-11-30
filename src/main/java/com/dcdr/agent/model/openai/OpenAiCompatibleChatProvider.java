@@ -6,6 +6,7 @@ import com.dcdr.agent.dto.ChatRequest;
 import com.dcdr.agent.dto.ChatResponse;
 import com.dcdr.agent.model.provider.ChatModelProvider;
 import com.dcdr.agent.model.provider.MessageNormalizer;
+import com.dcdr.agent.model.provider.ModelCallFailures;
 import com.dcdr.agent.agent.memory.Message;
 import com.dcdr.agent.common.constant.ModelType;
 import com.dcdr.agent.dto.*;
@@ -295,7 +296,7 @@ public abstract class OpenAiCompatibleChatProvider implements ChatModelProvider 
             response.setModel(model);
             return response;
         } catch (Exception e) {
-            log.error("{} 同步调用失败", name, e);
+            log.error("{} 同步调用失败: 原因={}", name, ModelCallFailures.reason(e), e);
             ChatResponse resp = new ChatResponse();
             resp.setContent("调用失败: " + e.getMessage());
             resp.setModel(model);
@@ -421,8 +422,10 @@ public abstract class OpenAiCompatibleChatProvider implements ChatModelProvider 
                 }))
                 .doOnComplete(() -> log.info("{} 流式接收完成: 原始字符串行={}, 有效data行={}, 生成文本块={}",
                         name, rawLines.get(), dataLines.get(), produced.get()))
+                .doOnCancel(() -> log.info("{} 流式调用被中断: 原因=下游取消(用户停止/SSE 断开/新请求顶替), 已产出 {} 块",
+                        name, produced.get()))
                 .onErrorResume(e -> {
-                    log.error("{} 流式调用失败", name, e);
+                    log.error("{} 流式调用失败: 原因={}", name, ModelCallFailures.reason(e), e);
                     return Flux.just(ChatChunk.error("流式调用失败: " + e.getMessage(), "MODEL_ERROR"));
                 });
     }
