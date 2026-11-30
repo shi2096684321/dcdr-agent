@@ -8,6 +8,7 @@ import com.dcdr.agent.dto.ChatRequest;
 import com.dcdr.agent.dto.ChatResponse;
 import com.dcdr.agent.model.provider.ChatModelProvider;
 import com.dcdr.agent.model.provider.MessageNormalizer;
+import com.dcdr.agent.model.provider.ModelCallFailures;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.data.message.AiMessage;
@@ -81,6 +82,16 @@ public class LangChain4jChatProvider implements ChatModelProvider {
 
     /** 同步/流式调用 HTTP 超时, 对齐手写版 SYNC_TIMEOUT/STREAM_TIMEOUT(120s) */
     private static final Duration TIMEOUT = Duration.ofSeconds(120);
+
+    /**
+     * 余额不足的独立错误码。
+     * <p>与 {@code MODEL_ERROR} 分开的原因: 前者是"充值才能解决"的账户状态, 后者是"上游抖动/参数错"。
+     * 混成一个码之后, 前端与调用链都无法区分"等一会儿再试"和"去找管理员", 用户只能反复重试烧时间。
+     */
+    private static final String CODE_INSUFFICIENT_BALANCE = "MODEL_INSUFFICIENT_BALANCE";
+
+    /** 日志里上游原文的截断长度: 够看到 code / message / request_id, 又不至于把整个响应体刷进日志 */
+    private static final int UPSTREAM_BRIEF_CHARS = 500;
 
     private final ChatModel chatModel;
     private final StreamingChatModel streamingChatModel;
@@ -275,7 +286,17 @@ public class LangChain4jChatProvider implements ChatModelProvider {
             }
             return response;
         } catch (Exception e) {
-            log.error("{} 同步调用失败: 原因={}", name, com.dcdr.agent.model.provider.ModelCallFailures.reason(e), e);
+            // 余额不足: 单独分支 —— 文案要告诉用户"去充值", 日志要带 request_id 供与厂商对账,
+            // 而不是把上游那段英文 JSON 原样丢给用户
+            if (ModelCallFailures.isInsufficientBalance(e)) {
+                logInsufficientBalance("同步", e);
+                ChatResponse resp = new ChatResponse();
+                resp.setContent(insufficientBalanceText(e));
+                resp.setModel(model);
+                return resp;
+            }
+            log.error("[{}] 同步调用失败: provider={} model={} 原因={} 上游原文={}", name, provider, model,
+                    ModelCallFailures.reason(e), ModelCallFailures.upstreamBrief(e, UPSTREAM_BRIEF_CHARS), e);
             ChatResponse resp = new ChatResponse();
             resp.setContent("调用失败: " + e.getMessage());
             resp.setModel(model);
@@ -363,7 +384,17 @@ public class LangChain4jChatProvider implements ChatModelProvider {
                                 name, error.getMessage());
                         return;
                     }
-                    log.error("{} 流式调用失败: 原因={}", name, com.dcdr.agent.model.provider.ModelCallFailures.reason(error), error);
+                    // 余额不足: 上游 402 或错误体写明欠费。它不会因为重试/重生成而恢复,
+                    // 所以单独出码 + 中文指引, 让调用链与用户都能一眼看出"要充值", 而不是"网络抖了"
+                    if (ModelCallFailures.isInsufficientBalance(error)) {
+                        logInsufficientBalance("流式", error);
+                        sink.next(ChatChunk.error(insufficientBalanceText(error), CODE_INSUFFICIENT_BALANCE));
+                        sink.complete();
+                        return;
+                    }
+                    log.error("[{}] 流式调用失败: provider={} model={} 原因={} 上游原文={}", name, provider, model,
+                            ModelCallFailures.reason(error), ModelCallFailures.upstreamBrief(error, UPSTREAM_BRIEF_CHARS),
+                            error);
                     sink.next(ChatChunk.error("流式调用失败: " + error.getMessage(), "MODEL_ERROR"));
                     sink.complete();
                 }
@@ -726,6 +757,41 @@ public class LangChain4jChatProvider implements ChatModelProvider {
     }
 
     // ===== 工具方法 =====
+
+    /**
+     * 余额不足的专用日志(一条日志说清"哪个模型、哪家厂商、上游怎么说、request_id 是多少")。
+     * <p>
+     * 为什么值得单开一条: 这类失败在排障时最需要的不是 Java 异常栈, 而是<b>能拿去跟厂商对账的
+     * request_id + 上游原文</b>。混在通用的"流式调用失败"里, 值班同学只看到一句原因,
+     * 既分不清是欠费还是限流, 也无法向服务商举证。
+     * <p>
+     * 用 ERROR 级别而不是 WARN: 账户欠费属于"服务整体不可用", 且只能由人处理, 必须让它出现在告警里。
+     */
+    private void logInsufficientBalance(String phase, Throwable error) {
+        log.error("[{}] {}调用失败: 原因=上游账户余额不足(不可重试, 需充值) provider={} model={} "
+                        + "上游错误类型={} requestId={} 上游原文={}",
+                name, phase, provider, model,
+                orDash(ModelCallFailures.upstreamErrorType(error)),
+                orDash(ModelCallFailures.upstreamRequestId(error)),
+                ModelCallFailures.upstreamBrief(error, UPSTREAM_BRIEF_CHARS));
+    }
+
+    /**
+     * 余额不足的用户可见文案。
+     * <p>
+     * 不带上游原始 JSON: 用户需要的是"怎么办"(去充值), 不是一行 {@code Insufficient Balance} 英文错误体;
+     * 但保留 request_id —— 用户找管理员或找服务商时, 那是唯一能对上这次调用的凭据。
+     * 两边共用一份文案, 避免流式与同步两条路径说法不一致。
+     */
+    private static String insufficientBalanceText(Throwable error) {
+        String requestId = ModelCallFailures.upstreamRequestId(error);
+        return "模型账户余额不足，请在模型服务商控制台充值后重试"
+                + (requestId == null ? "" : "（上游请求 ID: " + requestId + "）");
+    }
+
+    private static String orDash(String value) {
+        return value == null ? "-" : value;
+    }
 
     /** 框架 FinishReason 枚举 → OpenAI 风格字符串(编排层按 "tool_calls"/"length"/"content_filter" 判断) */
     private static String mapFinishReason(FinishReason finishReason) {

@@ -641,6 +641,9 @@ public class AgentOrchestrator {
                         // 捕获模型真实返回的 token 消耗与结束原因, 用于回填 done 块
                         final ChatResponse.TokenUsage[] usageHolder = new ChatResponse.TokenUsage[1];
                         final String[] finishReasonHolder = new String[1];
+                        // 本轮已下发给前端的「模型侧错误」文案(余额不足 / 鉴权失败 / 上游 5xx 等), 首个为准。
+                        // 收尾时据它判断: 错误原因已经说过了, 就不能再补一条"本轮没有返回任何内容"把原因盖掉
+                        final String[] modelErrorHolder = new String[1];
                         // V3.1 单任务 token 上限: 跨工具轮累计消耗。
                         // 注意 usageHolder 每轮被整体覆盖(只保留最后一轮), 故累计量必须独立计数。
                         final long taskMaxTokens = costTracker.taskMaxTokens();
@@ -706,6 +709,16 @@ public class AgentOrchestrator {
                                 // 收到工具调用即标记需要工具, 不依赖 usage 块到达(避免 usage 缺失导致回灌被跳过)
                                 toolCallsHolder[0].add(chunk);
                                 finishReasonHolder[0] = "tool_calls";
+                                return;
+                            }
+                            if ("error".equals(chunk.getType())) {
+                                // 模型侧错误块(余额不足 / 鉴权失败 / 上游 5xx): 此前只透传给前端, 调用链里
+                                // 会退化成收尾处的"空回答(无正文、无思考、无图片)" —— 复盘时完全看不出真实原因。
+                                // 这里以"首个失败为准"落一条 error 步骤, 与收尾处的兜底不冲突(fail 幂等)。
+                                if (modelErrorHolder[0] == null) {
+                                    modelErrorHolder[0] = chunk.getMessage();
+                                }
+                                t.fail("模型生成", chunk.getMessage());
                                 return;
                             }
                             if ("chunk".equals(chunk.getType())) {
@@ -858,7 +871,7 @@ public class AgentOrchestrator {
                                     sessionBudgetLimited[0], maxTokensPerSession, ctx.sessionTokensBefore(),
                                     roundsLimited[0], maxRounds,
                                     history, sentToolDefs, ctx.contextLimit(), askPending,
-                                    suppressAssistantSave[0], turnTrace, traceMarked));
+                                    suppressAssistantSave[0], turnTrace, traceMarked, modelErrorHolder[0]));
 
                             if (askPending) {
                                 // 本批调用登记为「已发起、未执行」: 收尾会把 assistant 消息连 tool_calls 一起落库,
@@ -3116,7 +3129,8 @@ public class AgentOrchestrator {
                                              List<Message> history, List<Map<String, Object>> toolDefs, int contextLimit,
                                              boolean askUserPending,
                                              boolean suppressAssistantSave,
-                                             List<Map<String, Object>> turnTrace, int[] traceMarked) {
+                                             List<Map<String, Object>> turnTrace, int[] traceMarked,
+                                            String modelErrorMessage) {
         // V4.0 批 3: 审批挂起轮只发 done / 记成本, 不再补一条 assistant 消息 ——
         // 本轮的 assistant(tool_calls) 已随工具往返落库, 再存一条正文会让同一次尝试出现两遍。
         // assistantSaved 仍要占位: 中断回调据此判断"已经收过尾", 否则用户点停止会补存一份残稿。
@@ -3157,7 +3171,9 @@ public class AgentOrchestrator {
         // 仅构建待落库消息(不在此处阻塞 SSE)
         Message assistantMessage = null;
         // 空回答文案: 收尾时要额外下发一个 error 块, 让前端立刻显示"这轮没有内容",
-        // 而不是等刷新后才发现多了一个空白气泡。文案与落库内容同源, 刷新前后看到的是同一句
+        // 而不是等刷新后才发现多了一个空白气泡。文案与落库内容同源, 刷新前后看到的是同一句。
+        // 例外: 本轮已经下发过模型侧错误块(见 modelErrorMessage)时保持为 null —— 真实原因不该被
+        // "没有返回任何内容"这句通用兜底盖住
         String emptyAnswerText = null;
         if (assistantSaved.compareAndSet(false, true)) {
             if (!toolCalls.isEmpty()) {
@@ -3215,13 +3231,22 @@ public class AgentOrchestrator {
                     && (assistantMessage.getContent() == null || assistantMessage.getContent().isBlank())
                     && (assistantMessage.getReasoningContent() == null || assistantMessage.getReasoningContent().isBlank())
                     && (assistantMessage.getImages() == null || assistantMessage.getImages().isEmpty())) {
-                emptyAnswerText = "模型本轮没有返回任何内容"
-                        + (fr != null ? "（finishReason=" + fr + "）" : "")
-                        + "。可能原因：上下文超出模型窗口、模型服务异常，或输出预算被思考耗尽。"
-                        + "可换一个模型、简化问题后重试。";
-                assistantMessage.setContent(emptyAnswerText);
-                assistantMessage.setError(true);
-                trace.fail("模型生成", "空回答（无正文、无思考、无图片）");
+                if (modelErrorMessage != null && !modelErrorMessage.isBlank()) {
+                    // 本轮已经有模型侧错误块下发过(余额不足 / 鉴权失败 / 上游 5xx): 用户看到的原因就是它。
+                    // 这里只把同一句文案落库(刷新前后一致), <b>不再补发 error 块</b> ——
+                    // 否则"没有返回任何内容"会盖在真实原因后面, 用户以为换了模型就能好。
+                    // 调用链也不需要再记一次: collector 里已经以首个失败为准落过 error 步骤。
+                    assistantMessage.setContent(modelErrorMessage);
+                    assistantMessage.setError(true);
+                } else {
+                    emptyAnswerText = "模型本轮没有返回任何内容"
+                            + (fr != null ? "（finishReason=" + fr + "）" : "")
+                            + "。可能原因：上下文超出模型窗口、模型服务异常，或输出预算被思考耗尽。"
+                            + "可换一个模型、简化问题后重试。";
+                    assistantMessage.setContent(emptyAnswerText);
+                    assistantMessage.setError(true);
+                    trace.fail("模型生成", "空回答（无正文、无思考、无图片）");
+                }
             }
             if ("insufficient_system_resource".equals(fr) || "content_filter".equals(fr)) {
                 assistantMessage.setError(true);
