@@ -29,6 +29,7 @@
             </span>
             <span class="tt-tool-label">{{ seg.label }}</span>
             <span v-if="seg.target" class="tt-tool-target" :title="seg.target">{{ seg.target }}</span>
+            <span v-if="seg.locator" class="tt-tool-locator" :title="seg.locator">{{ seg.locator }}</span>
             <span v-if="seg.exec" class="tt-exec" :class="{ bad: !seg.exec.ok }">{{ seg.exec.text }}</span>
             <span class="tt-tool-right">
               <span v-if="seg.cost" class="tt-tool-cost">{{ seg.cost }}</span>
@@ -135,6 +136,7 @@ const view = computed(() => props.segments.map((seg) => {
     opId: seg.opId || '',
     label: info.label,
     target: info.target,
+    locator: info.locator,
     icon: info.icon,
     cost: fmtDuration(seg.ms),
     // 命令步骤多一个小标(退出码/超时/拒绝): 命令是"撤不回"的操作, 结果状态必须不用展开就能看见。
@@ -276,7 +278,8 @@ watch(tail, () => {
 .tt-tool-row:hover { background: var(--dcdr-hover); }
 .tt-tool-icon { display: inline-flex; flex: none; color: var(--dcdr-text-3); }
 .tt-tool-icon svg { width: 13px; height: 13px; }
-.tt-tool-label { font-weight: 600; color: var(--dcdr-text-1); flex: none; }
+/* 固定最小宽度：所有 label 都不超过 4 个字，右侧目标才会对齐成一列（参差的起点最影响扫读） */
+.tt-tool-label { font-weight: 600; color: var(--dcdr-text-1); flex: none; min-width: 4em; }
 .tt-tool-target {
   font-family: var(--dcdr-font-mono);
   font-size: 11px;
@@ -287,6 +290,16 @@ watch(tail, () => {
   max-width: 60%;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 行区间定位符: 等宽 + 数字定宽 —— 连续几步的 L820-1119 对齐成一列后，
+   "是不是在反复读同一段" 扫一眼就能看出来，而这正是最该被用户发现的问题 */
+.tt-tool-locator {
+  flex: none;
+  font-family: var(--dcdr-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dcdr-text-3);
   white-space: nowrap;
 }
 /* 命令步骤的退出码小标: 等宽小字, 成功用次级色、失败用警示色 —— 它是"能不能信这轮结果"的第一眼信息 */

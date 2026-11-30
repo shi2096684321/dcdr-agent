@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildTraceSegments, execBadge } from './toolTrace.js'
+import { buildTraceSegments, describeTool, execBadge } from './toolTrace.js'
 
 /**
  * 历史消息的思考流还原规则 —— 后端只存"每段思考多少字 + 接着调了哪个工具"，
@@ -76,4 +76,52 @@ test('非命令工具、空结果、无法识别的文案都不出小标', () =>
   assert.equal(execBadge('workspace_exec', ''), null)
   assert.equal(execBadge('workspace_exec', null), null)
   assert.equal(execBadge('workspace_exec', '输出:\nhello'), null, '解析不出就少一个标，不要猜')
+})
+
+/**
+ * 工具行的三段式：动作 + 目标 + 定位符。
+ * <p>定位符不是装饰：同一文件的两步只差「读了哪一段」，没有它，界面上的两条 `已读取 …yml`
+ * 完全一样，用户无法判断模型是换了范围还是在原地重复读。
+ */
+test('读文件把 offset/limit 折成行区间，路径保留尾部', () => {
+  const info = describeTool('workspace_read', JSON.stringify({
+    path: 'D:\\Projects\\java-agent\\src\\main\\resources\\application.yml',
+    offset: 820,
+    limit: 300
+  }))
+  assert.equal(info.label, '已读取')
+  assert.equal(info.target, '…\\java-agent\\src\\main\\resources\\application.yml')
+  assert.equal(info.locator, 'L820-1119')
+})
+
+test('未给 limit 时不编行号，明说读到末尾', () => {
+  assert.equal(describeTool('workspace_read', JSON.stringify({ path: 'a.java' })).locator, 'L1-末尾')
+  assert.equal(describeTool('workspace_read', JSON.stringify({ path: 'a.java', offset: 40 })).locator, 'L40-末尾')
+})
+
+test('批量读说清读了几个文件，不给单一区间', () => {
+  const info = describeTool('workspace_read', JSON.stringify({ paths: ['a/A.java', 'b/B.java', 'c/C.java'] }))
+  assert.equal(info.target, 'a/A.java 等 3 个')
+  assert.equal(info.locator, '', '各文件区间不同，给一个区间只会误导')
+})
+
+test('搜索把范围拼在关键词前，两次搜索才区分得开', () => {
+  const info = describeTool('workspace_search', JSON.stringify({
+    pattern: 'gpt-4o|claude-3',
+    path: 'src/main/resources/application.yml'
+  }))
+  assert.equal(info.label, '已搜索')
+  assert.equal(info.target, '…/resources/application.yml | gpt-4o|claude-3')
+  assert.equal(info.locator, '')
+})
+
+test('没有范围时不留悬空的分隔符', () => {
+  assert.equal(describeTool('workspace_search', JSON.stringify({ pattern: '内置模型|builtin' })).target, '内置模型|builtin')
+})
+
+test('未收录的工具退回原名，不报错也不编摘要', () => {
+  const info = describeTool('some_tool', '{"x":1}')
+  assert.equal(info.label, 'some_tool')
+  assert.equal(info.target, '')
+  assert.equal(info.locator, '')
 })

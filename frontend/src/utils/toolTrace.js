@@ -10,32 +10,55 @@
  * 只是少了一句中文，不需要同步改前端。
  */
 
-/** 工具名 → {label, 目标字段候选, 图标分类}；与后端 tool/* 的 NAME 常量一一对应 */
+/**
+ * 工具名 → {label, 目标字段候选, 图标分类}；与后端 tool/* 的 NAME 常量一一对应。
+ *
+ * <p>label 统一用<b>完成态</b>（`已读取` / `已搜索`）且不超过 4 个字：这些行是"扫过去"看的，
+ * 动词一变位就要重新读一遍才知道做完了没；宽度一致才能让右侧目标对齐成一列。
+ * 唯一的例外是 `加载技能`（它本身就是个动作）与 `向你确认`（还没发生，不能写"已"）。
+ */
 const TOOL_META = {
   // 工作区（本地文件）
-  workspace_read: { label: '读取文件', target: ['path', 'file_path'], icon: 'file' },
-  workspace_write: { label: '写入文件', target: ['path', 'file_path'], icon: 'file' },
-  workspace_edit: { label: '修改文件', target: ['path', 'file_path'], icon: 'file' },
-  workspace_delete: { label: '删除文件', target: ['path'], icon: 'file' },
-  workspace_list: { label: '浏览目录', target: ['path', 'dir'], icon: 'file' },
-  workspace_search: { label: '搜索工作区', target: ['query', 'pattern'], icon: 'search' },
+  workspace_read: { label: '已读取', target: ['path', 'file_path'], icon: 'file' },
+  workspace_write: { label: '已写入', target: ['path', 'file_path'], icon: 'file' },
+  workspace_edit: { label: '已修改', target: ['path', 'file_path'], icon: 'file' },
+  workspace_delete: { label: '已删除', target: ['path'], icon: 'file' },
+  workspace_list: { label: '已浏览', target: ['path', 'dir'], icon: 'file' },
+  workspace_search: { label: '已搜索', target: ['pattern', 'query'], icon: 'search' },
   // V4.0 空间内命令执行: 行内展示命令原文, 退出码另由 execBadge 从结果里取
-  workspace_exec: { label: '执行命令', target: ['command'], icon: 'tool' },
-  // 联网 / 知识库
-  web_search: { label: '联网搜索', target: ['query'], icon: 'globe' },
-  web_extract: { label: '抓取网页', target: ['url'], icon: 'globe' },
-  knowledge_search: { label: '检索知识库', target: ['query'], icon: 'search' },
-  knowledge_base: { label: '检索知识库', target: ['query'], icon: 'search' },
-  memory_search: { label: '检索长期记忆', target: ['query'], icon: 'search' },
+  workspace_exec: { label: '已执行', target: ['command'], icon: 'tool' },
+  // 联网 / 知识库: 与工作区搜索同叫"已搜索", 由图标（globe / 放大镜）区分领域
+  web_search: { label: '已搜索', target: ['query'], icon: 'globe' },
+  web_extract: { label: '已抓取', target: ['url'], icon: 'globe' },
+  knowledge_search: { label: '已检索', target: ['query'], icon: 'search' },
+  knowledge_base: { label: '已检索', target: ['query'], icon: 'search' },
+  memory_search: { label: '已回忆', target: ['query'], icon: 'search' },
   // 内置小工具
-  calculator: { label: '计算', target: ['expression'], icon: 'tool' },
-  time: { label: '查询时间', target: ['timezone'], icon: 'tool' },
-  weather: { label: '查询天气', target: ['city'], icon: 'tool' },
-  image_generation: { label: '生成图片', target: ['prompt'], icon: 'image' },
+  calculator: { label: '已计算', target: ['expression'], icon: 'tool' },
+  time: { label: '已查询', target: ['timezone'], icon: 'tool' },
+  weather: { label: '已查询', target: ['city'], icon: 'tool' },
+  image_generation: { label: '已生成', target: ['prompt'], icon: 'image' },
   skill_load: { label: '加载技能', target: ['name'], icon: 'tool' },
   ask_user: { label: '向你确认', target: [], icon: 'tool' },
-  tool_result_read: { label: '查看工具结果', target: ['id'], icon: 'tool' }
+  tool_result_read: { label: '查看结果', target: ['id'], icon: 'tool' }
 }
+
+/**
+ * 需要额外显示「读了哪一段」的工具。
+ *
+ * <p>为什么单独一列而不是拼进 target：区间是同一文件不同步骤之间唯一的区别 ——
+ * 两行都写着 `application.yml` 时，`L820-1119` 和 `L598-819` 才是"它到底看了哪段"的答案。
+ * 单独一列还能等宽对齐（等宽字体 + 数字定宽），扫一眼就能看出是不是在重复读同一段。
+ */
+const RANGE_TOOLS = new Set(['workspace_read'])
+
+/**
+ * 需要拼检索范围的工具：形如 `…\application.yml | gpt-4o|claude-3`。
+ *
+ * <p>不拼范围的话，连续两条 `已搜索 gpt-4o|…` 看起来是同一个动作做了两遍 ——
+ * 用户没法判断是模型在原地打转还是换了范围（后者是好行为，前者要打断）。
+ */
+const SCOPED_TOOLS = new Set(['workspace_search'])
 
 /** 图标用内联 path（不引图标库：一个组件只用到 5 个图标，不值当多一份依赖） */
 const ICON_PATHS = {
@@ -63,8 +86,14 @@ const ICON_PATHS = {
   ]
 }
 
-/** 参数摘要保留的最大字符数：够看清"哪个文件/搜什么词"，再长也没意义 */
-const TARGET_MAX = 60
+/** 路径摘要保留的尾部字符数：文件名与邻近目录最有用，开头用 … 省略 */
+const PATH_TAIL = 46
+/** 搜索范围比路径更短：同一行里还要给关键词留位置 */
+const SCOPE_TAIL = 26
+/** 关键词/命令等非路径摘要的长度上限 */
+const TARGET_MAX = 48
+/** 关键词与范围同行时的上限，避免一行被检索词挤满 */
+const QUERY_MAX = 32
 /** 参数/结果面板单次渲染上限：工具结果动辄上万字符，全量塞进 DOM 会把滚动压垮 */
 const DETAIL_MAX = 1600
 
@@ -79,6 +108,44 @@ function parseArgs(raw) {
   } catch (e) {
     return null
   }
+}
+
+/** 按候选字段顺序取第一个非空值，并把换行/连续空白压成单个空格（命令行原文常带换行） */
+function firstValue(args, keys) {
+  for (const key of keys || []) {
+    const v = args[key]
+    if (v != null && String(v).trim()) return String(v).replace(/\s+/g, ' ').trim()
+  }
+  return ''
+}
+
+/** 尾部截断：关键词、命令这类"开头最要紧"的值用它 —— 被砍掉的是结尾 */
+function clipTail(text, max) {
+  const s = text == null ? '' : String(text)
+  return s.length > max ? s.slice(0, max) + '…' : s
+}
+
+/** 路径截断：保留尾部（`…\resources\application.yml`），被砍掉的是前缀 —— 文件名永远看得见 */
+function shortenPath(p, max) {
+  const s = p == null ? '' : String(p).replace(/\s+/g, ' ').trim()
+  if (s.length <= max) return s
+  const tail = s.slice(s.length - max)
+  // 尾段开头若正好落在目录名/文件名中间，往后挪到分隔符处：`…n/resources/` 比 `…/resources/` 难读
+  const cut = tail.search(/[\\/]/)
+  return '…' + (cut >= 0 && cut < 12 ? tail.slice(cut) : tail)
+}
+
+/**
+ * 行区间：`L820-1119`。
+ *
+ * <p>只从模型显式给的 offset/limit 推，不猜后端实际读了多少行。未给 limit 时写"末尾"而不是
+ * 编一个行号：那时实际页长由后端 {@code read-default-limit} 决定，前端并不知道，
+ * 编出来的数字会与真相不符 —— 而这一列的全部价值就是"可信"。
+ */
+function lineRange(args) {
+  const start = Number(args.offset) > 0 ? Math.trunc(Number(args.offset)) : 1
+  const count = Number(args.limit) > 0 ? Math.trunc(Number(args.limit)) : 0
+  return count ? `L${start}-${start + count - 1}` : `L${start}-末尾`
 }
 
 /** 超长文本截断，保留尾部提示，避免用户以为内容就这么点 */
@@ -105,29 +172,54 @@ export function prettyArgs(raw) {
  *
  * @param {string} name    后端工具名
  * @param {string} argsRaw 工具参数（JSON 字符串或原始文本）
- * @return {{label: string, target: string, icon: string[]}} label=动作短语，target=行内摘要，icon=svg path 数组
+ * @return {{label: string, target: string, locator: string, icon: string[]}}
+ *         label=动作短语，target=行内摘要，locator=定位符（读文件的行区间），icon=svg path 数组
  */
 export function describeTool(name, argsRaw) {
   const raw = name || 'tool'
   const meta = TOOL_META[raw]
   const parsed = parseArgs(argsRaw)
+  const args = meta && parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
   let target = ''
-  if (meta && parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-    for (const key of meta.target) {
-      const v = parsed[key]
-      if (v != null && String(v).trim()) {
-        target = String(v).replace(/\s+/g, ' ').trim()
-        break
-      }
+  let locator = ''
+  if (args) {
+    const paths = Array.isArray(args.paths) ? args.paths.filter(Boolean) : null
+    if (RANGE_TOOLS.has(raw) && paths && paths.length) {
+      // 批量读：每个文件读的区间各不相同，给一个区间只会误导；说清"读了几个"更有用
+      target = paths.length > 1
+        ? shortenPath(paths[0], PATH_TAIL) + ' 等 ' + paths.length + ' 个'
+        : shortenPath(paths[0], PATH_TAIL)
+    } else {
+      target = describeTarget(raw, args)
+      // 批量读没有单一区间，走上面的分支，这里只处理单文件
+      if (RANGE_TOOLS.has(raw)) locator = lineRange(args)
     }
   }
-  if (target.length > TARGET_MAX) target = target.slice(0, TARGET_MAX) + '…'
   // MCP 工具名形如 mcp__server__tool：原名太长且带分隔符，只留最后一段更像个动作
   const label = meta
     ? meta.label
     : (raw.startsWith('mcp__') ? '调用 ' + raw.split('__').pop() : raw)
   const iconKey = meta ? meta.icon : 'tool'
-  return { label, target, icon: ICON_PATHS[iconKey] || ICON_PATHS.tool }
+  return { label, target, locator, icon: ICON_PATHS[iconKey] || ICON_PATHS.tool }
+}
+
+/**
+ * 行内摘要：检索类拼「范围 | 关键词」，路径类保留尾部，其余尾部截断。
+ *
+ * <p>范围取 {@code path} 优先、{@code glob} 其次：模型限定范围时通常给 path，
+ * 只按文件名过滤时才给 glob，两者都给时 path 更具体。
+ */
+function describeTarget(raw, args) {
+  const keys = TOOL_META[raw].target || []
+  const value = firstValue(args, keys)
+  if (!value) return ''
+  if (SCOPED_TOOLS.has(raw)) {
+    const scope = shortenPath(firstValue(args, ['path', 'glob']), SCOPE_TAIL)
+    const query = clipTail(value, QUERY_MAX)
+    return scope ? scope + ' | ' + query : query
+  }
+  const isPath = keys.includes('path') || keys.includes('file_path')
+  return isPath ? shortenPath(value, PATH_TAIL) : clipTail(value, TARGET_MAX)
 }
 
 /** 命令被拒绝时工具返回的文案前缀（见 AbstractWorkspaceTool#run） */
