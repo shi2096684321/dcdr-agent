@@ -4,10 +4,13 @@ import {
   extOf,
   fileNameOf,
   kindOf,
+  mimeOf,
   opIdsOfMessage,
+  opIdsOfMessages,
   previewOf,
   splitArtifactId,
-  splitTurnArtifacts
+  splitTurnArtifacts,
+  turnMessagesOf
 } from './artifact.js'
 
 test('extOf 处理多点、无扩展名与大写', () => {
@@ -64,6 +67,52 @@ test('opIdsOfMessage 去重且跳过没有 opId 的调用', () => {
   assert.deepEqual(opIdsOfMessage(msg), ['op1', 'op2'])
   assert.deepEqual(opIdsOfMessage(null), [])
   assert.deepEqual(opIdsOfMessage({}), [])
+})
+
+test('turnMessagesOf 从最后一条用户提问切，两条 assistant 都要留下', () => {
+  const list = [
+    { role: 'user', id: 'u1' },
+    { role: 'assistant', id: 'a1' },
+    { role: 'user', id: 'u2' },
+    { role: 'assistant', id: 'a2' },
+    { role: 'assistant', id: 'a3' }
+  ]
+  // 关键：a2、a3 是同一条提问后的两次工具往返，只取末条会漏掉 a2 里的 opId
+  assert.deepEqual(turnMessagesOf(list).map((m) => m.id), ['a2', 'a3'])
+})
+
+test('turnMessagesOf 没有用户消息时退回全部，空列表给空', () => {
+  const list = [{ role: 'assistant', id: 'a1' }, { role: 'assistant', id: 'a2' }]
+  assert.deepEqual(turnMessagesOf(list).map((m) => m.id), ['a1', 'a2'])
+  assert.deepEqual(turnMessagesOf([]), [])
+  assert.deepEqual(turnMessagesOf(null), [])
+})
+
+test('opIdsOfMessages 取多条消息的并集（一轮可能落成两条 assistant）', () => {
+  const m1 = { toolInvocations: [{ opId: 'op1' }] }
+  const m2 = { toolInvocations: [{ opId: 'op1' }, { opId: 'op2' }] }
+  assert.deepEqual(opIdsOfMessages([m1, m2]), ['op1', 'op2'])
+  assert.deepEqual(opIdsOfMessages([null, undefined, {}]), [])
+  assert.deepEqual(opIdsOfMessages(null), [])
+})
+
+test('mimeOf 给内联渲染的格式真实 MIME，其余交回空串', () => {
+  assert.equal(mimeOf('report/季度汇总.pdf'), 'application/pdf')
+  assert.equal(mimeOf('a.PNG'), 'image/png')
+  assert.equal(mimeOf('a.jpg'), 'image/jpeg')
+  assert.equal(mimeOf('a.svg'), 'image/svg+xml')
+  // 文本/未知类型不必贴 MIME：它们本来就不走 img/iframe
+  assert.equal(mimeOf('a.md'), '')
+  assert.equal(mimeOf('a.xlsx'), '')
+  assert.equal(mimeOf(''), '')
+})
+
+test('splitTurnArtifacts 的 pool 是未截断的全量，计数要基于它', () => {
+  const items = Array.from({ length: 9 }, (_, i) => ({ id: `a${i}`, opId: `op${i}` }))
+  const r = splitTurnArtifacts(items, items.map((x) => x.opId), 6)
+  assert.equal(r.items.length, 6)
+  assert.equal(r.pool.length, 9)
+  assert.equal(r.total, 9)
 })
 
 test('splitTurnArtifacts 命中本轮时只给本轮的，且标记 exact', () => {

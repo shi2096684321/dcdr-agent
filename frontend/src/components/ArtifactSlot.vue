@@ -32,15 +32,19 @@ import { computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import ArtifactCard from '@/components/ArtifactCard.vue'
 import { useArtifactStore } from '@/stores/artifacts'
-import { opIdsOfMessage, splitTurnArtifacts } from '@/utils/artifact'
+import { opIdsOfMessages, splitTurnArtifacts } from '@/utils/artifact'
 import { extractMessage } from '@/api/http'
 
 const emit = defineEmits(['locate'])
 
 const props = defineProps({
   sessionId: { type: String, default: '' },
-  /** 本轮最后一条消息（拿它的工具调用 opId 圈定"这一轮产出了什么"） */
-  turnMessage: { type: Object, default: null },
+  /**
+   * 本轮的全部消息（最后一条用户提问之后的每一条）。
+   * <p>不是"最后一条"：模型「写 → 看结果 → 再写」会落成两条 assistant，
+   * opId 分别挂在上面，只取末条会漏掉前半轮写的文件。
+   */
+  turnMessages: { type: Array, default: () => [] },
   /** 最多摆几张，超出走「查看全部」 */
   limit: { type: Number, default: 6 }
 })
@@ -50,14 +54,15 @@ const store = useArtifactStore()
 // 会话切换 / 首次挂载都要对齐 store；load 内部有 loaded 标记，不会重复请求
 watch(() => props.sessionId, (id) => store.setSession(id || ''), { immediate: true })
 
-const turnOpIds = computed(() => opIdsOfMessage(props.turnMessage))
+const turnOpIds = computed(() => opIdsOfMessages(props.turnMessages))
 const shown = computed(() =>
   splitTurnArtifacts(store.currentItems, turnOpIds.value, props.limit)
 )
 
+// 计数基于 pool（筛完但没截断的全量）：只数可见的 6 张会与「查看全部 N 个」自相矛盾
 const counts = computed(() => {
   const out = { added: 0, modified: 0, deleted: 0 }
-  for (const a of shown.value.items) out[a.changeType] = (out[a.changeType] || 0) + 1
+  for (const a of shown.value.pool) out[a.changeType] = (out[a.changeType] || 0) + 1
   return out
 })
 

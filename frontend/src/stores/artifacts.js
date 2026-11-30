@@ -21,11 +21,22 @@ import { splitArtifactId } from '@/utils/artifact'
  * {@link currentItems} 天然只反映当前会话，切回来也不用重拉。
  */
 export const useArtifactStore = defineStore('artifacts', () => {
-  /** sessionId → { items, loading, error, loaded } */
+  /** sessionId → { items, loading, error, loaded, pendingForce } */
   const bySession = ref({})
 
-  /** 打开的 tab（全局一个池：切会话不清空，用户可能还要对着看） */
-  const tabs = ref([])
+  /** 当前会话 id，由 ChatView 在切换会话时写入 */
+  const sessionId = ref('')
+
+  /**
+   * 打开的 tab。存 `{ id, sessionId }` 而不是纯 id。
+   *
+   * <h2>为什么不能只存 id</h2>
+   * 产物 id 是 `workspaceId::相对路径`，**不含会话**。同一空间里 A、B 两个会话都改过
+   * `a.md` 时，只存 id 就分不清这是谁的 tab —— 切到 B 之后 tab 条上还挂着它，
+   * 而 B 的清单里当然找不到，点它没反应、预览区空着。
+   * 对外仍只给当前会话的 id 列表（{@link tabs}），组件侧用法不变。
+   */
+  const allTabs = ref([])
   const activeId = ref(null)
 
   /** 抽屉是否展开 / 展示的是预览还是完整清单 */
@@ -36,11 +47,18 @@ export const useArtifactStore = defineStore('artifacts', () => {
   /** diff 排版：单列 / 左右对照 */
   const diffMode = ref('inline')
 
-  /** 已撤销的产物 id —— 撤销成功后卡片变灰划线留在原地，不能直接消失 */
-  const reverted = ref([])
+  /**
+   * 已撤销的产物 id，**按会话分桶**。
+   * <p>理由同 tab：id 跨会话可重复。共用一个数组时，A 撤销 `a.md` 会让 B 里同一个文件
+   * 也划线标「已撤销」—— 而 B 的改动其实还生效着，界面在撒谎。
+   */
+  const revertedBySession = ref({})
 
-  /** 当前会话 id，由 ChatView 在切换会话时写入 */
-  const sessionId = ref('')
+  /** 当前会话可见的 tab id 列表 */
+  const tabs = computed(() =>
+    allTabs.value.filter((t) => t.sessionId === sessionId.value).map((t) => t.id)
+  )
+  const reverted = computed(() => revertedBySession.value[sessionId.value] || [])
 
   const bucket = computed(() => bySession.value[sessionId.value] || null)
   const currentItems = computed(() => bucket.value?.items || [])
@@ -52,7 +70,9 @@ export const useArtifactStore = defineStore('artifacts', () => {
 
   function ensureBucket(id) {
     if (!bySession.value[id]) {
-      bySession.value[id] = { items: [], loading: false, error: '', loaded: false }
+      bySession.value[id] = {
+        items: [], loading: false, error: '', loaded: false, pendingForce: false
+      }
     }
     return bySession.value[id]
   }
@@ -65,7 +85,12 @@ export const useArtifactStore = defineStore('artifacts', () => {
   async function load(id, opts = {}) {
     if (!id) return
     const b = ensureBucket(id)
-    if (b.loading) return
+    if (b.loading) {
+      // 在飞的首次加载还没回来，此刻的 force 不能直接丢 —— 丢了之后 loaded 变 true，
+      // 卡片会一直停在旧数据直到下次触发。先记下来，收尾时补一次。
+      if (opts.force) b.pendingForce = true
+      return
+    }
     if (b.loaded && !opts.force) return
     b.loading = true
     b.error = ''
@@ -79,19 +104,31 @@ export const useArtifactStore = defineStore('artifacts', () => {
       b.items = []
     } finally {
       b.loading = false
+      if (b.pendingForce) {
+        b.pendingForce = false
+        load(id, { force: true })
+      }
     }
   }
 
   function setSession(id) {
-    if (sessionId.value === id) return
-    sessionId.value = id || ''
-    if (id) load(id)
+    const next = id || ''
+    if (sessionId.value === next) return
+    sessionId.value = next
+    // 选中的文件若不属于新会话，tab 条与预览区会各说各话：落到本会话最后一个 tab
+    if (!tabs.value.includes(activeId.value)) {
+      activeId.value = tabs.value[tabs.value.length - 1] || null
+    }
+    if (next) load(next)
   }
 
-  /** 打开某个产物：同 id 复用 tab，不重复开 */
+  /** 打开某个产物：同会话内同 id 复用 tab，不重复开 */
   function openArtifact(item) {
     if (!item) return
-    if (!tabs.value.includes(item.id)) tabs.value.push(item.id)
+    const sid = sessionId.value
+    if (!allTabs.value.some((t) => t.id === item.id && t.sessionId === sid)) {
+      allTabs.value.push({ id: item.id, sessionId: sid })
+    }
     activeId.value = item.id
     // 改过的文件先看"改了什么"，新建的先看"是什么"
     contentView.value = item.changeType === 'added' ? 'full' : 'diff'
@@ -100,16 +137,20 @@ export const useArtifactStore = defineStore('artifacts', () => {
   }
 
   function closeTab(id) {
-    const i = tabs.value.indexOf(id)
+    const i = allTabs.value.findIndex((t) => t.id === id && t.sessionId === sessionId.value)
     if (i < 0) return
-    tabs.value.splice(i, 1)
+    // 下标要分开算：allTabs 里混着别的会话的 tab，拿它的下标去索引"本会话列表"会错位
+    const pos = tabs.value.indexOf(id)
+    allTabs.value.splice(i, 1)
     if (activeId.value === id) {
-      activeId.value = tabs.value[Math.min(i, tabs.value.length - 1)] || null
+      const rest = tabs.value
+      activeId.value = rest[Math.min(pos, rest.length - 1)] || null
     }
   }
 
   function closeAll() {
-    tabs.value = []
+    // 只关当前会话的：别的会话的 tab 还在那儿开着，关掉等于替用户做主
+    allTabs.value = allTabs.value.filter((t) => t.sessionId !== sessionId.value)
     activeId.value = null
   }
 
@@ -123,7 +164,12 @@ export const useArtifactStore = defineStore('artifacts', () => {
   }
 
   function markReverted(id) {
-    if (id && !reverted.value.includes(id)) reverted.value.push(id)
+    if (!id) return
+    const sid = sessionId.value
+    const list = revertedBySession.value[sid] || []
+    if (!list.includes(id)) {
+      revertedBySession.value[sid] = [...list, id]
+    }
   }
 
   function isReverted(id) {

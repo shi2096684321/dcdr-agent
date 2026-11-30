@@ -15,7 +15,7 @@
     </button>
 
     <div v-if="store.open" class="ap-mask" @click.self="store.open = false">
-      <aside class="ap-panel">
+      <aside ref="panelEl" class="ap-panel" tabindex="-1">
         <header class="ap-head">
           <div>
             <h3>{{ store.mode === 'list' ? '本会话的产出' : '产物预览' }}</h3>
@@ -37,22 +37,14 @@
 
         <!-- 预览 -->
         <template v-else>
-          <div v-if="store.tabs.length" class="ap-tabs">
-            <div
-              v-for="id in store.tabs"
-              :key="id"
-              class="ap-tab"
-              :class="{ on: id === store.activeId }"
-              role="button"
-              tabindex="0"
-              @click="store.activeId = id"
-              @keydown.enter="store.activeId = id"
-            >
-              <span class="ap-tab-name">{{ nameOfId(id) }}</span>
-              <button class="ap-tab-x" type="button" aria-label="关闭标签" @click.stop="store.closeTab(id)">×</button>
-            </div>
-            <button class="ap-link ap-close-all" type="button" @click="store.closeAll()">全部关闭</button>
-          </div>
+          <ArtifactTabs
+            :ids="store.tabs"
+            :active-id="store.activeId || ''"
+            :items="store.currentItems"
+            @select="store.activeId = $event"
+            @close="store.closeTab($event)"
+            @close-all="store.closeAll()"
+          />
 
           <div v-if="store.activeItem" class="ap-toolbar">
             <span class="ap-path" :title="store.activeItem.path">{{ store.activeItem.path }}</span>
@@ -67,7 +59,15 @@
             </div>
             <span v-if="store.isReverted(store.activeItem.id)" class="ap-reverted">这次改动已撤销</span>
             <span class="ap-grow"></span>
-            <button class="ap-icon" type="button" title="下载原文件" aria-label="下载" @click="download">
+            <!-- 已删除的文件点下载必然 404，置灰比弹「下载失败」诚实 -->
+            <button
+              class="ap-icon"
+              type="button"
+              :title="store.activeItem.changeType === 'deleted' ? '文件已删除，无法下载' : '下载原文件'"
+              aria-label="下载"
+              :disabled="store.activeItem.changeType === 'deleted'"
+              @click="download"
+            >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
                    stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 4v11" /><path d="M8 11l4 4 4-4" /><path d="M5 19h14" />
@@ -98,10 +98,11 @@
 </template>
 
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import ArtifactList from '@/components/ArtifactList.vue'
 import ArtifactPreview from '@/components/ArtifactPreview.vue'
+import ArtifactTabs from '@/components/ArtifactTabs.vue'
 import { useArtifactStore } from '@/stores/artifacts'
 import { extractMessage } from '@/api/http'
 
@@ -110,6 +111,7 @@ const props = defineProps({
 })
 
 const store = useArtifactStore()
+const panelEl = ref(null)
 
 const activeCount = computed(() => store.currentItems.filter((a) => a.active).length)
 
@@ -139,9 +141,16 @@ function toggle() {
   }
 }
 
-function nameOfId(id) {
-  const hit = store.currentItems.find((a) => a.id === id)
-  return hit ? hit.name : id.split('::').pop()
+/**
+ * Esc 关闭。
+ * <p>监听挂在 document 上而不是面板元素上：抽屉打开时焦点还在输入框里，
+ * 只绑在 aside 上按 Esc 根本不会冒泡过来 —— 而那正是用户会按 Esc 的时刻。
+ */
+function onKeydown(e) {
+  if (e.key === 'Escape' && store.open) {
+    e.stopPropagation()
+    store.open = false
+  }
 }
 
 async function downloadItem(item) {
@@ -158,6 +167,22 @@ function download() {
 
 // 会话切换时对齐 store（面板常驻在输入框上方，切会话不会重新挂载）
 watch(() => props.sessionId, (id) => store.setSession(id || ''), { immediate: true })
+
+watch(
+  () => store.open,
+  async (v) => {
+    if (!v) {
+      document.removeEventListener('keydown', onKeydown)
+      return
+    }
+    document.addEventListener('keydown', onKeydown)
+    // 焦点进面板：纯键盘用户不打这一枪，Tab 得先穿过整页才够得着抽屉
+    await nextTick()
+    panelEl.value?.focus()
+  }
+)
+
+onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 
 defineExpose({
   /** 流式结束后由 ChatInputBox 调用：这一轮可能刚产出/改动过文件 */
@@ -221,6 +246,10 @@ defineExpose({
   box-shadow: var(--dcdr-shadow-pop);
 }
 
+/* 打开时把焦点移进抽屉（键盘可达性），但这圈 outline 只会在面板边缘画一整圈，
+   对"我进来了"没有提示作用，等于噪音 */
+.ap-panel:focus { outline: none; }
+
 .ap-head {
   flex: 0 0 auto;
   display: flex;
@@ -247,62 +276,6 @@ defineExpose({
 }
 
 .ap-x:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
-
-.ap-tabs {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: stretch;
-  height: 38px;
-  border-bottom: 1px solid var(--dcdr-border);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.ap-tabs::-webkit-scrollbar { display: none; }
-
-.ap-tab {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px 0 12px;
-  max-width: 200px;
-  border-right: 1px solid var(--dcdr-border);
-  color: var(--dcdr-text-2);
-  font-size: var(--dcdr-fs-xs);
-  cursor: pointer;
-  white-space: nowrap;
-  position: relative;
-}
-
-.ap-tab:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
-.ap-tab.on { background: var(--dcdr-bg-subtle); color: var(--dcdr-text-1); }
-.ap-tab.on::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2px;
-  background: var(--dcdr-accent);
-}
-
-.ap-tab-name { overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
-
-.ap-tab-x {
-  width: 17px;
-  height: 17px;
-  flex: 0 0 17px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--dcdr-text-3);
-  cursor: pointer;
-  line-height: 1;
-}
-
-.ap-tab-x:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
-
-.ap-close-all { margin-left: auto; padding: 0 10px; align-self: center; }
 
 .ap-toolbar {
   flex: 0 0 auto;
@@ -362,6 +335,8 @@ defineExpose({
 }
 
 .ap-icon:hover { background: var(--dcdr-hover); border-color: var(--dcdr-border); color: var(--dcdr-text-1); }
+.ap-icon:disabled { opacity: 0.4; cursor: default; }
+.ap-icon:disabled:hover { background: transparent; border-color: transparent; color: var(--dcdr-text-2); }
 .ap-icon svg { width: 14px; height: 14px; }
 
 .ap-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }

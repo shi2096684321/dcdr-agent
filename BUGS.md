@@ -305,6 +305,9 @@ SELECT session_id, seq, created_at FROM messages
   把 `StreamingHandle` 存进 `AtomicReference` 并在 `sink.onCancel` 里 `cancel()`；
   用 `cancelled` 记号覆盖"首个 chunk 之前就中断"（句柄还没到手）的窗口；
   `onError` 里判 `cancelled` 后只记 debug —— 关流引发的 `IOException` 不是模型故障，不能下发 error 块。
+- **补充（2026-11-30）**：中断日志补上原因。用户停止 / SSE 断开 / 同会话新请求顶替分别打 INFO；
+  各 Provider 的线程中断、调用超时、上游连接中断统一走 `ModelCallFailures` 判定，日志带 `原因=...`
+  （只记异常类型，不记可能含 URI/凭据的 message）。
 - **防复发**：`docs/11-代码地图.md` 第 7 节那条改成当前口径；改动 `stream()` 的桥接方式时，
   必须保留"下游取消 → `handle.cancel()`"这条链，否则症状是静默的（只剩账单）。
 
@@ -964,3 +967,33 @@ SELECT session_id, seq, created_at FROM messages
   配色必须同源 —— 只改容器底色会让深色连线在深底上消失。
 
 ---
+
+### [前端] 产物面板首轮验收的四个可见缺陷（2026-11-30）
+
+- **状态**：✅ 已修复（本轮提交）
+- **现象**：四个都"看得见但不报错"，鼠标用户甚至感知不到：
+  1. 点开 PDF 产物 → 预览区一片白，没有任何提示；
+  2. 纯键盘操作：Tab 到卡片上的「撤销」按回车 → **打开了预览**，撤销没发生（下载、定位同理）；
+  3. 同一空间开两个会话：A 里撤销过 `a.md`，切到 B 后 `a.md` 也显示「已撤销」，可 B 的改动还在；
+     B 的 tab 条上还挂着 A 的 tab，点了没反应；
+  4. 模型「写 3 个文件 → 看结果 → 再写 1 个」，产物区只出现后半轮的卡片，标题仍写「本轮产出」。
+- **根因**：
+  1. `/download` 刻意回 `application/octet-stream + nosniff`（防存储型 XSS，这个决定是对的），
+     前端 fetch 后直接 `createObjectURL(blob)`。**blob 的 type 仍是 octet-stream**：`<img>` 靠内容
+     嗅探碰巧能显示图片，`<iframe>` 不行 —— 浏览器把它当下载请求，内置 PDF 阅读器只认
+     `application/pdf`，于是白屏。原注释写着"所以不能直接 `<img src>`"，结论对、修复只做了一半。
+  2. 卡片是 `role="button"` + `@keydown.enter.prevent`，里面嵌着三个 `<button>`。keydown 从按钮
+     冒泡到卡片，`.prevent` 取消了按钮的默认激活（Enter/Space 触发 click）→ 按钮全是假的。
+  3. 产物 id 是 `workspaceId::相对路径`，**不含 sessionId**；而 `tabs` / `reverted` 是全局单例。
+  4. 后端把隐藏的工具消息滤掉，`toolCalls` 只挂到其后**第一条可见消息**上，所以一次提问下的多次
+     工具往返会落成多条 assistant；前端只取 `rows[last]` 的 opId，前半轮直接丢掉。
+- **修复**：blob 按扩展名重贴 MIME（`utils/artifact.js` 的 `mimeOf`）；keydown 改
+  `enter.self.prevent`；`tabs` 存 `{id, sessionId}`、`reverted` 按会话分桶；本轮改取**全部消息**
+  的 opId 并集（`turnMessagesOf` + `opIdsOfMessages`）。
+- **防复发**：
+  - blob 预览的两件事必须一起做：**带 token 取字节** + **按扩展名贴 MIME**。只做前者，PDF 静默白屏。
+  - 容器上挂 `keydown.prevent` 时，容器里有可聚焦子元素就必须加 `.self`；**修饰符顺序也是语义的一部分**，
+    `.prevent.self` 与 `.self.prevent` 行为不同（前者照样吃掉子元素）。
+  - 跨会话共享的 UI 状态，其 key 必须含会话维度 —— 否则"看起来是同一个文件"。产物 id 本身不含会话，
+    所以状态不能只按 id 存。
+  - "一轮"不等于"一条消息"：凡是按轮次聚合的东西，都要以"最后一条 user 之后的所有消息"为界。

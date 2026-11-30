@@ -203,7 +203,7 @@
         <ArtifactSlot
           v-if="!streaming && currentSessionId && rows.length"
           :session-id="currentSessionId"
-          :turn-message="rowMessage(rows[rows.length - 1])"
+          :turn-messages="turnMessages"
           @locate="onLocateArtifact"
         />
 
@@ -427,7 +427,7 @@ import WidgetFrame from '@/components/WidgetFrame.vue'
 import AskUserCard from '@/components/AskUserCard.vue'
 import ExecApprovalCard from '@/components/ExecApprovalCard.vue'
 import { pendingApprovalsOf } from '@/utils/execApproval'
-import { splitArtifactId } from '@/utils/artifact'
+import { splitArtifactId, turnMessagesOf } from '@/utils/artifact'
 import { resumeExecApproval } from '@/api/execApprovals'
 import { getPlanCapability, approvePlanStream } from '@/api/chat'
 import SpaceHomePanel from '@/components/SpaceHomePanel.vue'
@@ -1282,6 +1282,14 @@ const rows = computed(() => {
   }
   return out
 })
+
+/**
+ * 本轮 = 最后一条用户提问之后的所有消息（不是"最后一条"）。
+ * <p>工具消息被后端滤掉后，opId 只挂在它之后的第一条可见消息上，所以
+ * 「写 → 看结果 → 再写」会落成两条 assistant，只取末条会漏掉前半轮的文件。
+ * 切片本身放在 utils 里，那边有单测。
+ */
+const turnMessages = computed(() => turnMessagesOf(orderedMessages.value))
 
 /**
  * 轮次 = 用户<b>真正发起</b>的提问次数。

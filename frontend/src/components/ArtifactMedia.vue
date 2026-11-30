@@ -1,6 +1,12 @@
 <template>
   <div class="am-wrap">
-    <div v-if="loading" class="am-state">读取中…</div>
+    <!-- 不设闸门的话，一张 200MB 的 PDF 会整块进内存再转 blob。文本预览后面有后端的
+         2MB 限制挡着，二进制走 /download 是一路放行的，得在这边自己拦 -->
+    <div v-if="tooLarge" class="am-state">
+      <p>文件较大（{{ sizeText }}），不适合内联预览。<br />请下载后用本机应用打开。</p>
+    </div>
+
+    <div v-else-if="loading" class="am-state">读取中…</div>
 
     <div v-else-if="error" class="am-state am-error">
       <p>{{ error }}</p>
@@ -15,9 +21,11 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { downloadWorkspaceFile } from '@/api/workspaces'
 import { extractMessage } from '@/api/http'
+import { fmtBytes } from '@/utils/format'
+import { mimeOf } from '@/utils/artifact'
 
 /**
  * 图片 / PDF 的字节预览。
@@ -27,6 +35,11 @@ import { extractMessage } from '@/api/http'
  * 而且需要 Bearer token —— `<img src="/api/...">` 这种写法既带不上 Authorization，
  * 也不会被当成图片渲染。所以这里带 token 取字节，再 `createObjectURL`。
  *
+ * <h2>为什么拿到 blob 还要再包一层</h2>
+ * 光换 blob URL 不够：blob 的 type 仍是后端给的 `application/octet-stream`。
+ * `<img>` 靠内容嗅探碰巧能显示，`<iframe>` 不会 —— 浏览器把它当下载请求，
+ * **PDF 直接白屏**。所以按扩展名重新贴一次真实 MIME。
+ *
  * <h2>为什么要 revoke</h2>
  * objectURL 的字节会一直被持有到页面关闭。切 tab 十几次就能明显看到内存涨；
  * 卸载与换文件时必须释放，否则长会话会越用越卡。
@@ -35,13 +48,21 @@ const props = defineProps({
   workspaceId: { type: String, required: true },
   path: { type: String, required: true },
   /** image | pdf */
-  kind: { type: String, default: 'image' }
+  kind: { type: String, default: 'image' },
+  /** 后端给的文件字节数，超过闸门就不取内容 */
+  bytes: { type: Number, default: 0 }
 })
+
+/** 内联预览的体积上限。超过它，取进内存的代价已经大过"看一眼"的收益 */
+const MAX_INLINE_BYTES = 32 * 1024 * 1024
 
 const url = ref('')
 const loading = ref(false)
 const error = ref('')
 let serial = 0
+
+const tooLarge = computed(() => props.bytes > MAX_INLINE_BYTES)
+const sizeText = computed(() => fmtBytes(props.bytes) || '未知大小')
 
 function release() {
   if (url.value) {
@@ -53,14 +74,15 @@ function release() {
 async function load() {
   release()
   error.value = ''
-  if (!props.workspaceId || !props.path) return
+  if (!props.workspaceId || !props.path || tooLarge.value) return
   const mine = ++serial
   loading.value = true
   try {
     const { blob } = await downloadWorkspaceFile(props.workspaceId, props.path)
     // 并发保护：快速切 tab 时，后发起的请求可能先回来，旧结果不能覆盖新结果
     if (mine !== serial) return
-    url.value = URL.createObjectURL(blob)
+    const type = mimeOf(props.path) || blob.type
+    url.value = URL.createObjectURL(new Blob([blob], { type }))
   } catch (e) {
     if (mine !== serial) return
     error.value = extractMessage(e) || '读取文件失败'
@@ -73,7 +95,7 @@ function reload() {
   load()
 }
 
-watch(() => [props.workspaceId, props.path, props.kind], load, { immediate: true })
+watch(() => [props.workspaceId, props.path, props.kind, props.bytes], load, { immediate: true })
 
 onBeforeUnmount(() => {
   serial++

@@ -1,4 +1,8 @@
 <template>
+  <!-- .self 不能省：卡片里还有撤销/定位/下载三个按钮，keydown 会从按钮冒泡上来。
+       不带 .self 的 .prevent 会吃掉按钮的默认激活（Enter/Space 触发 click），
+       结果「Tab 到撤销按回车」= 打开了预览 —— 纯键盘用户看到的按钮全是假的。
+       修饰符顺序也不能反：写成 .prevent.self 时 preventDefault 会先执行，照样吃掉按钮 -->
   <div
     class="ac-card"
     :class="{
@@ -10,8 +14,8 @@
     tabindex="0"
     :aria-label="`打开 ${item.name}`"
     @click="$emit('select', item)"
-    @keydown.enter.prevent="$emit('select', item)"
-    @keydown.space.prevent="$emit('select', item)"
+    @keydown.enter.self.prevent="$emit('select', item)"
+    @keydown.space.self.prevent="$emit('select', item)"
   >
     <span class="ac-ico" :style="{ '--tone': tone }">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
@@ -56,7 +60,14 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
              stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a1 1 0 011-1h5l2 2h8a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1z" /></svg>
       </button>
-      <button type="button" title="下载" aria-label="下载" @click.stop="$emit('download', item)">
+      <!-- 已删除的文件点下载必然 404：置灰，比点下去弹「下载失败」诚实 -->
+      <button
+        type="button"
+        :title="item.changeType === 'deleted' ? '文件已删除，无法下载' : '下载'"
+        aria-label="下载"
+        :disabled="item.changeType === 'deleted'"
+        @click.stop="$emit('download', item)"
+      >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
              stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11" /><path d="M8 11l4 4 4-4" /><path d="M5 19h14" /></svg>
       </button>
@@ -178,5 +189,7 @@ const sizeText = computed(() => fmtBytes(props.item.bytes) || '—')
 }
 
 .ac-acts button:hover { color: var(--dcdr-text-1); border-color: var(--dcdr-border-strong); }
+.ac-acts button:disabled { opacity: 0.4; cursor: default; }
+.ac-acts button:disabled:hover { color: var(--dcdr-text-2); border-color: var(--dcdr-border); }
 .ac-acts svg { width: 13px; height: 13px; }
 </style>

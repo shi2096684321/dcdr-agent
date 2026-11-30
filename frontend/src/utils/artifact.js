@@ -89,6 +89,27 @@ export function kindOf(path) {
   return KIND_BY_EXT[extOf(path)] || 'file'
 }
 
+/** 需要内联渲染的格式 → 真实 MIME。其余类型不必列：它们本来就走"下载" */
+const MIME_BY_EXT = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+  webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp',
+  ico: 'image/x-icon', avif: 'image/avif',
+  pdf: 'application/pdf'
+}
+
+/**
+ * 内联预览用的 MIME。
+ *
+ * <h2>为什么必须自己算一遍</h2>
+ * 后端 `/download` 一律回 `application/octet-stream`（防存储型 XSS，这个决定是对的），
+ * 但 `<iframe src=blobURL>` 拿到 octet-stream 会当成下载请求、**PDF 直接白屏** ——
+ * 浏览器内置 PDF 阅读器只认 `application/pdf`。`<img>` 碰巧靠内容嗅探能显示，
+ * 让人误以为"换了 blob URL 就够了"。
+ */
+export function mimeOf(path) {
+  return MIME_BY_EXT[extOf(path)] || ''
+}
+
 export function metaOf(kind) {
   return KIND_META[kind] || KIND_META.file
 }
@@ -141,6 +162,43 @@ export function opIdsOfMessage(msg) {
 }
 
 /**
+ * 一轮里所有消息的 opId 并集。
+ * <p>一轮不等于一条消息：模型「写文件 → 看结果 → 再写文件」会落成两条 assistant 消息，
+ * opId 分别挂在各自的 `toolInvocations` 上（后端把隐藏的工具消息攒到其后第一条可见消息）。
+ * 只取最后一条 = 漏掉前半轮写的文件，而且 {@link splitTurnArtifacts} 还会理直气壮地
+ * 标「本轮产出」—— 少几张卡比标错更难发现。
+ */
+export function opIdsOfMessages(list) {
+  const out = []
+  for (const msg of Array.isArray(list) ? list : []) {
+    for (const id of opIdsOfMessage(msg)) {
+      if (!out.includes(id)) out.push(id)
+    }
+  }
+  return out
+}
+
+/**
+ * 一轮的全部消息 = 最后一条用户提问之后的所有消息。
+ *
+ * <h2>为什么不是"最后一条消息"</h2>
+ * 隐藏的工具消息被后端滤掉后，opId 只挂在它之后的第一条可见消息上。于是模型
+ * 「写文件 → 看结果 → 再写文件」会落成<b>两条</b> assistant 消息，opId 分别挂在上面。
+ * 只取末条会漏掉前半轮写的文件，而卡片区照样标「本轮产出」—— 少几张卡比标错更难发现。
+ *
+ * <h2>为什么要用原始消息列表而不是合并后的 row</h2>
+ * row 会把提问轮合并、跳过若干条，取并集时以原始顺序为准更不容易漏。
+ */
+export function turnMessagesOf(list) {
+  const all = Array.isArray(list) ? list : []
+  let start = -1
+  for (let i = all.length - 1; i >= 0; i--) {
+    if (all[i]?.role === 'user') { start = i; break }
+  }
+  return all.slice(start + 1)
+}
+
+/**
  * 按「本轮操作」筛产物。
  * <p>筛不到（老会话没回填 opId、或产物来自 exec 命令）就退回全量 —— 展示多了比展示空了强，
  * 但调用方要把标题从「本轮产出」换成「本会话产出」，否则是在骗人。
@@ -151,5 +209,7 @@ export function splitTurnArtifacts(items, opIds, limit = 6) {
   const matched = ids.length ? list.filter((a) => ids.includes(a.opId)) : []
   const exact = matched.length > 0
   const pool = exact ? matched : list
-  return { exact, items: pool.slice(0, limit), total: pool.length }
+  // pool 是"筛完但没截断"的全量：头部计数必须基于它，
+  // 否则只数可见的 6 张，与右边「查看全部 10 个」自相矛盾
+  return { exact, items: pool.slice(0, limit), pool, total: pool.length }
 }

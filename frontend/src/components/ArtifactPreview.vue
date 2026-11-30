@@ -41,6 +41,7 @@
         :workspace-id="workspaceId"
         :path="item.path"
         :kind="mediaKind"
+        :bytes="item.bytes || 0"
       />
 
       <!-- HTML：srcdoc + sandbox，不给 allow-same-origin，脚本跑在 opaque origin 里。
