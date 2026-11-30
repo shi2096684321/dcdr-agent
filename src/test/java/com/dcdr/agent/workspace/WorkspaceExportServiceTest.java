@@ -61,7 +61,8 @@ class WorkspaceExportServiceTest {
 
     private WorkspaceExportService service() {
         WorkspaceJournal journal = journal();
-        WorkspaceArtifactService artifacts = new WorkspaceArtifactService(journal, sessions);
+        WorkspaceArtifactService artifacts = new WorkspaceArtifactService(journal, sessions,
+                mock(WorkspaceChangeService.class));
         return new WorkspaceExportService(resolver, properties, artifacts);
     }
 
@@ -218,7 +219,7 @@ class WorkspaceExportServiceTest {
         journal.commit(ws, "s1", op, "done");
 
         WorkspaceExportService svc = new WorkspaceExportService(resolver, properties,
-                new WorkspaceArtifactService(journal, sessions));
+                new WorkspaceArtifactService(journal, sessions, mock(WorkspaceChangeService.class)));
         WorkspaceExportService.Archive archive = svc.pack(ws, List.of(), 30);
         try {
             assertEquals(List.of("out.txt"), new ArrayList<>(readZip(archive.file()).keySet()));

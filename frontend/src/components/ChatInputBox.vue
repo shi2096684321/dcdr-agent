@@ -56,6 +56,8 @@
                         @created="$emit('workspace-created', $event)" />
         <!-- 变更面板: 模型改完文件后, 用户必须能看清"改了什么"并一键退回 -->
         <WorkspaceChangePanel ref="changePanelRef" :session-id="sessionId" @changed="$emit('changed')" />
+        <!-- 产物面板: 看"产出了什么"。与变更面板分工 —— 那边管撤不撤, 这边管长什么样 -->
+        <ArtifactPanel ref="artifactPanelRef" :session-id="sessionId" />
         <!-- 命令输出留存(V4.0 批 2): 回灌给模型的输出是截断的, 完整版在这里查 -->
         <ExecOutputPanel ref="execOutputRef" :session-id="sessionId" />
       </div>
@@ -144,6 +146,7 @@ import AgentContextPicker from '@/components/AgentContextPicker.vue'
 import ModelPicker from '@/components/ModelPicker.vue'
 import WorkspaceBadge from '@/components/WorkspaceBadge.vue'
 import WorkspaceChangePanel from '@/components/WorkspaceChangePanel.vue'
+import ArtifactPanel from '@/components/ArtifactPanel.vue'
 import ExecOutputPanel from '@/components/ExecOutputPanel.vue'
 import ContextUsageRing from '@/components/ContextUsageRing.vue'
 import TodoProgress from '@/components/TodoProgress.vue'
@@ -214,6 +217,7 @@ const inputEl = ref(null)
 const fileInput = ref(null)
 const changePanelRef = ref(null)
 const execOutputRef = ref(null)
+const artifactPanelRef = ref(null)
 
 /** 附件预览只需判断是不是图片(视频走默认图标) */
 const isImage = (file) => !!file?.file?.type?.startsWith('image/')
@@ -275,6 +279,7 @@ defineExpose({
   refreshPanels() {
     changePanelRef.value?.refresh()
     execOutputRef.value?.refresh()
+    artifactPanelRef.value?.refresh()
   }
 })
 </script>

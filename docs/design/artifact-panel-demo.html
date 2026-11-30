@@ -1,0 +1,1831 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>产物面板 · 设计稿 demo</title>
+<style>
+/* ============================================================
+   产物面板 demo —— 只用于评审效果，不是生产代码。
+   配色/圆角/字号全部照抄 frontend/src/styles/theme.css 的 --dcdr-* 令牌，
+   评审时看到的明暗两种观感与实际产品一致。
+   ============================================================ */
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #06070f;
+  --bg-subtle: #0a0d17;
+  --surface: #10141f;
+  --surface-2: #171c2a;
+  --surface-faint: rgba(255, 255, 255, 0.025);
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-1: #f2f6ff;
+  --text-2: #9aa5bf;
+  --text-3: #818da8;
+  --accent: #2ea7ff;
+  --accent-2: #9381ff;
+  --accent-wash: rgba(46, 167, 255, 0.16);
+  --accent-line: rgba(46, 167, 255, 0.42);
+  --success: #13ddc4;
+  --warning: #fbbf24;
+  --danger: #ff8fa3;
+  --hover: rgba(255, 255, 255, 0.05);
+  --active: rgba(46, 167, 255, 0.12);
+  --shadow-card: 0 1px 0 rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.35);
+  --shadow-pop: 0 20px 60px rgba(0, 0, 0, 0.55);
+  --paper: #ffffff;
+  --paper-ink: #1b1f2a;
+  --scroll-thumb: rgba(255, 255, 255, 0.14);
+  /* 代码/diff 块恒为深底（浅色主题也一样）—— 与 theme.css 的 --dcdr-code-* 同口径 */
+  --code-bg: #0b101c;
+  --code-bar: #111827;
+  --code-fg: #dbe4f5;
+  --code-dim: #8fa3c8;
+  --code-border: rgba(255, 255, 255, 0.1);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f6f8fc;
+  --bg-subtle: #eef2f8;
+  --surface: #ffffff;
+  --surface-2: #fbfcfe;
+  --surface-faint: rgba(11, 18, 32, 0.03);
+  --border: rgba(11, 18, 32, 0.1);
+  --border-strong: rgba(11, 18, 32, 0.18);
+  --text-1: #10131c;
+  --text-2: #454e61;
+  --text-3: #5f6a80;
+  --accent: #0864bd;
+  --accent-2: #5b45cf;
+  --accent-wash: rgba(8, 100, 189, 0.1);
+  --accent-line: rgba(8, 100, 189, 0.38);
+  --success: #067a55;
+  --warning: #8f5f06;
+  --danger: #c22c45;
+  --hover: rgba(11, 18, 32, 0.045);
+  --active: rgba(10, 114, 214, 0.1);
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.06), 0 8px 24px rgba(16, 24, 40, 0.06);
+  --shadow-pop: 0 20px 48px rgba(16, 24, 40, 0.16);
+  --paper: #ffffff;
+  --paper-ink: #1b1f2a;
+  --scroll-thumb: rgba(11, 18, 32, 0.16);
+  --code-bg: #0b101c;
+  --code-bar: #111827;
+  --code-fg: #dbe4f5;
+  --code-dim: #8fa3c8;
+  --code-border: rgba(255, 255, 255, 0.1);
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text-1);
+  font-family: 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Source Han Sans SC',
+               'Microsoft YaHei', system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono {
+  font-family: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+  font-variant-ligatures: none;
+}
+
+/* ---------------------------------- 外壳 ---------------------------------- */
+
+.app { display: flex; flex-direction: column; height: 100%; }
+
+.topbar {
+  height: 52px;
+  flex: 0 0 52px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.brand { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 500; }
+
+.brand-mark {
+  width: 22px; height: 22px; border-radius: 7px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  display: grid; place-items: center;
+  color: #fff; font-size: 11px; font-weight: 500;
+}
+
+.crumb { color: var(--text-3); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.crumb b { color: var(--text-2); font-weight: 400; }
+
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+.ghost-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: color 180ms, background-color 180ms, border-color 180ms;
+}
+
+.ghost-btn:hover { color: var(--text-1); background: var(--hover); border-color: var(--border-strong); }
+.ghost-btn.on { color: var(--accent); border-color: var(--accent-line); background: var(--active); }
+
+.badge-draft {
+  font-size: 11px;
+  color: var(--text-3);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+/* ---------------------------------- 舞台 ---------------------------------- */
+
+.stage { flex: 1; display: flex; min-height: 0; }
+
+.chat {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 26px 28px 60px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+.chat-inner { max-width: 720px; margin: 0 auto; }
+
+.turn { margin-bottom: 26px; }
+
+.turn-user { display: flex; justify-content: flex-end; }
+
+.bubble-user {
+  max-width: 82%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 14px 14px 4px 14px;
+  padding: 10px 14px;
+  color: var(--text-1);
+}
+
+.turn-role {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 11px; color: var(--text-3); margin-bottom: 8px;
+}
+
+.turn-role .dot {
+  width: 18px; height: 18px; border-radius: 6px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  display: grid; place-items: center; color: #fff; font-size: 9px;
+}
+
+.body-text { color: var(--text-1); }
+.body-text p { margin: 0 0 10px; }
+.body-text p:last-child { margin-bottom: 0; }
+.body-text .dim { color: var(--text-2); }
+
+/* 思考时间线：只画 3 步，够说明"工具步与产物卡是同一条因果链" */
+.trace {
+  border-left: 1px solid var(--border);
+  margin: 0 0 12px 9px;
+  padding: 2px 0 2px 14px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+
+.trace-row {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 11px; color: var(--text-3);
+}
+
+.trace-row .tick {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--text-3); margin-left: -20px;
+  box-shadow: 0 0 0 3px var(--bg);
+}
+
+.trace-row.done .tick { background: var(--success); }
+.trace-row .tname { color: var(--text-2); font-family: 'JetBrains Mono', Consolas, monospace; }
+.trace-row .tres { color: var(--text-3); }
+
+/* ------------------------- 内联产物卡片区（本体） ------------------------- */
+
+.slot {
+  container-type: inline-size;
+  margin-top: 16px;
+}
+
+.slot-head {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 9px;
+  font-size: 12px; color: var(--text-2);
+}
+
+.slot-head .count {
+  font-size: 11px;
+  color: var(--text-3);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 7px;
+  line-height: 17px;
+}
+
+.slot-head .grow { flex: 1; }
+
+.slot-more {
+  border: 0; background: transparent;
+  color: var(--accent);
+  font-size: 12px; font-family: inherit;
+  cursor: pointer; padding: 2px 4px; border-radius: 6px;
+}
+.slot-more:hover { background: var(--active); }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+@container (max-width: 470px) {
+  .grid { grid-template-columns: 1fr; }
+}
+
+.card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 62px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 180ms, background-color 180ms, transform 180ms;
+  outline: none;
+}
+
+.card:hover { border-color: var(--border-strong); background: var(--surface-2); }
+.card:focus-visible { border-color: var(--accent-line); }
+.card.active { border-color: var(--accent-line); background: var(--active); }
+
+/* 左侧竖条：选中态的第二重信号，不只靠底色（深色下底色差异很小） */
+.card.active::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 12px; bottom: 12px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.card-ico {
+  flex: 0 0 34px;
+  width: 34px; height: 34px;
+  border-radius: 9px;
+  display: grid; place-items: center;
+  color: var(--c, var(--accent));
+  background: color-mix(in srgb, var(--c, var(--accent)) 14%, transparent);
+}
+
+.card-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+
+.card-name {
+  font-size: 12.5px;
+  color: var(--text-1);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.card-meta {
+  font-size: 10.5px;
+  color: var(--text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.card-acts {
+  position: absolute;
+  top: 6px; right: 6px;
+  display: flex; gap: 2px;
+  opacity: 0;
+  transition: opacity 160ms;
+  z-index: 3;
+}
+
+.card:hover .card-acts,
+.card:focus-within .card-acts { opacity: 1; }
+
+.card-acts button {
+  width: 22px; height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-2);
+  display: grid; place-items: center;
+  cursor: pointer;
+  padding: 0;
+}
+.card-acts button:hover { color: var(--text-1); border-color: var(--border-strong); }
+
+/* 卡片主热区：铺满整卡，保证点哪都能开；动作条 z-index 更高所以不被吃掉 */
+.card-main {
+  position: absolute; inset: 0;
+  border-radius: 12px;
+  z-index: 2;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+/* ------------------------------- 右侧面板 ------------------------------- */
+
+.panel {
+  /* 用 clamp 而不是固定 660：预览面板被拖窄时对话列不能被挤死 */
+  flex: 0 0 clamp(380px, 46vw, 660px);
+  border-left: 1px solid var(--border);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.panel.collapsed { display: none; }
+
+.tabbar {
+  flex: 0 0 auto;
+  display: flex; align-items: stretch;
+  height: 42px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-faint);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabbar::-webkit-scrollbar { display: none; }
+
+.tab {
+  display: flex; align-items: center; gap: 7px;
+  padding: 0 10px 0 12px;
+  max-width: 210px;
+  border: 0;
+  border-right: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  position: relative;
+  white-space: nowrap;
+}
+
+.tab:hover { background: var(--hover); color: var(--text-1); }
+
+.tab.active {
+  background: var(--bg-subtle);
+  color: var(--text-1);
+}
+
+.tab.active::after {
+  content: '';
+  position: absolute; left: 0; right: 0; bottom: -1px;
+  height: 2px; background: var(--accent);
+}
+
+.tab .tab-name { overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+
+.tab .tab-x {
+  width: 17px; height: 17px;
+  border: 0; border-radius: 5px;
+  background: transparent; color: var(--text-3);
+  display: grid; place-items: center; cursor: pointer; padding: 0;
+  flex: 0 0 17px;
+}
+.tab .tab-x:hover { background: var(--hover); color: var(--text-1); }
+
+.tabbar-tail { margin-left: auto; display: flex; align-items: center; padding: 0 8px; flex: 0 0 auto; border-left: 1px solid var(--border); }
+
+.tab-close-all {
+  border: 0; background: transparent;
+  color: var(--text-3); font-size: 11px; font-family: inherit;
+  padding: 3px 6px; border-radius: 6px; cursor: pointer;
+}
+.tab-close-all:hover { color: var(--text-1); background: var(--hover); }
+
+.panel-bar {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-3);
+  background: var(--bg-subtle);
+}
+
+.path-sep { opacity: 0.45; }
+.path-file { color: var(--text-2); }
+
+.panel-bar .grow { flex: 1; }
+
+.icon-btn {
+  width: 26px; height: 26px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-2);
+  display: grid; place-items: center; cursor: pointer; padding: 0;
+}
+.icon-btn:hover { background: var(--hover); color: var(--text-1); border-color: var(--border); }
+
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+  /* 让预览器撑满面板高度：diff 的深色底、图片的居中、空态都靠它，
+     否则内容短的时候面板下方会留一条突兀的浅色 */
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+.panel-body > * { flex: 1 0 auto; }
+
+/* ------------------------------- 预览：markdown ------------------------------- */
+
+.md { padding: 26px 32px 60px; max-width: 620px; }
+
+.md h1 { font-size: 20px; font-weight: 500; margin: 0 0 4px; }
+.md .md-sub { color: var(--text-3); font-size: 11.5px; margin-bottom: 18px; }
+.md h2 {
+  font-size: 14px; font-weight: 500; margin: 22px 0 8px;
+  padding-bottom: 6px; border-bottom: 1px solid var(--border);
+}
+.md p { margin: 0 0 10px; color: var(--text-1); }
+.md ul { margin: 0 0 10px; padding-left: 18px; color: var(--text-1); }
+.md li { margin-bottom: 4px; }
+.md table { border-collapse: collapse; width: 100%; margin: 10px 0 14px; font-size: 12px; }
+.md th, .md td { border: 1px solid var(--border); padding: 6px 9px; text-align: left; }
+.md th { background: var(--surface-faint); color: var(--text-2); font-weight: 400; }
+.md td.num { text-align: right; font-family: 'JetBrains Mono', Consolas, monospace; }
+.md code {
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 11.5px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+.md pre {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 10px 0 14px;
+}
+.md pre code { background: none; border: 0; padding: 0; font-size: 11.5px; line-height: 1.7; }
+
+/* -------------------------------- 预览：代码 -------------------------------- */
+
+.code-wrap { display: flex; font-family: 'JetBrains Mono', Consolas, monospace; font-size: 12px; line-height: 1.85; }
+
+.gutter {
+  flex: 0 0 46px;
+  padding: 16px 8px 40px 0;
+  text-align: right;
+  color: var(--text-3);
+  opacity: 0.65;
+  user-select: none;
+  border-right: 1px solid var(--border);
+}
+
+.code { padding: 16px 20px 40px; overflow-x: auto; flex: 1; white-space: pre; }
+.k { color: var(--accent-2); }
+.s { color: var(--success); }
+.c { color: var(--text-3); font-style: italic; }
+.f { color: var(--accent); }
+.n { color: var(--warning); }
+
+/* -------------------------- 预览：图片 / PDF / 表格 -------------------------- */
+
+.img-stage {
+  display: grid; place-items: center;
+  padding: 28px;
+  min-height: 100%;
+}
+
+.img-frame {
+  max-width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--paper);
+  padding: 18px;
+  box-shadow: var(--shadow-card);
+}
+
+.img-cap { font-size: 11px; color: var(--text-3); text-align: center; margin-top: 12px; }
+
+.pdf-stage { padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+
+.pdf-page {
+  width: 430px;
+  min-height: 560px;
+  background: var(--paper);
+  color: var(--paper-ink);
+  border-radius: 3px;
+  box-shadow: var(--shadow-card);
+  padding: 42px 44px;
+}
+
+.pdf-page h3 { font-size: 15px; margin: 0 0 3px; color: #10131c; font-weight: 500; }
+.pdf-page .pdf-meta { font-size: 10px; color: #6b7280; margin-bottom: 22px; }
+.pdf-line { height: 7px; border-radius: 3px; background: #e5e7eb; margin-bottom: 9px; }
+.pdf-line.w80 { width: 80%; }
+.pdf-line.w60 { width: 60%; }
+.pdf-line.w40 { width: 40%; }
+.pdf-block { height: 96px; border-radius: 6px; background: #f1f3f7; margin: 16px 0 18px; }
+.pdf-pager { font-size: 11px; color: var(--text-3); }
+
+.sheet-stage { padding: 18px; }
+
+.sheet {
+  border-collapse: collapse;
+  font-size: 11.5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.sheet th, .sheet td {
+  border: 1px solid var(--border);
+  padding: 5px 12px;
+  white-space: nowrap;
+}
+
+.sheet th { background: var(--surface-2); color: var(--text-2); font-weight: 400; }
+.sheet td.num { text-align: right; font-family: 'JetBrains Mono', Consolas, monospace; }
+.sheet tr:nth-child(even) td { background: var(--surface-faint); }
+
+/* ----------------------------- 预览：HTML 模拟 ----------------------------- */
+
+.html-stage { padding: 16px; }
+
+.mini-browser {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.mini-chrome {
+  display: flex; align-items: center; gap: 5px;
+  height: 30px; padding: 0 10px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.mini-chrome i { width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); }
+.mini-url {
+  margin-left: 8px; flex: 1;
+  font-size: 10.5px; color: var(--text-3);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 8px;
+}
+
+.mini-page { padding: 30px 28px 36px; color: var(--paper-ink); }
+.mini-page .mp-eyebrow { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #0864bd; }
+.mini-page h4 { font-size: 19px; margin: 8px 0 6px; font-weight: 500; color: #10131c; }
+.mini-page p { font-size: 11.5px; color: #4b5563; margin: 0 0 16px; max-width: 340px; }
+.mini-page .mp-btn {
+  display: inline-block; font-size: 11px; padding: 7px 14px; border-radius: 7px;
+  background: #0864bd; color: #fff;
+}
+.mini-page .mp-cards { display: flex; gap: 10px; margin-top: 20px; }
+.mini-page .mp-card {
+  flex: 1; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px;
+  font-size: 10.5px; color: #4b5563;
+}
+.mini-page .mp-card b { display: block; color: #10131c; font-size: 11.5px; font-weight: 500; margin-bottom: 3px; }
+
+/* --------------------------------- 兜底态 --------------------------------- */
+
+.fallback {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px;
+  min-height: 100%;
+  padding: 40px;
+  text-align: center;
+}
+
+.fallback-ico {
+  width: 52px; height: 52px; border-radius: 14px;
+  display: grid; place-items: center;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-3);
+}
+
+.fallback h3 { font-size: 14px; font-weight: 500; margin: 0; }
+.fallback p { font-size: 12px; color: var(--text-3); margin: 0; max-width: 320px; }
+
+.btn-solid {
+  height: 30px; padding: 0 14px;
+  border-radius: 8px; border: 1px solid var(--accent-line);
+  background: var(--accent-wash); color: var(--accent);
+  font-size: 12px; font-family: inherit; cursor: pointer;
+}
+.btn-solid:hover { background: var(--active); }
+
+/* -------------------------------- 列表视图 -------------------------------- */
+
+.list-head {
+  padding: 14px 16px 10px;
+  display: flex; align-items: center; gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.search {
+  flex: 1;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-1);
+  font-size: 12px;
+  font-family: inherit;
+  padding: 0 10px;
+}
+.search::placeholder { color: var(--text-3); }
+.search:focus { outline: none; border-color: var(--accent-line); }
+
+.chips { display: flex; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+
+.chip {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 11.5px; font-family: inherit;
+  border-radius: 999px; padding: 2px 10px; cursor: pointer;
+}
+.chip.on { color: var(--accent); border-color: var(--accent-line); background: var(--active); }
+
+.rows { padding: 6px 8px 24px; }
+
+.row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.row:hover { background: var(--hover); }
+.row.active { background: var(--active); }
+
+.row .card-ico { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px; }
+.row-name { flex: 1; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-path { font-size: 10.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-size { font-size: 11px; color: var(--text-3); flex: 0 0 auto; text-align: right; }
+.row-size.size { min-width: 54px; }
+.row-size.time { min-width: 40px; }
+
+.opened-tag {
+  font-size: 10px; color: var(--accent);
+  border: 1px solid var(--accent-line);
+  border-radius: 999px; padding: 0 6px; line-height: 15px;
+}
+
+/* --------------------------------- 空态 --------------------------------- */
+
+.empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; height: 100%; padding: 40px; text-align: center;
+  color: var(--text-3);
+}
+.empty h3 { font-size: 13px; font-weight: 400; color: var(--text-2); margin: 0; }
+.empty p { font-size: 12px; margin: 0; max-width: 260px; }
+
+/* --------------------------------- toast --------------------------------- */
+
+.toast {
+  position: fixed;
+  right: 22px; bottom: 22px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-size: 12px;
+  color: var(--text-1);
+  box-shadow: var(--shadow-pop);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 200ms, transform 200ms;
+  pointer-events: none;
+  z-index: 10;
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+
+/* 演示时的高亮脉冲 */
+@keyframes pulse {
+  0%, 100% { border-color: var(--border); }
+  50% { border-color: var(--accent); }
+}
+.card.spotlight { animation: pulse 700ms ease-in-out 2; }
+
+/* -------------------------------- 预览：diff -------------------------------- */
+/* 与 WorkspaceChangePanel 保持同一套约定：代码块恒为深底（浅色主题也是），
+   增绿删红同时叠加 12% 底色 —— 颜色之外还有底色，不只靠色相区分。 */
+
+.diff-wrap {
+  background: var(--code-bg);
+  color: var(--code-fg);
+  min-height: 100%;
+}
+
+.dl {
+  border-collapse: collapse;
+  min-width: 100%;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.75;
+}
+
+.dl td { padding: 0 8px; white-space: pre; vertical-align: top; }
+
+.dl .ln {
+  width: 1%;
+  color: var(--code-dim);
+  text-align: right;
+  user-select: none;
+  white-space: nowrap;
+  border-right: 1px solid var(--code-border);
+  padding: 0 7px;
+}
+
+.dl .ln-r { border-left: 1px solid var(--code-border); }
+
+.dl .sign { display: inline-block; width: 1.1em; color: var(--code-dim); }
+.dl .code { padding-left: 3px; }
+
+.dl .r-add .code,
+.dl .code.c-add {
+  color: #6ee7a8;
+  background: rgba(110, 231, 168, 0.12);
+}
+.dl .r-del .code,
+.dl .code.c-del {
+  color: #ff9db0;
+  background: rgba(255, 157, 176, 0.12);
+}
+.dl .r-add .sign { color: #6ee7a8; }
+.dl .r-del .sign { color: #ff9db0; }
+
+/* 折叠条要允许折行：diff 正文是 white-space: pre（保留缩进），这行不该跟着 pre 排版 */
+.dl .skip-row td {
+  white-space: normal;
+  background: #141b2b;
+  color: var(--code-dim);
+  font-size: 11px;
+  text-align: center;
+  cursor: pointer;
+  padding: 3px 8px;
+  border-top: 1px solid var(--code-border);
+  border-bottom: 1px solid var(--code-border);
+}
+.dl .skip-row td:hover { color: #7cc4ff; background: #1a2438; }
+
+.diff-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--code-border);
+  background: var(--code-bar);
+  font-size: 11px;
+  color: var(--code-dim);
+}
+
+.diff-foot .warn { color: var(--warning); }
+.diff-foot .grow { flex: 1; }
+
+/* 视图切换：改动 / 全文 */
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+  height: 24px;
+}
+
+.seg button {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11px;
+  font-family: inherit;
+  padding: 0 9px;
+  cursor: pointer;
+}
+
+.seg button.on { background: var(--active); color: var(--accent); }
+.seg button:disabled { color: var(--text-3); opacity: 0.45; cursor: default; }
+
+/* 卡片上的改动计数：+N 绿 / −M 红 */
+.d-add { color: var(--success); }
+.d-del { color: var(--danger); }
+.d-dim { color: var(--text-3); }
+
+.card.deleted .card-name { text-decoration: line-through; opacity: 0.72; }
+.card.reverted { opacity: 0.6; }
+.card.reverted .card-name { text-decoration: line-through; }
+
+.bin-note {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; min-height: 100%; padding: 40px; text-align: center;
+}
+.bin-note h3 { font-size: 13px; font-weight: 400; color: var(--text-2); margin: 0; }
+.bin-note p { font-size: 12px; color: var(--text-3); margin: 0; max-width: 330px; }
+
+/* ------------------------------ 窄屏适配 ------------------------------ */
+
+@media (max-width: 1100px) {
+  .badge-draft { display: none; }
+  .chat { padding: 20px 18px 48px; }
+}
+
+@media (max-width: 900px) {
+  .crumb { display: none; }
+  .chat { padding: 16px 14px 40px; }
+  .panel-bar .icon-btn:not(:first-of-type) { display: none; }
+}
+
+/* 空间实在不够时，面板改为浮层压在对话之上 —— 与产品里抽屉的行为一致 */
+@media (max-width: 680px) {
+  .stage { position: relative; }
+  .panel {
+    position: absolute;
+    top: 0; right: 0; bottom: 0;
+    width: 100%;
+    max-width: 460px;
+    flex: none;
+    box-shadow: var(--shadow-pop);
+    z-index: 5;
+  }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">D</span>
+      <span>产物面板</span>
+    </div>
+    <div class="crumb">
+      空间 <b>Q4 竞品分析</b> <span class="path-sep">/</span> 会话 <b>季度报告生成</b>
+    </div>
+    <div class="topbar-right">
+      <span class="badge-draft">设计稿 · 数据为演示</span>
+      <button class="ghost-btn" id="btnTheme" type="button">浅色</button>
+      <button class="ghost-btn" id="btnDemo" type="button">演示一遍</button>
+      <button class="ghost-btn" id="btnReset" type="button">重置</button>
+    </div>
+  </header>
+
+  <main class="stage">
+
+    <section class="chat">
+      <div class="chat-inner">
+
+        <div class="turn turn-user">
+          <div class="bubble-user">
+            把这次竞品调研整理成一份 Q4 报告，顺便把趋势图画出来，再打包一个官网落地页。
+          </div>
+        </div>
+
+        <div class="turn">
+          <div class="turn-role">
+            <span class="dot">D</span><span>DCDR</span>
+          </div>
+
+          <div class="trace">
+            <div class="trace-row done"><span class="tick"></span>
+              <span class="tname">workspace_write</span>
+              <span class="tres">report/2026Q4-竞品分析.md · 12.4 KB</span>
+            </div>
+            <div class="trace-row done"><span class="tick"></span>
+              <span class="tname">workspace_edit</span>
+              <span class="tres">agent/orchestrator.py · +12 −4</span>
+            </div>
+            <div class="trace-row done"><span class="tick"></span>
+              <span class="tname">workspace_write</span>
+              <span class="tres">report/trend.png · 184 KB</span>
+            </div>
+            <div class="trace-row done"><span class="tick"></span>
+              <span class="tname">workspace_exec</span>
+              <span class="tres">python analysis/pipeline.py → exit 0</span>
+            </div>
+          </div>
+
+          <div class="body-text">
+            <p>报告已经写好了：正文明细在 Markdown 里，趋势图是脚本跑完后落盘的 PNG，另外按你的要求生成了一版落地页。</p>
+            <p class="dim">顺手把 <code>orchestrator.py</code> 里漏掉的审计记录补上了（+12 −4），改动的上下文在右边可以直接对照看。</p>
+          </div>
+
+          <div class="slot">
+            <div class="slot-head">
+              <span>本轮产出</span>
+              <span class="count" id="slotAdded">8 新增</span>
+              <span class="count" id="slotModified">4 改动</span>
+              <span class="count" id="slotDeleted">1 删除</span>
+              <span class="grow"></span>
+              <button class="slot-more" id="btnAll" type="button">查看全部 ›</button>
+            </div>
+            <div class="grid" id="grid"></div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <aside class="panel" id="panel">
+      <div class="tabbar" id="tabbar"></div>
+      <div class="panel-bar" id="panelBar"></div>
+      <div class="panel-body" id="panelBody"></div>
+    </aside>
+
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   demo 数据与渲染。真实实现里这些来自
+   GET /api/sessions/{id}/artifacts（后端从 journal 派生，不靠模型声明）
+   ============================================================ */
+
+const KIND = {
+  markdown: { label: 'Markdown', color: 'var(--accent)',   icon: 'md' },
+  image:    { label: '图片',      color: 'var(--success)',  icon: 'image' },
+  code:     { label: 'Python',    color: 'var(--accent-2)', icon: 'code' },
+  pdf:      { label: 'PDF',       color: 'var(--danger)',   icon: 'doc' },
+  sheet:    { label: '表格',      color: 'var(--warning)',  icon: 'sheet' },
+  html:     { label: 'HTML',      color: 'var(--accent)',   icon: 'globe' },
+  doc:      { label: 'Word',      color: 'var(--accent)',   icon: 'doc' },
+  csv:      { label: 'CSV',       color: 'var(--warning)',  icon: 'sheet' }
+};
+
+const ARTIFACTS = [
+  { id: 'ws1::report/2026Q4-竞品分析.md', name: '2026Q4-竞品分析.md', path: 'report/2026Q4-竞品分析.md', kind: 'markdown', changeType: 'added', size: '12.4 KB', time: '14:22' },
+  { id: 'ws1::agent/orchestrator.py',     name: 'orchestrator.py',     path: 'agent/orchestrator.py',     kind: 'code',     changeType: 'modified', size: '38 KB', time: '14:19', stat: { a: 12, r: 4 }, codeKey: 'orchestrator' },
+  { id: 'ws1::report/trend.png',          name: 'trend.png',           path: 'report/trend.png',          kind: 'image',    changeType: 'added', size: '184 KB', time: '14:18' },
+  { id: 'ws1::README.md',                 name: 'README.md',           path: 'README.md',                 kind: 'markdown', changeType: 'modified', size: '6.2 KB', time: '14:16', stat: { a: 3, r: 1 } },
+  { id: 'ws1::analysis/pipeline.py',      name: 'pipeline.py',         path: 'analysis/pipeline.py',      kind: 'code',     changeType: 'added', size: '3.1 KB', time: '14:15' },
+  { id: 'ws1::assets/logo.svg',           name: 'logo.svg',            path: 'assets/logo.svg',           kind: 'image',    changeType: 'deleted', size: '4.1 KB', time: '14:14', stat: { a: 0, r: 18 } },
+  { id: 'ws1::report/季度汇总.pdf',        name: '季度汇总.pdf',         path: 'report/季度汇总.pdf',        kind: 'pdf',      changeType: 'added', size: '1.8 MB', time: '14:12' },
+  { id: 'ws1::report/预算表.xlsx',         name: '预算表.xlsx',          path: 'report/预算表.xlsx',         kind: 'sheet',    changeType: 'added', size: '46 KB', time: '14:10' },
+  { id: 'ws1::site/index.html',           name: 'index.html',          path: 'site/index.html',           kind: 'html',     changeType: 'added', size: '6.7 KB', time: '14:08' },
+  { id: 'ws1::config/agent.yml',          name: 'agent.yml',           path: 'config/agent.yml',          kind: 'code',     changeType: 'modified', size: '2.4 KB', time: '14:06', stat: { a: 3, r: 2 } },
+  { id: 'ws1::assets/banner.jpg',         name: 'banner.jpg',          path: 'assets/banner.jpg',         kind: 'image',    changeType: 'modified', size: '312 KB', time: '14:04', binary: true, stat: { a: 0, r: 0 } },
+  { id: 'ws1::report/附录.docx',           name: '附录.docx',            path: 'report/附录.docx',           kind: 'doc',      changeType: 'added', size: '92 KB', time: '14:02' },
+  { id: 'ws1::data/raw.csv',              name: 'raw.csv',             path: 'data/raw.csv',              kind: 'csv',      changeType: 'added', size: '28 KB', time: '14:01' }
+];
+
+/* 改动前 vs 改动后的行级 diff（后端 WorkspaceChangeService 产出的结构，
+   type ∈ equal | add | del | skip；skip 是折叠标记，带起始行号与行数）。
+   这里只手写了几段，真实场景是按 context=3 截断后返回的片段。 */
+const DIFFS = {
+  'ws1::agent/orchestrator.py': [
+    { type: 'equal', oldNo: 41, newNo: 41, text: 'def chat(self, req, user_id, trace):' },
+    { type: 'equal', oldNo: 42, newNo: 42, text: '    ctx = self.prepare(req)' },
+    { type: 'equal', oldNo: 43, newNo: 43, text: '    tools = self.registry.for_scope(ctx.scope)' },
+    { type: 'del',   oldNo: 44, newNo: 0,  text: '    result = self.loop.run(ctx, tools)' },
+    { type: 'del',   oldNo: 45, newNo: 0,  text: '    return result' },
+    { type: 'add',   oldNo: 0,  newNo: 44, text: '    result = self.loop.run(ctx, tools, budget=ctx.budget)' },
+    { type: 'add',   oldNo: 0,  newNo: 45, text: '    self.audit.record(req, result, user_id)' },
+    { type: 'add',   oldNo: 0,  newNo: 46, text: '    return result' },
+    { type: 'skip',  oldNo: 46, newNo: 0,  skipped: 42 },
+    { type: 'equal', oldNo: 88, newNo: 89, text: 'def chat_sync(self, req, user_id, trace):' },
+    { type: 'del',   oldNo: 89, newNo: 0,  text: '    return self.chat(req, user_id, trace)' },
+    { type: 'add',   oldNo: 0,  newNo: 90, text: '    ctx = self.prepare(req)' },
+    { type: 'add',   oldNo: 0,  newNo: 91, text: '    return self.loop.run_sync(ctx, user_id)' }
+  ],
+  'ws1::README.md': [
+    { type: 'equal', oldNo: 12, newNo: 12, text: '## 快速开始' },
+    { type: 'equal', oldNo: 13, newNo: 13, text: '' },
+    { type: 'del',   oldNo: 14, newNo: 0,  text: '- 需要 JDK 17 与 Maven 3.8+' },
+    { type: 'add',   oldNo: 0,  newNo: 14, text: '- 需要 JDK 17 与 Maven 3.9+' },
+    { type: 'add',   oldNo: 0,  newNo: 15, text: '- 单测不依赖外部中间件，`mvn -q test` 秒级跑完' },
+    { type: 'add',   oldNo: 0,  newNo: 16, text: '- 集成测试（`mvn verify`）会起 Testcontainers，缺 Key 自动跳过' },
+    { type: 'skip',  oldNo: 15, newNo: 0,  skipped: 6 },
+    { type: 'equal', oldNo: 22, newNo: 23, text: '## 目录结构' }
+  ],
+  'ws1::config/agent.yml': [
+    { type: 'equal', oldNo: 8,  newNo: 8,  text: 'workspace:' },
+    { type: 'equal', oldNo: 9,  newNo: 9,  text: '  enabled: false' },
+    { type: 'equal', oldNo: 10, newNo: 10, text: '  root: ./data/workspaces' },
+    { type: 'del',   oldNo: 11, newNo: 0,  text: '  max-file-size: 2MB' },
+    { type: 'add',   oldNo: 0,  newNo: 11, text: '  max-file-size: 2MB' },
+    { type: 'add',   oldNo: 0,  newNo: 12, text: '  max-download-file-size: 50MB' },
+    { type: 'equal', oldNo: 12, newNo: 13, text: '  trash:' },
+    { type: 'del',   oldNo: 13, newNo: 0,  text: '    retain-days: 7' },
+    { type: 'add',   oldNo: 0,  newNo: 14, text: '    retain-days: 30' }
+  ],
+  'ws1::assets/logo.svg': [
+    { type: 'skip',  oldNo: 1, newNo: 0, skipped: 3 },
+    { type: 'del',   oldNo: 4, newNo: 0, text: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' },
+    { type: 'del',   oldNo: 5, newNo: 0, text: '  <rect width="64" height="64" rx="14" fill="#0f141f"/>' },
+    { type: 'del',   oldNo: 6, newNo: 0, text: '  <path d="M20 34l8 8 16-18" stroke="#2ea7ff" stroke-width="4"/>' },
+    { type: 'del',   oldNo: 7, newNo: 0, text: '</svg>' },
+    { type: 'skip',  oldNo: 8, newNo: 0, skipped: 11 }
+  ]
+};
+
+const MAX_GRID = 6;
+
+const state = {
+  tabs: [],
+  activeId: null,
+  view: 'preview',
+  /** 预览的两种视图：改动（diff）/ 全文。随选中的文件重置 */
+  contentView: 'full',
+  /** diff 的排版：单列上下 / 左右对照 */
+  diffMode: 'inline',
+  /** 已撤销的产物 id（演示用，真实实现走 opId 撤销后重拉） */
+  reverted: new Set(),
+  filter: '全部',
+  keyword: ''
+};
+
+/* 改动统计：卡片上显示的是后端汇总（a.stat），diff 里是截断后的片段，
+   两者数量不必相等 —— 底部会写清"已显示 X 行 / 共 Y 行"。 */
+function diffStats(lines) {
+  return (lines || []).reduce((s, l) => {
+    if (l.type === 'add') s.a++;
+    else if (l.type === 'del') s.r++;
+    return s;
+  }, { a: 0, r: 0 });
+}
+
+function hasDiff(a) {
+  return !!a && a.changeType !== 'added' && !!DIFFS[a.id] && !a.binary;
+}
+
+/* ------------------------------- 图标 ------------------------------- */
+
+function icon(name, size = 16) {
+  const p = {
+    md: '<path d="M6 3h7l5 5v13H6z"/><path d="M13 3v5h5"/><path d="M9 12v5M9 17l-2-2M9 17l2-2M13 17v-5l2 2 2-2v5"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M3 16l5-4.5 3.5 3L15 11l6 6"/>',
+    code: '<path d="M9 7l-4 5 4 5"/><path d="M15 7l4 5-4 5"/>',
+    doc: '<path d="M6 3h7l5 5v13H6z"/><path d="M13 3v5h5"/><path d="M9 12h6M9 16h4"/>',
+    sheet: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16M15 4v16"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 010 18a15 15 0 010-18"/>',
+    download: '<path d="M12 4v11"/><path d="M8 11l4 4 4-4"/><path d="M5 19h14"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 011-1h9"/>',
+    folder: '<path d="M3 7a1 1 0 011-1h5l2 2h8a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1z"/>',
+    expand: '<path d="M9 4H4v5"/><path d="M15 20h5v-5"/><path d="M4 4l6 6"/><path d="M20 20l-6-6"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    undo: '<path d="M4 10h9a5 5 0 010 10H8"/><path d="M8 6l-4 4 4 4"/>',
+    empty: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M8 15h5"/>'
+  }[name] || '<circle cx="12" cy="12" r="8"/>';
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor"
+    stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+}
+
+function kindStyle(kind) {
+  const k = KIND[kind] || KIND.doc;
+  return `--c:${k.color}`;
+}
+
+/* ------------------------------ 预览渲染 ------------------------------ */
+
+const MD_PREVIEW = `
+<div class="md">
+  <h1>2026 Q4 竞品分析</h1>
+  <div class="md-sub">生成于 2026-11-30 · 数据窗口 2026-09-01 至 2026-11-28</div>
+
+  <h2>一、结论先行</h2>
+  <p>本季度三家主要竞品都在做同一件事：把「对话」当作入口而不是页面。差异不在模型能力，而在
+  <code>产物是否可落地</code> —— 能不能把一次对话的结果变成一个用户可以继续用的文件。</p>
+
+  <h2>二、关键指标</h2>
+  <table>
+    <tr><th>产品</th><th>周活</th><th>环比</th><th>产物留存</th></tr>
+    <tr><td>A 家</td><td class="num">182,400</td><td class="num">+12.4%</td><td class="num">41%</td></tr>
+    <tr><td>B 家</td><td class="num">96,200</td><td class="num">+31.8%</td><td class="num">58%</td></tr>
+    <tr><td>我们</td><td class="num">74,900</td><td class="num">+9.1%</td><td class="num">67%</td></tr>
+  </table>
+  <p>产物留存最高说明「生成完能接着用」这件事我们做对了，但周活增速落后，问题在获客而不是留存。</p>
+
+  <h2>三、下一步</h2>
+  <ul>
+    <li>把产物的二次打开入口从「空间页」提到「对话内」，减少一次跳转</li>
+    <li>Markdown 之外的格式先做兜底，不急着内联渲染 Office</li>
+  </ul>
+
+  <pre><code># 复算脚本留下的口径
+df = load("data/raw.csv")
+weekly = df.groupby("week").size()
+print(weekly.pct_change().round(3))</code></pre>
+</div>`;
+
+const CODE_PREVIEW = `<div class="code-wrap"><div class="gutter" id="gutter"></div><div class="code" id="code"></div></div>`;
+
+// 每行是「片段数组」：['类名', '文本']，类名为空即普通文本。
+// 用行数组而不是一整段字符串，是因为行号要按行数出，不能靠 \n 反推。
+const CODE_LINES = {
+  pipeline: [
+    [['c', '# analysis/pipeline.py —— 由 workspace_exec 运行']],
+    [],
+    [['k', 'import'], ['', ' csv, json']],
+    [['k', 'from'], ['', ' pathlib '], ['k', 'import'], ['', ' Path']],
+    [],
+    [['k', 'def'], ['f', ' load'], ['', '(name):']],
+    [['s', '    """读取原始数据，缺失值按 0 处理。"""']],
+    [['k', '    with'], ['', ' open(Path('], ['s', '"data"'], ['', ') / name) '], ['k', 'as'], ['', ' fp:']],
+    [['k', '        return'], ['', ' [row '], ['k', 'for'], ['', ' row '], ['k', 'in'], ['', ' csv.DictReader(fp)]']],
+    [],
+    [['k', 'def'], ['f', ' weekly'], ['', '(rows):']],
+    [['', '    buckets = {}']],
+    [['k', '    for'], ['', ' r '], ['k', 'in'], ['', ' rows:']],
+    [['', '        buckets.setdefault(r['], ['s', '"week"'], ['', '], 0)']],
+    [['', '        buckets[r['], ['s', '"week"'], ['', ']] += '], ['n', '1']],
+    [['k', '    return'], ['', ' buckets']],
+    [],
+    [['k', 'if'], ['', ' __name__ == '], ['s', '"__main__"'], ['', ':']],
+    [['', '    rows = load('], ['s', '"raw.csv"'], ['', ')']],
+    [['', '    print(json.dumps(weekly(rows), ensure_ascii='], ['k', 'False'], ['', '))']]
+  ],
+  orchestrator: [
+    [['c', '# agent/orchestrator.py —— 本轮改动过的文件']],
+    [],
+    [['k', 'class'], ['f', ' AgentOrchestrator'], ['', ':']],
+    [['s', '    """对话编排：路由 → 工具循环 → 收尾。"""']],
+    [],
+    [['k', '    def'], ['f', ' chat'], ['', '(self, req, user_id, trace):']],
+    [['', '        ctx = self.prepare(req)']],
+    [['', '        tools = self.registry.for_scope(ctx.scope)']],
+    [['', '        result = self.loop.run(ctx, tools, budget=ctx.budget)']],
+    [['', '        self.audit.record(req, result, user_id)']],
+    [['k', '        return'], ['', ' result']],
+    [],
+    [['k', '    def'], ['f', ' chat_sync'], ['', '(self, req, user_id, trace):']],
+    [['', '        ctx = self.prepare(req)']],
+    [['k', '        return'], ['', ' self.loop.run_sync(ctx, user_id)']]
+  ]
+};
+
+function renderCode(id) {
+  const gutter = document.getElementById('gutter');
+  const code = document.getElementById('code');
+  if (!gutter || !code) return;
+  const a = ARTIFACTS.find(x => x.id === id);
+  const src = CODE_LINES[a && a.codeKey ? a.codeKey : 'pipeline'];
+  const lines = src.map(segs => segs
+    .map(([cls, text]) => (cls ? `<span class="${cls}">${escapeHtml(text)}</span>` : escapeHtml(text)))
+    .join(''));
+  code.innerHTML = lines.join('\n');
+  gutter.innerHTML = lines.map((_, i) => i + 1).join('<br>');
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function renderChart() {
+  const bars = [
+    { x: 24,  h: 64,  label: '9/1' },
+    { x: 78,  h: 92,  label: '9/15' },
+    { x: 132, h: 78,  label: '10/1' },
+    { x: 186, h: 124, label: '10/15' },
+    { x: 240, h: 108, label: '11/1' },
+    { x: 294, h: 152, label: '11/15' },
+    { x: 348, h: 138, label: '11/28' }
+  ];
+  const barSvg = bars.map(b =>
+    `<rect x="${b.x}" y="${180 - b.h}" width="34" height="${b.h}" rx="4" fill="#dbeafe"/>
+     <text x="${b.x + 17}" y="198" text-anchor="middle" font-size="9" fill="#6b7280">${b.label}</text>`
+  ).join('');
+  const points = bars.map(b => `${b.x + 17},${180 - b.h - 6}`).join(' ');
+  return `<svg viewBox="0 0 400 210" width="400" height="210" xmlns="http://www.w3.org/2000/svg">
+    <text x="24" y="16" font-size="11" fill="#374151" font-weight="500">周活趋势（近 13 周）</text>
+    <line x1="24" y1="180" x2="382" y2="180" stroke="#e5e7eb"/>
+    <line x1="24" y1="120" x2="382" y2="120" stroke="#f3f4f6"/>
+    <line x1="24" y1="60" x2="382" y2="60" stroke="#f3f4f6"/>
+    ${barSvg}
+    <polyline points="${points}" fill="none" stroke="#0864bd" stroke-width="2" stroke-linejoin="round"/>
+    ${bars.map(b => `<circle cx="${b.x + 17}" cy="${180 - b.h - 6}" r="3" fill="#0864bd"/>`).join('')}
+  </svg>`;
+}
+
+function renderPdf() {
+  return `<div class="pdf-stage">
+    <div class="pdf-page">
+      <h3>2026 Q4 竞品分析</h3>
+      <div class="pdf-meta">内部资料 · 第 1 页 / 共 6 页</div>
+      <div class="pdf-line"></div>
+      <div class="pdf-line w80"></div>
+      <div class="pdf-line w60"></div>
+      <div class="pdf-block"></div>
+      <div class="pdf-line"></div>
+      <div class="pdf-line w80"></div>
+      <div class="pdf-line w40"></div>
+      <div class="pdf-block" style="height:120px"></div>
+      <div class="pdf-line w60"></div>
+    </div>
+    <div class="pdf-pager">第 1 / 6 页</div>
+  </div>`;
+}
+
+function renderSheet() {
+  const head = ['产品', '周活', '环比', '产物留存', 'NPS'];
+  const rows = [
+    ['A 家', '182,400', '+12.4%', '41%', '32'],
+    ['B 家', '96,200', '+31.8%', '58%', '44'],
+    ['我们', '74,900', '+9.1%', '67%', '51'],
+    ['C 家', '41,300', '-2.7%', '29%', '18']
+  ];
+  return `<div class="sheet-stage"><table class="sheet">
+    <tr><th></th>${head.map(h => `<th>${h}</th>`).join('')}</tr>
+    ${rows.map((r, i) =>
+      `<tr><th>${i + 2}</th>${r.map((c, j) => `<td class="${j ? 'num' : ''}">${c}</td>`).join('')}</tr>`
+    ).join('')}
+  </table></div>`;
+}
+
+function renderHtml() {
+  return `<div class="html-stage"><div class="mini-browser">
+    <div class="mini-chrome"><i></i><i></i><i></i><span class="mini-url mono">blob:…/site/index.html</span></div>
+    <div class="mini-page">
+      <div class="mp-eyebrow">DCDR · Q4</div>
+      <h4>把一次对话，变成能接着用的东西</h4>
+      <p>报告、图表、脚本、落地页，一次生成，全在同一个空间里。</p>
+      <span class="mp-btn">查看报告</span>
+      <div class="mp-cards">
+        <div class="mp-card"><b>产物自动归档</b>不用手动整理</div>
+        <div class="mp-card"><b>点开即预览</b>不离开对话</div>
+        <div class="mp-card"><b>可撤回</b>改错了能退</div>
+      </div>
+    </div>
+  </div></div>`;
+}
+
+function renderCsv() {
+  const head = ['week', 'active', 'new', 'churn'];
+  const rows = [
+    ['2026-09-01', '61200', '4210', '1180'],
+    ['2026-09-15', '66800', '5104', '1240'],
+    ['2026-10-01', '65400', '3980', '1620'],
+    ['2026-10-15', '71200', '6120', '1390'],
+    ['2026-11-01', '69800', '4870', '1710'],
+    ['2026-11-15', '74900', '7240', '1280']
+  ];
+  return `<div class="sheet-stage"><table class="sheet">
+    <tr><th></th>${head.map(h => `<th>${h}</th>`).join('')}</tr>
+    ${rows.map((r, i) =>
+      `<tr><th>${i + 2}</th>${r.map(c => `<td class="num">${c}</td>`).join('')}</tr>`
+    ).join('')}
+  </table></div>`;
+}
+
+function renderFallback(a) {
+  const k = KIND[a.kind] || KIND.doc;
+  return `<div class="fallback">
+    <div class="fallback-ico" style="--c:${k.color}">${icon('doc', 22)}</div>
+    <h3>${k.label} 暂不支持内联预览</h3>
+    <p>这类格式要渲染就得把整套引擎装进前端，得不偿失。下载原文件用本机应用打开，体验一样。</p>
+    <button class="btn-solid" type="button" onclick="toast('演示稿：这里会调 /download 拿原文件')">下载原文件</button>
+  </div>`;
+}
+
+function renderPreview(a) {
+  if (!a) return renderEmpty();
+  if (state.contentView === 'diff') return renderDiff(a);
+  return renderFull(a);
+}
+
+/** 全文视图：文件此刻的样子。已删除的文件没有"此刻"，给明确说明 */
+function renderFull(a) {
+  if (a.changeType === 'deleted') {
+    return `<div class="bin-note">
+      <div class="fallback-ico" style="color:var(--danger)">${icon('doc', 22)}</div>
+      <h3>文件已删除</h3>
+      <p>全文视图没有内容可看。切到「改动」能看删除前长什么样，也能从这里撤销删除。</p>
+      <button class="btn-solid" type="button" data-cv="diff">查看删除的内容</button>
+    </div>`;
+  }
+  switch (a.kind) {
+    case 'markdown': return MD_PREVIEW;
+    case 'code':     return CODE_PREVIEW;
+    case 'image':    return `<div class="img-stage"><div>
+        <div class="img-frame">${renderChart()}</div>
+        <div class="img-cap">${a.path} · 1200 × 630 · ${a.size}</div>
+      </div></div>`;
+    case 'pdf':      return renderPdf();
+    case 'sheet':    return renderSheet();
+    case 'html':     return renderHtml();
+    case 'csv':      return renderCsv();
+    default:         return renderFallback(a);
+  }
+}
+
+/* ------------------------------ 预览：改动 ------------------------------ */
+
+function renderDiff(a) {
+  const lines = DIFFS[a.id] || [];
+
+  if (a.binary) {
+    return `<div class="bin-note">
+      <div class="fallback-ico">${icon('image', 22)}</div>
+      <h3>二进制文件，没有按行对比</h3>
+      <p>图片、PDF、Office 这类文件按字节存，diff 无从下笔。这里是覆盖之后的新版本。</p>
+      <button class="btn-solid" type="button" data-cv="full">看新版本</button>
+    </div>`;
+  }
+
+  if (!lines.length) {
+    return `<div class="bin-note">
+      <div class="fallback-ico">${icon('doc', 22)}</div>
+      <h3>改动前的快照已被清理</h3>
+      <p>回收区按保留期清过一轮，没有改前内容可对比。只能看全文。</p>
+      <button class="btn-solid" type="button" data-cv="full">看全文</button>
+    </div>`;
+  }
+
+  const shown = diffStats(lines);
+  const total = a.stat || shown;
+  const truncated = lines.some(l => l.type === 'skip');
+  const body = state.diffMode === 'side'
+    ? renderDiffSide(lines)
+    : renderDiffInline(lines);
+
+  return `<div class="diff-wrap">
+    <table class="dl">${body}</table>
+    <div class="diff-foot">
+      <span class="d-add">+${shown.a}</span>
+      <span class="d-del">−${shown.r}</span>
+      <span>${truncated ? `已显示（diff 截断，全文 +${total.a} −${total.r}）` : '与改动前对比'}</span>
+      <span class="grow"></span>
+      <div class="seg">
+        <button type="button" data-dm="inline" class="${state.diffMode === 'inline' ? 'on' : ''}">内联</button>
+        <button type="button" data-dm="side" class="${state.diffMode === 'side' ? 'on' : ''}">并排</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function skipRow(l, colspan) {
+  const range = `第 ${l.oldNo}–${l.oldNo + l.skipped - 1} 行未修改（${l.skipped} 行）`;
+  return `<tr class="skip-row"><td colspan="${colspan}">⋯ ${range}</td></tr>`;
+}
+
+/** 单列：改动上下相邻，和 WorkspaceChangePanel 的默认视图一致 */
+function renderDiffInline(lines) {
+  return lines.map(l => {
+    if (l.type === 'skip') return skipRow(l, 3);
+    const sign = l.type === 'add' ? '+' : l.type === 'del' ? '−' : ' ';
+    const cls = l.type === 'add' ? 'r-add' : l.type === 'del' ? 'r-del' : 'r-equal';
+    const text = escapeHtml(l.text) || '&nbsp;';
+    return `<tr class="${cls}">
+      <td class="ln">${l.type === 'add' ? '' : l.oldNo}</td>
+      <td class="ln">${l.type === 'del' ? '' : l.newNo}</td>
+      <td class="code"><span class="sign">${sign}</span>${text}</td>
+    </tr>`;
+  }).join('');
+}
+
+/** 并排：删增按行配对，右侧不足时留空 */
+function sideRows(lines) {
+  const rows = [];
+  let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (l.type === 'skip') { rows.push({ skip: l }); i++; continue; }
+    if (l.type === 'del') {
+      const dels = [];
+      while (i < lines.length && lines[i].type === 'del') { dels.push(lines[i]); i++; }
+      const adds = [];
+      while (i < lines.length && lines[i].type === 'add') { adds.push(lines[i]); i++; }
+      const n = Math.max(dels.length, adds.length);
+      for (let k = 0; k < n; k++) rows.push({ del: dels[k], add: adds[k] });
+      continue;
+    }
+    if (l.type === 'add') { rows.push({ add: l }); i++; continue; }
+    rows.push({ equal: l });
+    i++;
+  }
+  return rows;
+}
+
+function renderDiffSide(lines) {
+  return sideRows(lines).map(r => {
+    if (r.skip) return skipRow(r.skip, 4);
+    const left = r.del || r.equal;
+    const right = r.add || r.equal;
+    const lt = left ? (escapeHtml(left.text) || '&nbsp;') : '&nbsp;';
+    const rt = right ? (escapeHtml(right.text) || '&nbsp;') : '&nbsp;';
+    return `<tr>
+      <td class="ln">${left ? left.oldNo : ''}</td>
+      <td class="code ${r.del ? 'c-del' : ''}"><span class="sign">${r.del ? '−' : ' '}</span>${lt}</td>
+      <td class="ln ln-r">${right ? right.newNo : ''}</td>
+      <td class="code ${r.add ? 'c-add' : ''}"><span class="sign">${r.add ? '+' : ' '}</span>${rt}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderEmpty() {
+  return `<div class="empty">
+    <div class="fallback-ico">${icon('empty', 22)}</div>
+    <h3>还没有打开任何产物</h3>
+    <p>点左侧会话里的产物卡，或「查看全部」从列表里挑一个。</p>
+  </div>`;
+}
+
+/* ------------------------------ 交互：tab 池 ------------------------------ */
+
+/**
+ * 复用规则（与方案第 5 节一致）：
+ *   1. 同 id 已在池里 → 只激活，不新增 tab
+ *   2. 否则追加；超过 8 个时淘汰最久未激活的一个
+ */
+function openTab(id) {
+  const a = ARTIFACTS.find(x => x.id === id);
+  if (!a) return;
+  const exist = state.tabs.indexOf(id) >= 0;
+  if (exist) {
+    toast(`已复用已有标签页：${a.name}`);
+  } else {
+    state.tabs.push(id);
+    if (state.tabs.length > 8) state.tabs.shift();
+  }
+  state.activeId = id;
+  state.view = 'preview';
+  // 改过的文件先看"改了什么"，新建的文件先看"是什么" —— 这是用户此刻的问题
+  state.contentView = a.changeType === 'added' ? 'full' : 'diff';
+  renderAll();
+}
+
+function closeTab(id) {
+  const i = state.tabs.indexOf(id);
+  if (i < 0) return;
+  state.tabs.splice(i, 1);
+  if (state.activeId === id) {
+    state.activeId = state.tabs[Math.min(i, state.tabs.length - 1)] || null;
+  }
+  renderAll();
+}
+
+/* -------------------------------- 渲染 -------------------------------- */
+
+/** 卡片第二行：新增看体积，改动看增删行数，删除只给行数 */
+function metaOf(a) {
+  const label = KIND[a.kind].label;
+  if (state.reverted.has(a.id)) return `${label} · <span class="d-dim">已撤销</span>`;
+  if (a.changeType === 'deleted') {
+    return `${label} · <span class="d-del">已删除 −${a.stat.r}</span>`;
+  }
+  if (a.changeType === 'modified') {
+    if (a.binary) return `${label} · <span class="d-dim">内容被覆盖</span>`;
+    return `${label} · <span class="d-add">+${a.stat.a}</span> <span class="d-del">−${a.stat.r}</span>`;
+  }
+  return `${label} · ${a.size}`;
+}
+
+function renderGrid() {
+  const list = ARTIFACTS.slice(0, MAX_GRID);
+  const grid = document.getElementById('grid');
+
+  const counts = ARTIFACTS.reduce((m, a) => {
+    m[a.changeType] = (m[a.changeType] || 0) + 1;
+    return m;
+  }, {});
+  document.getElementById('slotAdded').textContent = `${counts.added || 0} 新增`;
+  document.getElementById('slotModified').textContent = `${counts.modified || 0} 改动`;
+  document.getElementById('slotDeleted').textContent = `${counts.deleted || 0} 删除`;
+
+  grid.innerHTML = list.map(a => `
+    <div class="card ${state.activeId === a.id ? 'active' : ''}
+         ${a.changeType === 'deleted' ? 'deleted' : ''}
+         ${state.reverted.has(a.id) ? 'reverted' : ''}"
+         role="button" tabindex="0" data-id="${a.id}" style="${kindStyle(a.kind)}">
+      <span class="card-ico">${icon(KIND[a.kind].icon, 17)}</span>
+      <span class="card-body">
+        <span class="card-name">${a.name}</span>
+        <span class="card-meta">${metaOf(a)}</span>
+      </span>
+      <span class="card-acts">
+        <button type="button" title="撤销这次改动" data-act="undo">${icon('undo', 13)}</button>
+        <button type="button" title="下载" data-act="download">${icon('download', 13)}</button>
+        <button type="button" title="复制路径" data-act="copy">${icon('copy', 13)}</button>
+      </span>
+      <button class="card-main" type="button" aria-label="打开 ${a.name}"></button>
+    </div>
+  `).join('');
+
+  grid.querySelectorAll('.card').forEach(el => {
+    const id = el.dataset.id;
+    el.querySelector('.card-main').addEventListener('click', () => openTab(id));
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTab(id); }
+    });
+    el.querySelectorAll('.card-acts button').forEach(b => {
+      b.addEventListener('click', e => {
+        e.stopPropagation();
+        const act = b.dataset.act;
+        if (act === 'undo') {
+          state.reverted.add(id);
+          toast('已撤销这次改动（演示：走 opId 撤回，文件已回到改前状态）');
+          renderAll();
+          return;
+        }
+        toast(act === 'copy' ? '路径已复制（演示）' : '开始下载（演示）');
+      });
+    });
+  });
+}
+
+function renderTabs() {
+  const bar = document.getElementById('tabbar');
+  if (!state.tabs.length) {
+    bar.innerHTML = `<div style="display:flex;align-items:center;gap:6px;padding:0 12px;font-size:11.5px;color:var(--text-3)">
+        产物<span class="count" style="border:1px solid var(--border);border-radius:999px;padding:0 7px;line-height:17px">${ARTIFACTS.length}</span>
+      </div>`;
+    return;
+  }
+  bar.innerHTML = state.tabs.map(id => {
+    const a = ARTIFACTS.find(x => x.id === id);
+    return `<button class="tab ${state.activeId === id ? 'active' : ''}" type="button" data-id="${id}"
+              style="${kindStyle(a.kind)}">
+        ${icon(KIND[a.kind].icon, 13)}
+        <span class="tab-name">${a.name}</span>
+        <span class="tab-x" data-close="${id}" role="button" aria-label="关闭">${icon('close', 11)}</span>
+      </button>`;
+  }).join('') + `<div class="tabbar-tail">
+      <button class="tab-close-all" type="button" id="btnCloseAll">全部关闭</button>
+    </div>`;
+
+  bar.querySelectorAll('.tab').forEach(el => {
+    el.addEventListener('click', e => {
+      if (e.target.closest('[data-close]')) return;
+      state.activeId = el.dataset.id; state.view = 'preview'; renderAll();
+    });
+  });
+  bar.querySelectorAll('[data-close]').forEach(el => {
+    el.addEventListener('click', e => { e.stopPropagation(); closeTab(el.dataset.close); });
+  });
+  const closeAll = document.getElementById('btnCloseAll');
+  if (closeAll) closeAll.addEventListener('click', () => {
+    state.tabs = []; state.activeId = null; renderAll();
+  });
+}
+
+function renderBar() {
+  const bar = document.getElementById('panelBar');
+  const a = ARTIFACTS.find(x => x.id === state.activeId);
+
+  if (state.view === 'list') {
+    bar.innerHTML = `<span>全部产物</span><span class="path-sep">·</span>
+      <span>${ARTIFACTS.length} 个</span><span class="grow"></span>
+      <button class="tab-close-all" type="button" id="btnBack">返回预览</button>`;
+    document.getElementById('btnBack').addEventListener('click', () => {
+      state.view = 'preview'; renderAll();
+    });
+    return;
+  }
+
+  if (!a) {
+    bar.innerHTML = `<span>本会话产物</span><span class="path-sep">·</span>
+      <span>${ARTIFACTS.length} 个</span><span class="grow"></span>
+      <button class="tab-close-all" type="button" id="btnBarAll">查看全部</button>`;
+    document.getElementById('btnBarAll').addEventListener('click', () => {
+      state.view = 'list'; renderAll();
+    });
+    return;
+  }
+
+  const parts = a.path.split('/');
+  const dir = parts.slice(0, -1).join(' / ');
+  // 只有"改过/删过、且快照还在"的文件才有改动视图；新增文件没有改动前版本，不给切换
+  const seg = hasDiff(a) ? `<div class="seg" style="margin-left:10px">
+      <button type="button" data-cv="diff" class="${state.contentView === 'diff' ? 'on' : ''}">改动</button>
+      <button type="button" data-cv="full" class="${state.contentView === 'full' ? 'on' : ''}"
+        ${a.changeType === 'deleted' ? 'disabled' : ''}>全文</button>
+    </div>` : '';
+  const reverted = state.reverted.has(a.id)
+    ? '<span class="d-dim" style="margin-left:10px">这次改动已撤销</span>' : '';
+  bar.innerHTML = `
+    ${dir ? `<span class="mono">${dir}</span><span class="path-sep">/</span>` : ''}
+    <span class="path-file mono">${parts[parts.length - 1]}</span>
+    ${seg}${reverted}
+    <span class="grow"></span>
+    <button class="icon-btn" type="button" title="下载原文件">${icon('download', 14)}</button>
+    <button class="icon-btn" type="button" title="在空间中定位">${icon('folder', 14)}</button>
+    <button class="icon-btn" type="button" title="全屏预览">${icon('expand', 14)}</button>`;
+}
+
+function renderBody() {
+  const body = document.getElementById('panelBody');
+  if (state.view === 'list') {
+    body.innerHTML = renderList();
+    bindList();
+    return;
+  }
+  const a = ARTIFACTS.find(x => x.id === state.activeId);
+  body.innerHTML = renderPreview(a);
+  if (a && a.kind === 'code' && state.contentView === 'full') renderCode(a.id);
+}
+
+function renderList() {
+  const kw = state.keyword.trim().toLowerCase();
+  const typeMatch = a => state.filter === '全部' || KIND[a.kind].label === state.filter;
+  const list = ARTIFACTS.filter(a =>
+    typeMatch(a) && (!kw || a.name.toLowerCase().includes(kw) || a.path.toLowerCase().includes(kw))
+  );
+  const types = ['全部', 'Markdown', '图片', 'Python', 'PDF', '表格', 'HTML', 'Word', 'CSV'];
+
+  return `
+    <div class="list-head">
+      <input class="search" id="kw" placeholder="搜索文件名或路径" value="${state.keyword}">
+    </div>
+    <div class="chips">
+      ${types.map(t => `<button class="chip ${state.filter === t ? 'on' : ''}" type="button" data-filter="${t}">${t}</button>`).join('')}
+    </div>
+    <div class="rows">
+      ${list.length ? list.map(a => {
+        const opened = state.tabs.includes(a.id);
+        return `<div class="row ${state.activeId === a.id ? 'active' : ''}" data-id="${a.id}" style="${kindStyle(a.kind)}">
+          <span class="card-ico">${icon(KIND[a.kind].icon, 15)}</span>
+          <span style="flex:1;min-width:0">
+            <div class="row-name">${a.name}</div>
+            <div class="row-path mono">${a.path}</div>
+          </span>
+          ${opened ? '<span class="opened-tag">已打开</span>' : ''}
+          <span class="row-size size">${
+            a.binary
+              ? '<span class="d-dim">内容被覆盖</span>'
+              : a.changeType === 'modified'
+                ? `<span class="d-add">+${a.stat.a}</span> <span class="d-del">−${a.stat.r}</span>`
+                : a.changeType === 'deleted'
+                  ? '<span class="d-del">已删除</span>'
+                  : a.size
+          }</span>
+          <span class="row-size time mono">${a.time}</span>
+        </div>`;
+      }).join('') : `<div class="empty" style="height:160px"><h3>没有匹配的产物</h3></div>`}
+    </div>`;
+}
+
+function bindList() {
+  const kw = document.getElementById('kw');
+  kw.addEventListener('input', e => {
+    state.keyword = e.target.value;
+    document.getElementById('panelBody').innerHTML = renderList();
+    bindList();
+    const el = document.getElementById('kw');
+    el.focus(); el.setSelectionRange(el.value.length, el.value.length);
+  });
+  document.querySelectorAll('.chip').forEach(c => {
+    c.addEventListener('click', () => { state.filter = c.dataset.filter; renderAll(); });
+  });
+  document.querySelectorAll('.row').forEach(r => {
+    r.addEventListener('click', () => openTab(r.dataset.id));
+  });
+}
+
+function renderAll() {
+  renderGrid();
+  renderTabs();
+  renderBar();
+  renderBody();
+}
+
+/* -------------------------------- toast -------------------------------- */
+
+let toastTimer = null;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1900);
+}
+
+/* --------------------------- 顶部与内联动作的委托 --------------------------- */
+
+document.addEventListener('click', (e) => {
+  const cv = e.target.closest('[data-cv]');
+  if (cv && !cv.disabled) { state.contentView = cv.dataset.cv; renderAll(); return; }
+  const dm = e.target.closest('[data-dm]');
+  if (dm) { state.diffMode = dm.dataset.dm; renderAll(); }
+});
+
+/* -------------------------------- 顶部操作 -------------------------------- */
+
+document.getElementById('btnAll').addEventListener('click', () => {
+  state.view = 'list';
+  renderAll();
+});
+
+document.getElementById('btnTheme').addEventListener('click', (e) => {
+  const root = document.documentElement;
+  const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  root.dataset.theme = next;
+  e.currentTarget.textContent = next === 'dark' ? '浅色' : '深色';
+});
+
+document.getElementById('btnReset').addEventListener('click', () => {
+  state.tabs = []; state.activeId = null; state.view = 'preview';
+  state.contentView = 'full'; state.diffMode = 'inline';
+  state.reverted = new Set();
+  state.filter = '全部'; state.keyword = '';
+  renderAll();
+});
+
+/* ------------------------------ 自动演示 ------------------------------ */
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+async function spotlight(id) {
+  const el = document.querySelector(`.card[data-id="${id}"]`);
+  if (!el) return;
+  el.classList.add('spotlight');
+  await sleep(600);
+  el.classList.remove('spotlight');
+}
+
+let demoRunning = false;
+document.getElementById('btnDemo').addEventListener('click', async () => {
+  if (demoRunning) return;
+  demoRunning = true;
+  const btn = document.getElementById('btnDemo');
+  btn.textContent = '演示中…';
+
+  state.tabs = []; state.activeId = null; state.view = 'preview';
+  state.contentView = 'full'; state.diffMode = 'inline';
+  state.reverted = new Set();
+  renderAll();
+  await sleep(400);
+
+  // 1. 新建的文件：默认看全文
+  await spotlight(ARTIFACTS[0].id);
+  openTab(ARTIFACTS[0].id);
+  await sleep(1300);
+
+  // 2. 改过的代码：默认直接进改动视图
+  await spotlight(ARTIFACTS[1].id);
+  openTab(ARTIFACTS[1].id);
+  await sleep(1500);
+
+  // 3. 切并排对照
+  state.diffMode = 'side';
+  renderAll();
+  await sleep(1800);
+
+  // 4. 切全文，看它现在的样子
+  state.contentView = 'full';
+  renderAll();
+  await sleep(1500);
+
+  // 5. 回到改动视图
+  state.diffMode = 'inline';
+  state.contentView = 'diff';
+  renderAll();
+  await sleep(1200);
+
+  // 6. 回到第一个 tab（验证复用：不新增）
+  openTab(ARTIFACTS[0].id);
+  await sleep(1100);
+
+  // 7. 查看全部
+  state.view = 'list';
+  renderAll();
+  await sleep(1600);
+
+  state.view = 'preview';
+  renderAll();
+
+  btn.textContent = '演示一遍';
+  demoRunning = false;
+});
+
+/* -------------------------------- 启动 -------------------------------- */
+
+renderAll();
+</script>
+</body>
+</html>

@@ -57,6 +57,12 @@ export const undoSessionPath = (sessionId, path) =>
 export const rewindAll = (sessionId, scope = 'FILES') =>
   unwrap(api.post(`/api/sessions/${sessionId}/rewind-all`, { scope }))
 
+// ===== 产物卡 =====
+// 与 /changes 同一判据、同一套增删行数, 但不带 diff 正文 —— 卡片一次要渲染十几张,
+// 每条都捎上 diff 会让首屏多背几百 KB。diff 在点开某个文件时按 path 单独取。
+export const getSessionArtifacts = (sessionId) =>
+  unwrap(api.get(`/api/sessions/${sessionId}/artifacts`))
+
 // ===== V4.0 批 3 空间主页（只读）=====
 // 注意三个接口都不带 sessionId：空间主页回答的是"这个目录里有什么"，
 // 不属于任何一次对话 —— 不绑会话也能看，这是它与改动面板的根本区别。

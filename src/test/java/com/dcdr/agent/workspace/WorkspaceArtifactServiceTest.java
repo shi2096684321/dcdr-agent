@@ -38,7 +38,8 @@ class WorkspaceArtifactServiceTest {
     }
 
     private WorkspaceArtifactService service(WorkspaceJournal journal) {
-        return new WorkspaceArtifactService(journal, sessions);
+        // 这些用例只测"空间级聚合", 不碰会话级清单 —— changeService 用 mock 即可
+        return new WorkspaceArtifactService(journal, sessions, mock(WorkspaceChangeService.class));
     }
 
     private WorkspaceEntity workspace() {

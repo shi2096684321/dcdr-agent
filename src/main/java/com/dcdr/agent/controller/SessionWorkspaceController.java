@@ -8,6 +8,7 @@ import com.dcdr.agent.entity.SessionEntity;
 import com.dcdr.agent.entity.WorkspaceEntity;
 import com.dcdr.agent.repository.SessionRepository;
 import com.dcdr.agent.workspace.SessionRewindService;
+import com.dcdr.agent.workspace.WorkspaceArtifactService;
 import com.dcdr.agent.workspace.WorkspaceChangeService;
 import com.dcdr.agent.workspace.WorkspaceService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -45,6 +46,8 @@ public class SessionWorkspaceController {
     private final WorkspaceService workspaceService;
     private final SessionRewindService rewindService;
     private final WorkspaceChangeService changeService;
+    /** V4.0 产物卡: 会话内产出清单(不含 diff 正文) */
+    private final WorkspaceArtifactService artifactService;
     /** V4.0 批 2: 命令输出留存(读) */
     private final com.dcdr.agent.workspace.ExecOutputService execOutputService;
     /** V4.0 批 3: 挂起中的命令审批(B 形态) */
@@ -276,6 +279,27 @@ public class SessionWorkspaceController {
             int maxLines = full ? WorkspaceChangeService.maxLinesForFull() : 200;
             String onlyPath = path == null || path.isBlank() ? null : path;
             return Result.success(changeService.list(workspace, id, onlyPath, ctxLines, maxLines));
+        }));
+    }
+
+    @Operation(summary = "本会话的产出清单(产物卡)",
+            description = "按文件聚合, 与 /changes 同一判据、同一套增删行数, 只是不带 diff 正文 —— "
+                    + "对话框里的产物卡一次要渲染十几张, 每条都捎上 diff 会让首屏多背几百 KB。"
+                    + "changeType=added 是新建、modified 是改动、deleted 是删除。"
+                    + "opId 供前端圈定「这一轮」产出了哪些, 刷新后也能从 toolInvocations 复原。"
+                    + "未绑定工作区时返回空清单")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = WorkspaceArtifactService.ArtifactItem.class)))
+    @GetMapping("/artifacts")
+    public Mono<Result<List<WorkspaceArtifactService.ArtifactItem>>> artifacts(
+            @Parameter(description = "会话 ID", required = true) @PathVariable String id) {
+        return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
+            SessionEntity session = requireSession(id, ctx.userId(), ctx.admin());
+            if (session.getWorkspaceId() == null || session.getWorkspaceId().isBlank()) {
+                return Result.success(List.<WorkspaceArtifactService.ArtifactItem>of());
+            }
+            WorkspaceEntity workspace = workspaceService.requireOwned(
+                    session.getWorkspaceId(), session.getUserId(), true);
+            return Result.success(artifactService.listForSession(workspace, id));
         }));
     }
 

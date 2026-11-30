@@ -29,6 +29,7 @@
       v-if="isAgent"
       v-model:visible="spaceHomeVisible"
       :initial-workspace-id="spaceHomeTargetId || currentWorkspaceId || ''"
+      :initial-path="spaceHomeFocusPath"
       @open-session="onOpenSessionFromHome"
     />
 
@@ -197,6 +198,14 @@
           </MessageBubble>
           </div>
         </template>
+
+        <!-- 本轮产出：挂列表末尾而非某条消息上 —— 一轮可能由多次工具调用拼成，按消息挂会把同一轮拆成几组 -->
+        <ArtifactSlot
+          v-if="!streaming && currentSessionId && rows.length"
+          :session-id="currentSessionId"
+          :turn-message="rowMessage(rows[rows.length - 1])"
+          @locate="onLocateArtifact"
+        />
 
         <!-- 命令审批卡片(流式期间就显示): 审批要用户当场决策, 不能等收尾后再出现 -->
         <div v-if="streaming && approvalRound && streamSessionId === currentSessionId" class="approval-live">
@@ -412,11 +421,13 @@ import ChatDialogs from '@/components/ChatDialogs.vue'
 import MessageBubble from '@/components/MessageBubble.vue'
 import ChatContextPanel from '@/components/ChatContextPanel.vue'
 import ChatInputBox from '@/components/ChatInputBox.vue'
+import ArtifactSlot from '@/components/ArtifactSlot.vue'
 import ThinkingTrace from '@/components/ThinkingTrace.vue'
 import WidgetFrame from '@/components/WidgetFrame.vue'
 import AskUserCard from '@/components/AskUserCard.vue'
 import ExecApprovalCard from '@/components/ExecApprovalCard.vue'
 import { pendingApprovalsOf } from '@/utils/execApproval'
+import { splitArtifactId } from '@/utils/artifact'
 import { resumeExecApproval } from '@/api/execApprovals'
 import { getPlanCapability, approvePlanStream } from '@/api/chat'
 import SpaceHomePanel from '@/components/SpaceHomePanel.vue'
@@ -538,10 +549,17 @@ const { spaceHomeVisible, currentWorkspaceId, onOpenSessionFromHome } =
  * 所以入口要能把目标空间传进去；header 的按钮传空串，退回"当前会话的空间"。
  */
 const spaceHomeTargetId = ref('')
-function openSpaceHomeFor(workspaceId) {
+/** 从产物卡「在空间中查看」进来时要高亮的文件；其它入口传空 */
+const spaceHomeFocusPath = ref('')
+function openSpaceHomeFor(workspaceId, focusPath = '') {
   spaceHomeTargetId.value = workspaceId || ''
+  spaceHomeFocusPath.value = focusPath
   settingsVisible.value = false
   spaceHomeVisible.value = true
+}
+/** 产物卡的「在空间中查看」：打开该文件所在空间，并在清单里高亮它 */
+function onLocateArtifact(item) {
+  openSpaceHomeFor(splitArtifactId(item.id).workspaceId, item.path)
 }
 /**
  * 当前会话的计划态。

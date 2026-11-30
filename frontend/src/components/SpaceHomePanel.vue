@@ -16,25 +16,8 @@
       <div v-if="!workspaceId" class="sh-empty">先选一个空间。空间主页不绑定会话 —— 不打开对话也能看目录。</div>
 
       <div v-else class="sh-body">
-        <!-- 文件树：展开一层查一层。递归全量遍历在真实仓库里是几万次 syscall，首屏会被拖死 -->
-        <div class="sh-col sh-tree">
-          <div class="sh-col-head">
-            <span>目录</span>
-            <button class="sh-refresh" type="button" @click="loadRoot">刷新</button>
-          </div>
-          <div class="sh-tree-body">
-            <div v-if="treeLoading" class="sh-hint">读取中…</div>
-            <div v-for="row in treeRows" :key="row.path" class="sh-row"
-                 :class="{ dir: row.dir }" :style="{ paddingLeft: 8 + row.depth * 14 + 'px' }"
-                 @click="onRowClick(row)">
-              <span class="sh-caret">{{ row.dir ? (expanded.has(row.path) ? '▾' : '▸') : '' }}</span>
-              <span class="sh-name" :title="row.path">{{ row.name }}</span>
-              <span v-if="!row.dir" class="sh-size">{{ fmtBytes(row.size) }}</span>
-            </div>
-            <div v-if="!treeLoading && !treeRows.length" class="sh-hint">空目录</div>
-            <div v-if="treeTruncated" class="sh-hint">条目过多，只显示前 500 项</div>
-          </div>
-        </div>
+        <!-- 文件树：展开一层查一层（递归全量遍历在真实仓库里是几万次 syscall）。整块在 SpaceTree 里 -->
+        <SpaceTree :workspace-id="workspaceId" @open-file="openPreview" />
 
         <!-- 右侧两栏: 产物（可导出）+ 最近改动（只读，不含撤回入口） -->
         <div class="sh-col sh-artifacts">
@@ -61,12 +44,14 @@
             </div>
             <div class="sh-art-body">
               <div v-if="!artifacts.length" class="sh-hint">这个空间还没有产物。产物 = 会话里新建且未撤回的文件。</div>
-              <div v-for="(a, i) in artifacts" :key="a.sessionId + '_' + a.path + '_' + i" class="sh-art">
+              <div v-for="(a, i) in artifacts" :key="a.sessionId + '_' + a.path + '_' + i"
+                   class="sh-art" :class="{ focus: a.path === focusPath }">
                 <div class="sh-art-path" :title="a.path">
                   <input type="checkbox" :checked="selectedPaths.includes(a.path)" @change="toggleOne(a.path)" />
                   <span class="sh-path-text">{{ a.path }}</span>
                 </div>
                 <div class="sh-art-meta">
+                  <span class="sh-kind">{{ kindLabel(a.path) }}</span>
                   <span class="sh-art-session" :title="a.sessionTitle">{{ a.sessionTitle }}</span>
                   <span class="mono">{{ fmtDateTime(a.createdAt) }}</span>
                   <span class="sh-spacer"></span>
@@ -79,47 +64,31 @@
           </template>
 
           <template v-else>
-            <div class="sh-col-head">
-              <span>最近 {{ activityDays }} 天</span>
-              <span class="sh-count">{{ activities.length }} 个会话</span>
-            </div>
-            <div class="sh-art-body">
-              <!-- 只读：撤回是会话粒度的操作, 跨会话会遇到"谁撤谁", 所以这里不提供任何撤回按钮 -->
-              <div class="sh-hint">只读汇总。要撤回请回到对应会话 —— 这里不提供撤回。</div>
-              <div v-if="activityLoading" class="sh-hint">读取中…</div>
-              <div v-else-if="!activities.length" class="sh-hint">最近 {{ activityDays }} 天这个空间没有改动。</div>
-              <div v-for="g in activities" :key="g.sessionId" class="sh-act-group">
-                <div class="sh-act-head">
-                  <span class="sh-art-session" :title="g.sessionTitle">{{ g.sessionTitle }}</span>
-                  <span class="mono">{{ fmtDateTime(g.at) }}</span>
-                  <span class="sh-spacer"></span>
-                  <button class="sh-link" type="button" @click="$emit('open-session', g.sessionId)">打开会话</button>
-                </div>
-                <div v-for="(it, i) in g.items" :key="g.sessionId + '_' + i" class="sh-act-item"
-                     :title="'跳到这次改动的会话'" @click="$emit('open-session', g.sessionId)">
-                  <span class="sh-act-type" :class="it.changeType">{{ changeLabel(it.changeType) }}</span>
-                  <span class="sh-act-path" :title="it.path">{{ it.path }}</span>
-                  <!-- opId 常驻: 条目跳不过去时(会话被删/日志来自别处)靠它排查 -->
-                  <span class="sh-opid mono" :title="'opId: ' + it.opId">{{ it.opId }}</span>
-                </div>
-              </div>
-            </div>
+            <SpaceActivityTab
+              :activities="activities"
+              :loading="activityLoading"
+              :days="activityDays"
+              @open-session="$emit('open-session', $event)"
+            />
           </template>
         </div>
       </div>
 
-      <!-- 预览：复用只读文件接口。二进制/超大会如实告知，不显示半截乱码 -->
+      <!-- 预览：与对话里的产物面板共用同一个 ArtifactPreview —— 同一个文件在两处不能长得不一样，
+           更不能这边是渲染好的 Markdown、那边是一屏原文 -->
       <div v-if="previewPath" class="sh-preview">
         <div class="sh-preview-head">
           <span class="mono">{{ previewPath }}</span>
           <span class="sh-spacer"></span>
           <button class="sh-link" type="button" @click="closePreview">关闭</button>
         </div>
-        <div v-if="previewLoading" class="sh-hint">读取中…</div>
-        <div v-else-if="preview?.binary" class="sh-hint">这是二进制文件，不提供预览。</div>
-        <div v-else class="sh-preview-body">
-          <div v-if="preview?.truncated" class="sh-hint">文件较长，只显示前 200000 字符</div>
-          <pre class="mono">{{ preview?.text }}</pre>
+        <div class="sh-preview-body">
+          <ArtifactPreview
+            v-if="previewItem"
+            :item="previewItem"
+            :session-id="previewSessionId"
+            @download="download(previewPath)"
+          />
         </div>
       </div>
     </div>
@@ -131,21 +100,25 @@ import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   listWorkspaces,
-  getWorkspaceTree,
   getWorkspaceArtifacts,
-  readWorkspaceFile,
   downloadWorkspaceFile,
   exportWorkspaceArtifacts,
   getWorkspaceActivity
 } from '@/api/workspaces'
+import ArtifactPreview from '@/components/ArtifactPreview.vue'
+import SpaceTree from '@/components/SpaceTree.vue'
+import SpaceActivityTab from '@/components/SpaceActivityTab.vue'
+import { kindOf, metaOf } from '@/utils/artifact'
 import { extractMessage } from '@/api/http'
 import { downloadBlob } from '@/utils/zip'
-import { fmtBytes, fmtDateTime } from '@/utils/format'
+import { fmtDateTime } from '@/utils/format'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
   /** 从空间视图打开时带上当前会话的空间：少一次手动选择 */
-  initialWorkspaceId: { type: String, default: '' }
+  initialWorkspaceId: { type: String, default: '' },
+  /** 从产物卡「在空间中查看」进来时要高亮的文件路径；其它入口传空 */
+  initialPath: { type: String, default: '' }
 })
 const emit = defineEmits(['update:visible', 'open-session'])
 
@@ -156,12 +129,6 @@ const days = 30
 const activityDays = 7
 /** 右侧栏当前 tab */
 const tab = ref('artifacts')
-
-/** 已展开的目录 + 每个目录的子项缓存（懒加载：展开一层查一层） */
-const expanded = ref(new Set())
-const children = ref({})       // path -> Node[]
-const treeTruncated = ref(false)
-const treeLoading = ref(false)
 
 const artifacts = ref([])
 /** 导出勾选的路径。用数组而不是 Set：模板里的 v-model/contains 判断更直白，条数本来就不多 */
@@ -176,79 +143,37 @@ const activities = ref([])
 const activityLoading = ref(false)
 
 const previewPath = ref('')
-const preview = ref(null)
-const previewLoading = ref(false)
+/** 打开时要高亮的产物行（只在这次打开有效，关掉再开不会残留） */
+const focusPath = ref('')
+
+/** 空间主页只有"看文件"一个动作，没有 diff 入口；changeType 给 added 让预览默认走全文 */
+const previewItem = computed(() => {
+  if (!previewPath.value) return null
+  const hit = artifacts.value.find((a) => a.path === previewPath.value)
+  return {
+    id: `${workspaceId.value}::${previewPath.value}`,
+    path: previewPath.value,
+    name: previewPath.value.split('/').pop(),
+    bytes: hit?.bytes || 0,
+    changeType: 'added',
+    active: true,
+    added: 0,
+    removed: 0,
+    binary: false,
+    snapshotMissing: false
+  }
+})
+
+/** 产物条目带着来源会话；从目录树点进来的文件没有，传空即可（不需要 diff） */
+const previewSessionId = computed(
+  () => artifacts.value.find((a) => a.path === previewPath.value)?.sessionId || ''
+)
 
 function close() {
   emit('update:visible', false)
 }
 
 
-
-/**
- * 把「已展开的目录」摊平成可渲染的行。
- * <p>用摊平而不是递归组件：树只有两层状态（展开集合 + 子项缓存），摊平后模板里没有递归，
- * 也不会有"递归组件里请求失败不知道挂在哪一层"的问题。
- */
-const treeRows = ref([])
-function rebuildRows() {
-  const out = []
-  const walk = (path, depth) => {
-    const list = children.value[path] || []
-    for (const node of list) {
-      out.push({ ...node, depth })
-      if (node.dir && expanded.value.has(node.path)) walk(node.path, depth + 1)
-    }
-  }
-  walk('', 0)
-  treeRows.value = out
-}
-
-async function fetchDir(path) {
-  const res = await getWorkspaceTree(workspaceId.value, path)
-  children.value = { ...children.value, [path]: res?.entries || [] }
-  if (path === '' && res?.truncated) treeTruncated.value = true
-  return res
-}
-
-async function loadRoot() {
-  if (!workspaceId.value) return
-  treeLoading.value = true
-  try {
-    children.value = {}
-    expanded.value = new Set()
-    treeTruncated.value = false
-    await fetchDir('')
-    rebuildRows()
-  } catch (e) {
-    ElMessage.error(e?.message || '读取目录失败')
-  } finally {
-    treeLoading.value = false
-  }
-}
-
-async function onRowClick(row) {
-  if (!row.dir) {
-    openPreview(row.path)
-    return
-  }
-  const set = new Set(expanded.value)
-  if (set.has(row.path)) {
-    set.delete(row.path)
-  } else {
-    set.add(row.path)
-    if (!children.value[row.path]) {
-      try {
-        await fetchDir(row.path)
-      } catch (e) {
-        ElMessage.error(e?.message || '读取目录失败')
-        set.delete(row.path)
-      }
-    }
-  }
-  expanded.value = set
-  rebuildRows()
-}
 
 async function loadArtifacts() {
   if (!workspaceId.value) return
@@ -299,12 +224,6 @@ async function exportSelected() {
   }
 }
 
-function changeLabel(type) {
-  if (type === 'added') return '新建'
-  if (type === 'deleted') return '删除'
-  return '修改'
-}
-
 function switchToActivity() {
   tab.value = 'activity'
   loadActivity()
@@ -322,35 +241,35 @@ async function loadActivity() {
   }
 }
 
-async function openPreview(path) {
+function openPreview(path) {
+  // 内容交给 ArtifactPreview 自己取：它认得二进制、超大、快照缺失这几种情况，
+  // 这里再取一遍只会多一套"取不到内容时该说什么"的分支
   previewPath.value = path
-  preview.value = null
-  previewLoading.value = true
-  try {
-    preview.value = await readWorkspaceFile(workspaceId.value, path)
-  } catch (e) {
-    ElMessage.error(e?.message || '读取文件失败')
-    previewPath.value = ''
-  } finally {
-    previewLoading.value = false
-  }
 }
 
 function closePreview() {
   previewPath.value = ''
-  preview.value = null
+}
+
+/** 文件类型标签：与对话里的产物卡同一个扩展名表，不另写一份 */
+function kindLabel(path) {
+  return metaOf(kindOf(path)).label
 }
 
 async function onWorkspaceChange() {
   closePreview()
   artifacts.value = []
   activities.value = []
-  await Promise.all([loadRoot(), loadArtifacts()])
+  // 目录树自己 watch workspaceId 会重拉；这里只负责右栏
+  await loadArtifacts()
   if (tab.value === 'activity') await loadActivity()
 }
 
 watch(() => props.visible, async (v) => {
   if (!v) return
+  // 高亮只在这次打开有效：props 在会话页是常驻的，不重置会让下次从别处打开也亮着
+  focusPath.value = props.initialPath || ''
+  if (focusPath.value) tab.value = 'artifacts'
   if (!workspaces.value.length) {
     try { workspaces.value = await listWorkspaces() || [] } catch (e) { workspaces.value = [] }
   }
@@ -390,7 +309,6 @@ watch(() => props.visible, async (v) => {
 
 .sh-body { flex: 1; display: flex; min-height: 0; }
 .sh-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.sh-tree { flex: 1.1; border-right: 1px solid var(--dcdr-border); }
 .sh-artifacts { flex: 1; }
 .sh-col-head {
   display: flex; align-items: center; gap: 8px; padding: 8px 12px;
@@ -398,20 +316,16 @@ watch(() => props.visible, async (v) => {
   border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-surface-faint);
 }
 .sh-count { margin-left: auto; }
-.sh-tree-body, .sh-art-body { flex: 1; overflow: auto; padding: 6px 0; min-height: 0; }
-.sh-refresh, .sh-link {
+.sh-art-body { flex: 1; overflow: auto; padding: 6px 0; min-height: 0; }
+.sh-link {
   border: none; background: transparent; cursor: pointer; font-size: 11px; color: var(--dcdr-accent);
   padding: 0 4px;
 }
-.sh-row { display: flex; align-items: center; gap: 6px; height: 24px; padding-right: 10px; cursor: pointer; font-size: 12px; color: var(--dcdr-text-2); }
-.sh-row:hover { background: var(--dcdr-hover); }
-.sh-row.dir .sh-name { color: var(--dcdr-text-1); }
-.sh-caret { flex: none; width: 10px; color: var(--dcdr-text-3); font-size: 10px; }
-.sh-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sh-size { margin-left: auto; flex: none; font-size: 10px; color: var(--dcdr-text-3); }
 .sh-hint { padding: 8px 12px; font-size: 11px; color: var(--dcdr-text-3); }
 
 .sh-art { padding: 8px 12px; border-bottom: 1px solid var(--dcdr-border); }
+/* 从产物卡「在空间中查看」跳进来时，靠底色把那一行指出来（滚动定位需要树/列表联动，暂不做） */
+.sh-art.focus { background: var(--dcdr-accent-wash); }
 .sh-art-path {
   display: flex; align-items: center; gap: 6px;
   font-size: 12px; color: var(--dcdr-text-1); min-width: 0;
@@ -436,33 +350,22 @@ watch(() => props.visible, async (v) => {
 .sh-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* 最近改动: 按会话分组, 条目点击回到对应会话 */
-.sh-act-group { padding: 6px 12px 2px; }
-.sh-act-head {
-  display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--dcdr-text-2);
-  padding-bottom: 3px;
-}
-.sh-act-item {
-  display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 8px; cursor: pointer;
-  font-size: 11px; color: var(--dcdr-text-2); border-left: 2px solid var(--dcdr-border);
-}
-.sh-act-item:hover { background: var(--dcdr-hover); }
-.sh-act-type { flex: none; font-size: 10px; padding: 0 4px; border-radius: 4px; background: var(--dcdr-surface-2); color: var(--dcdr-text-3); }
-.sh-act-type.added { color: #2e7d32; }
-.sh-act-type.deleted { color: #c62828; }
-.sh-act-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sh-opid {
-  margin-left: auto; flex: none; font-size: 10px; color: var(--dcdr-text-3);
-  max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-
 .sh-preview {
   flex: none; max-height: 45%; display: flex; flex-direction: column;
   border-top: 1px solid var(--dcdr-border); background: var(--dcdr-surface-faint);
 }
 .sh-preview-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 11px; color: var(--dcdr-text-3); }
-.sh-preview-body { overflow: auto; padding: 0 12px 12px; min-height: 0; }
-.sh-preview-body pre {
-  margin: 0; font-size: 11px; line-height: 1.55; color: var(--dcdr-text-1);
-  white-space: pre-wrap; word-break: break-all;
+.sh-preview-body { flex: 1; overflow: auto; min-height: 0; display: flex; flex-direction: column; }
+/* 预览器自己撑满：代码块要贴边，留内边距会出现"白框里的黑块" */
+.sh-preview-body > * { flex: 1 0 auto; }
+
+.sh-kind {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--dcdr-border);
+  border-radius: var(--dcdr-radius-pill);
+  font-size: 10px;
+  line-height: 15px;
+  color: var(--dcdr-text-3);
 }
 </style>

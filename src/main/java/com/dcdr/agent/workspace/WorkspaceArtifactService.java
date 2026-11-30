@@ -51,6 +51,7 @@ public class WorkspaceArtifactService {
 
     private final WorkspaceJournal journal;
     private final SessionRepository sessionRepository;
+    private final WorkspaceChangeService changeService;
 
     /**
      * @param sessionTitle 会话标题(给用户认"这是哪次任务")
@@ -58,6 +59,30 @@ public class WorkspaceArtifactService {
      */
     public record Artifact(String sessionId, String sessionTitle, String path,
                            String createdAt, long bytes) {
+    }
+
+    /**
+     * 会话内的一条产出物(给对话框里的产物卡用)。
+     *
+     * <h2>为什么没有 kind / 预览类型</h2>
+     * 扩展名到预览类型的映射只在前端维护一份({@code utils/artifact.js})。后端给"事实"
+     * (路径、大小、增删行数), 前端给"怎么展示" —— 两张扩展名表迟早会对不上。
+     *
+     * @param id          稳定标识: {@code workspaceId::相对路径}。相对路径挪目录仍有效,
+     *                    绝对路径换个机器就废了
+     * @param changeType  added / modified / deleted(与变更面板同一口径)
+     * @param added       新增行数(二进制/无法对比时为 0)
+     * @param removed     删除行数
+     * @param snapshotMissing 改前快照已被回收区清理, 只能看全文
+     * @param opId        最后一次写入的操作 id —— 前端拿它圈「本轮」产物,
+     *                    刷新后仍能从 toolInvocations 复原, 不依赖内存状态
+     * @param updatedAt   最后一次写入时间(ISO-8601)
+     */
+    public record ArtifactItem(
+            String id, String path, String name, long bytes,
+            String changeType, boolean active, int added, int removed,
+            boolean binary, boolean snapshotMissing,
+            String opId, String updatedAt, long lastSeq) {
     }
 
     public List<Artifact> list(WorkspaceEntity workspace, Integer days) {
@@ -93,6 +118,61 @@ public class WorkspaceArtifactService {
         }
         out.sort(Comparator.comparing(Artifact::createdAt).reversed());
         return out.size() > MAX_ITEMS ? new ArrayList<>(out.subList(0, MAX_ITEMS)) : out;
+    }
+
+    /**
+     * 单个会话内的产出物清单(不含 diff 正文), 按最后一次动作倒序。
+     *
+     * <h2>为什么直接委托 {@link WorkspaceChangeService}</h2>
+     * 产物卡要显示的「+12 −4」必须和变更面板对同一个文件给出的数字一致。如果这里自己
+     * 再算一遍 diff, 两个面板迟早会出现"卡片写 +12、面板写 +13"这种事 —— 而用户没法解释。
+     * 传 {@code contextLines=0 / maxLines=0} 只为了丢掉 diff 正文:
+     * {@code TextDiff} 的增删行数是先统计再截断的, 因此统计值不受影响。
+     *
+     * <h2>为什么要再读一次 journal</h2>
+     * {@code FileChange} 里没有 opId / bytes / 时间戳 —— 那些是"产物卡"的需求, 不是"变更"的语义,
+     * 不该为了展示去撑大那个 record。日志本来就一次读进内存, 一个会话几十 KB, 代价可以忽略。
+     */
+    public List<ArtifactItem> listForSession(WorkspaceEntity workspace, String sessionId) {
+        WorkspaceChangeService.Changes changes = changeService.list(workspace, sessionId, null, 0, 0);
+        if (changes.files().isEmpty()) return List.of();
+
+        Map<String, WorkspaceJournal.Entry> tailByPath = new HashMap<>();
+        try {
+            for (WorkspaceJournal.Entry e : journal.read(workspace, sessionId)) {
+                if (e.path() == null) continue;
+                tailByPath.put(e.path(), e);   // read 按 seq 升序, 最后一笔覆盖前面
+            }
+        } catch (Exception e) {
+            log.warn("读取变更日志失败, 产物清单可能缺少时间与 opId: {}", e.getMessage());
+        }
+
+        String prefix = workspace.getId() + "::";
+        List<ArtifactItem> out = new ArrayList<>(changes.files().size());
+        for (WorkspaceChangeService.FileChange f : changes.files()) {
+            WorkspaceJournal.Entry tail = tailByPath.get(f.path());
+            out.add(new ArtifactItem(
+                    prefix + f.path(),
+                    f.path(),
+                    nameOf(f.path()),
+                    tail == null ? 0L : tail.bytes(),
+                    f.changeType(),
+                    f.active(),
+                    f.added(),
+                    f.removed(),
+                    f.binary(),
+                    f.snapshotMissing(),
+                    tail == null ? null : tail.opId(),
+                    tail == null ? null : tail.ts(),
+                    f.lastSeq()));
+        }
+        out.sort(Comparator.comparingLong(ArtifactItem::lastSeq).reversed());
+        return out;
+    }
+
+    private static String nameOf(String path) {
+        int slash = path.lastIndexOf('/');
+        return slash < 0 ? path : path.substring(slash + 1);
     }
 
     /** 单个会话内的产物(与 docs/24 第 8 节同一判据) */
