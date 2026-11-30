@@ -397,7 +397,7 @@ export function useChatStream(ctx) {
     const text = (opts.text != null ? String(opts.text) : ctx.getDraft()).trim()
     // 重新生成只重跑回答: 输入框里刚选的文件属于"下一条消息", 不能混进这一次请求
     const hasFiles = !opts.regenerate && ctx.selectedFiles.value.length > 0
-    // V4.1 重新生成: 提问已经在库里, 本轮只是重跑回答 —— 不重复插入用户气泡, 也不动输入框里的草稿
+    // V4.0 重新生成: 提问已经在库里, 本轮只是重跑回答 —— 不重复插入用户气泡, 也不动输入框里的草稿
     const regenerate = !!opts.regenerate
 
     // V4.0 批 5: 流式期间"再发一句"就是插话, 不是第二条收发路径 ——
@@ -471,7 +471,7 @@ export function useChatStream(ctx) {
       {
         sessionId: ctx.currentSessionId.value,
         message: text,
-        // V4.1: 只替换回答, 后端不再重复落库这条提问(否则每次重试库里多一条相同的用户消息)
+        // V4.0: 只替换回答, 后端不再重复落库这条提问(否则每次重试库里多一条相同的用户消息)
         regenerate: regenerate || undefined,
         // 对提问卡片的回答: key=questionId, value=选中值列表。
         // 后端据此把答案补成那次 ask_user 调用的工具结果(见 ToolPairingRepair)。

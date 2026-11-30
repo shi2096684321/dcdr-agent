@@ -79,7 +79,7 @@ public class ChatRequest {
     private boolean stream = true;
 
     /**
-     * 是否为「重新生成」(V4.1)。
+     * 是否为「重新生成」(V4.0)。
      * <p>
      * 语义：<b>只替换这一轮的回答，提问已经在库里</b>。前端先删掉目标回答及其后的消息，
      * 再用同一条提问重发，并把本标志置 true。

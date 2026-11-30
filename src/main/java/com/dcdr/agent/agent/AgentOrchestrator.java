@@ -3203,7 +3203,7 @@ public class AgentOrchestrator {
                     accumulated.append(ASK_PENDING_PLACEHOLDER);
                 }
             }
-            // 空回答兜底(V4.1): 正文、思考、图片全空 —— 模型这一轮等于什么都没产出。
+            // 空回答兜底(V4.0): 正文、思考、图片全空 —— 模型这一轮等于什么都没产出。
             // 为什么必须落一句明确的话而不是留空: 前端按"这一轮有内容"决定是否 push 本地消息,
             // 库里有、本地没有就造成前后端条数错位, seq 回填随之跳过, 重试时截断位置算错,
             // 表现为同一问题越点越多(见 BUGS.md「重新生成堆积重复问答」)。
@@ -3649,7 +3649,7 @@ public class AgentOrchestrator {
         // 4. 保存用户消息到记忆(含图片路由元信息; content 存用户原话, imageCaption 直接回答模式下为空)
         //    审批恢复轮没有用户消息: 凭空存一条 "允许执行" 会让历史里多出一句用户没说过的话,
         //    而且模型会把"允许"当成本轮指令。所以这一整段在 resume 时跳过(标题也不改)。
-        //    V4.1: 重新生成同理 —— 提问已在库里, 再存一遍就是重复的用户消息(重试多少次就多多少条)。
+        //    V4.0: 重新生成同理 —— 提问已在库里, 再存一遍就是重复的用户消息(重试多少次就多多少条)。
         boolean skipUserSave = resume || request.isRegenerate();
         boolean firstMessage = history.stream().noneMatch(m -> "user".equals(m.getRole()));
         Message userMsg = Message.user(userOriginal, originalImages);

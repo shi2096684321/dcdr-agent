@@ -28,7 +28,7 @@ class V40SchemaMigrationTest {
              Statement statement = connection.createStatement()) {
             statement.execute("CREATE TABLE sessions (id VARCHAR(64) PRIMARY KEY, workspace_id VARCHAR(64))");
             statement.execute("CREATE TABLE workspaces (id VARCHAR(64) PRIMARY KEY, access_level VARCHAR(16) NOT NULL)");
-            // V4.1 段落在 messages 上建唯一索引: 这是 v2.0 就存在的基表, 这里补齐最小列,
+            // V4.0 段落在 messages 上建唯一索引: 这是 v2.0 就存在的基表, 这里补齐最小列,
             // 否则脚本在"只有增量表"的空库上跑不通 —— 真实库不会缺这张表
             statement.execute("CREATE TABLE messages (id BIGSERIAL PRIMARY KEY, session_id VARCHAR(64), seq INT, role VARCHAR(16), content TEXT)");
             // V4.0 段落给自定义模型补思考档位列: 这张表由 v3.1 建, 这里同样补齐最小形态
