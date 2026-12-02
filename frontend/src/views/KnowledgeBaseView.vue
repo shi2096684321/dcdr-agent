@@ -73,6 +73,13 @@
           </div>
         </div>
 
+        <div class="kb-stats">
+          <StatCard dense label="文档" :value="kbStats.docs" />
+          <StatCard dense label="分块" :value="kbStats.chunks" />
+          <StatCard dense label="已就绪" :value="kbStats.ready" tone="success" />
+          <StatCard dense label="处理中" :value="kbStats.active" :tone="kbStats.active ? 'accent' : 'default'" />
+        </div>
+
         <div class="kb-body">
           <!-- 文档表 -->
           <div class="doc-panel">
@@ -350,6 +357,7 @@ import {
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import StatCard from '@/components/StatCard.vue'
 import { useLoadError } from '@/composables/useLoadError'
 import { fmtBytes } from '@/utils/format'
 
@@ -368,6 +376,18 @@ const knowledgeBases = ref([])
 const currentKbId = ref(null)
 const currentKb = computed(() => knowledgeBases.value.find(k => k.id === currentKbId.value))
 const documents = ref([])
+
+/** 文档概览（UI Demo 的统计条）：状态判定跟 statusLabel 保持同一口径 */
+const kbStats = computed(() => {
+  const rows = documents.value
+  const status = (d) => String(d.status || '').toLowerCase()
+  return {
+    docs: rows.length,
+    chunks: rows.reduce((sum, d) => sum + (d.chunkCount || 0), 0),
+    ready: rows.filter((d) => status(d) === 'completed').length,
+    active: rows.filter((d) => ['pending', 'indexing'].includes(status(d))).length
+  }
+})
 const loading = ref(false)
 const docsLoading = ref(false)
 const uploading = ref(false)
@@ -839,6 +859,8 @@ onMounted(() => {
   border-radius: var(--dcdr-radius-card);
 }
 .kb-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; background: var(--dcdr-surface); border-bottom: 1px solid var(--dcdr-border); gap: 12px; }
+/* 概览条（UI Demo）：夹在标题与文档表之间，扫一眼就知道这个库现在什么状态 */
+.kb-stats { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 14px 24px 0; }
 .kb-toolbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .kb-title { font-size: var(--dcdr-fs-xl); font-weight: 600; color: var(--dcdr-text-1); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }
 .kb-desc-full { flex: 1; min-width: 0; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -878,8 +900,8 @@ onMounted(() => {
   border-bottom: 1px solid var(--dcdr-border);
 }
 .doc-head span {
-  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 1px;
-  color: var(--dcdr-text-3); text-transform: uppercase;
+  font-size: var(--dcdr-fs-2xs); letter-spacing: 0.02em;
+  color: var(--dcdr-text-3);
 }
 .dh-name { flex: 1; }
 .dh-size { width: 150px; flex: none; }
@@ -1015,4 +1037,19 @@ onMounted(() => {
 .chunk-view-list { max-height: 50vh; min-height: 80px; }
 .chunk-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
 .chunk-pager-info { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
+
+/* 窄桌面：知识库侧栏收窄，检索面板移到文档表下方 —— 1024 下原来会被挤成一条 90px 的文档列 */
+@media (max-width: 1280px) {
+  .kb-toolbar { flex-wrap: wrap; row-gap: 8px; }
+  .kb-desc-full { display: none; }
+  .kb-body { flex-direction: column; overflow-y: auto; }
+  .doc-panel { flex: none; min-height: 300px; }
+  .search-panel { width: 100%; flex: none; max-height: 420px; }
+}
+
+@media (max-width: 1100px) {
+  .sidebar { width: 240px; }
+  .kb-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kb-title { max-width: 240px; }
+}
 </style>
