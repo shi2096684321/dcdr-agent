@@ -1498,6 +1498,8 @@ async function saveEdit(msg) {
     ElMessage.error('编辑失败：' + extractMessage(e))
     return
   }
+  // 清单随被截断的那轮一起作废(后端已清库): 本地立刻收起, 不等下一轮 GET 才发现是旧的
+  resetTodos()
   editingSeq.value = null
   editBuffer.value = ''
   // 截断该消息及其后的所有消息(本地)
@@ -1535,6 +1537,8 @@ async function retry(msg) {
     ElMessage.error('重新生成失败：' + extractMessage(e))
     return
   }
+  // 旧清单随消息作废(后端 deleteMessages 已清): 不等新回答调 todo_write 就先收起进度条
+  resetTodos()
   messages.value = messages.value.slice(0, idx)
   // 提问已在库里, 后端按 regenerate 跳过落库 —— 本地也不 push 第二条用户气泡
   await send({ text: userMsg.content, images: userMsg.images, regenerate: true })

@@ -116,6 +116,20 @@ public class TodoService {
         return summarize(repository.findBySessionIdOrderByItemOrderAsc(sessionId));
     }
 
+    /**
+     * 清空清单。
+     * <p>
+     * <b>调用方是"历史被截断"的三条路径</b>(重新生成 / 编辑重发 / 撤回对话): 清单描述的是
+     * "那段对话正在做的事", 消息都作废了, 清单留着就变成对用户的假信息 —— 表现为进度条在
+     * 一个全新回答下面继续显示上一轮的 x/y。
+     */
+    @Transactional
+    public void clear(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) return;
+        repository.deleteBySessionId(sessionId);
+        log.info("会话 {} 任务清单已清空(历史被截断)", sessionId);
+    }
+
     private static Summary summarize(List<TodoItemEntity> rows) {
         List<TodoItem> items = rows.stream()
                 .map(r -> new TodoItem(r.getText(), r.getStatus()))

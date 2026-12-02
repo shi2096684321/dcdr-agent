@@ -1,6 +1,7 @@
 package com.dcdr.agent.workspace;
 
 import com.dcdr.agent.agent.memory.longterm.LongTermMemoryService;
+import com.dcdr.agent.agent.todo.TodoService;
 import com.dcdr.agent.common.exception.BusinessException;
 import com.dcdr.agent.entity.MessageEntity;
 import com.dcdr.agent.entity.SessionEntity;
@@ -47,6 +48,8 @@ public class SessionRewindService {
     private final WorkspaceJournal journal;
     private final WorkspaceFileService fileService;
     private final LongTermMemoryService memoryService;
+    /** V4.0 批 2: 撤回对话 = 那段没发生过, 它维护的任务清单也必须一起退掉 */
+    private final TodoService todoService;
 
     /** 撤回范围 */
     public enum Scope {
@@ -127,6 +130,9 @@ public class SessionRewindService {
                     .countBySessionIdAndSeqGreaterThanEqual(sessionId, anchor.getSeq());
             if (messagesDeleted > 0) {
                 messageRepository.deleteBySessionIdAndSeqGreaterThanEqual(sessionId, anchor.getSeq());
+                // 清单只按 sessionId 存, 不随消息消失: 撤回了对话却留着它, 进度条会继续描述
+                // 一段"没发生过"的对话(与重新生成同一个症状)
+                todoService.clear(sessionId);
             }
             // 撤回对话 = 宣告"这段对话没发生过", 那么它沉淀出来的记忆也必须一起退掉:
             // 文件回滚了、消息删了, 但模型下一轮还能从记忆池里捞到结论 —— 用户会直接感到"没撤干净"。
@@ -226,6 +232,8 @@ public class SessionRewindService {
             messagesDeleted = (int) messageRepository.countBySessionIdAndSeqGreaterThanEqual(sessionId, 0);
             if (messagesDeleted > 0) {
                 messageRepository.deleteBySessionIdAndSeqGreaterThanEqual(sessionId, 0);
+                // 整会话撤回同理: 对话清空了, 清单不该还挂在界面上
+                todoService.clear(sessionId);
             }
             memoriesArchived = memoryService.archiveBySession(session.getUserId(), sessionId, 0);
         }

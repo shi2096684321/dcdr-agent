@@ -1,6 +1,7 @@
 package com.dcdr.agent.workspace;
 
 import com.dcdr.agent.agent.memory.longterm.LongTermMemoryService;
+import com.dcdr.agent.agent.todo.TodoService;
 import com.dcdr.agent.common.exception.BusinessException;
 import com.dcdr.agent.entity.MessageEntity;
 import com.dcdr.agent.entity.SessionEntity;
@@ -44,10 +45,11 @@ class SessionRewindServiceTest {
     private final WorkspaceJournal journal = mock(WorkspaceJournal.class);
     private final WorkspaceFileService fileService = mock(WorkspaceFileService.class);
     private final LongTermMemoryService memoryService = mock(LongTermMemoryService.class);
+    private final TodoService todoService = mock(TodoService.class);
 
     private final SessionRewindService service = new SessionRewindService(
             sessionRepository, messageRepository, workspaceService,
-            pathResolver, journal, fileService, memoryService);
+            pathResolver, journal, fileService, memoryService, todoService);
 
     private WorkspaceEntity workspace;
     private Path target;
@@ -255,6 +257,8 @@ class SessionRewindServiceTest {
         verify(fileService).restore(workspace, "a.txt", true, "sha_before");
         // scope=FILES: 一条消息都不许删
         verify(messageRepository, never()).deleteBySessionIdAndSeqGreaterThanEqual(anyString(), anyInt());
+        // 对话还在, 清单就还有效 —— 纯文件回滚不许把它清掉
+        verify(todoService, never()).clear(anyString());
     }
 
     @Test
@@ -270,6 +274,8 @@ class SessionRewindServiceTest {
         assertEquals(4, rep.messagesDeleted());
         assertEquals(2, rep.memoriesArchived());
         verify(messageRepository).deleteBySessionIdAndSeqGreaterThanEqual("s1", 0);
+        // 对话清空了, 清单不能继续挂着: 否则撤回后进度条仍显示上一轮的 x/y
+        verify(todoService).clear("s1");
     }
 
     @Test

@@ -124,6 +124,22 @@ class TodoWriteTest {
     }
 
     @Test
+    @DisplayName("清空: 历史被截断(重新生成/撤回)时整表删掉, 空 sessionId 不落库")
+    void clearRemovesAllRows() {
+        TodoItemRepository repo = mock(TodoItemRepository.class);
+        TodoService todoService = new TodoService(repo);
+
+        todoService.clear("s1");
+        verify(repo).deleteBySessionId("s1");
+        verify(repo, never()).saveAll(anyList());
+
+        // 没有会话上下文时不该发出任何 SQL(调用方是"没会话"的边界, 直接返回)
+        todoService.clear(null);
+        todoService.clear("  ");
+        verify(repo).deleteBySessionId("s1");
+    }
+
+    @Test
     @DisplayName("工具结果: 写出进度与逐项状态, 未完成时提醒持续更新")
     void toolRendersProgress() {
         TodoWriteTool tool = new TodoWriteTool(service);
