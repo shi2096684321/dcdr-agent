@@ -4,6 +4,7 @@
        config-provider 只渲染插槽(不产生额外 DOM), 包在最外层即可让所有 el-* 组件生效。 -->
   <el-config-provider :locale="zhCn">
     <div class="app-container">
+      <a class="skip-link" href="#app-main">跳到主内容</a>
       <!-- 装饰层：辉光 + 网格。纯视觉，不接任何事件 -->
       <div class="app-bg" aria-hidden="true">
         <div class="app-bg__glow app-bg__glow--cyan" />
@@ -30,7 +31,7 @@
         <div class="app-body">
           <IconRail :model-value="mode" :items="NAV_ITEMS" @update:model-value="requestMode" />
 
-          <main class="app-main">
+          <main id="app-main" class="app-main">
             <!-- 对话页切走时只停用、不卸载：保留 SSE 读取与流式状态，返回后继续展示。
                  V4.0: 「对话」与「空间」是同一个 ChatView 的两种用途, 由 session-mode 区分:
                  对话零文件工具, 空间按授权档位给文件与命令能力(见 docs/24 第 10 节)。

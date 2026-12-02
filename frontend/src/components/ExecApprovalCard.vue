@@ -17,7 +17,7 @@
       <div v-for="(it, i) in items" :key="it.hash || i" class="ea-item">
         <div class="ea-cmd-row">
           <code class="ea-cmd">{{ it.command }}</code>
-          <button class="ea-copy" type="button" title="复制命令" @click="copy(it.command)">复制</button>
+          <button class="ea-copy tap-44" type="button" title="复制命令" aria-label="复制命令" @click="copy(it.command)">复制</button>
         </div>
         <div class="ea-meta mono">
           <span class="ea-cwd" :title="it.cwd">{{ it.cwd }}</span>
@@ -29,8 +29,8 @@
     <div class="ea-foot">
       <span class="ea-hint">批准只对这一条命令有效（命令改一个字符就要重新确认）</span>
       <span class="ea-spacer"></span>
-      <button class="ea-deny" type="button" :disabled="busy" @click="deny">拒绝</button>
-      <button class="ea-allow" type="button" :disabled="busy" @click="allow">
+      <button class="ea-deny tap-44" type="button" :disabled="busy" @click="deny">拒绝</button>
+      <button class="ea-allow tap-44" type="button" :disabled="busy" @click="allow">
         {{ busy ? '提交中…' : '允许执行' }}
       </button>
     </div>

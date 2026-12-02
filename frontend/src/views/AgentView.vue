@@ -1,6 +1,7 @@
 <template>
   <!-- 用户可见文案统一叫「专家」; 组件名与接口字段沿用 agent —— 只改展示, 不动数据契约 -->
   <div class="agent-mode">
+    <h2 class="sr-only">专家</h2>
     <!-- 顶栏: 视图切换 + 搜索 + 新建 -->
     <div class="agent-topbar">
       <template v-if="activeTab === 'detail'">
@@ -31,9 +32,9 @@
           <!-- 首屏占位: 只在还没有卡片时出现。已有数据时刷新保留旧卡片, 不闪 -->
           <SkeletonState v-if="loading && !filteredAgents.length" variant="card" :rows="6" />
           <div v-if="filteredAgents.length" class="agent-grid">
-            <div v-for="a in filteredAgents" :key="a.id"
-                 class="agent-card" :class="{active: a.id === currentAgentId}"
-                 @click="openAgentDetail(a)">
+            <div v-for="a in filteredAgents" :key="a.id" class="agent-card" :class="{active: a.id === currentAgentId}"
+                 role="button" tabindex="0" @click="openAgentDetail(a)"
+                 @keydown.enter.self.prevent="openAgentDetail(a)" @keydown.space.self.prevent="openAgentDetail(a)">
               <div class="card-top">
                 <div class="agent-avatar">{{ avatarLetter(a.name) }}</div>
                 <div class="card-actions" @click.stop>
@@ -860,8 +861,7 @@ onMounted(() => {
 .card-act {
   width: 26px; height: 26px; border: 1px solid var(--dcdr-border); background: var(--dcdr-surface);
   color: var(--dcdr-text-3); border-radius: 7px; cursor: pointer; line-height: 1; padding: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  transition: color 0.15s, border-color 0.15s;
+  display: inline-flex; align-items: center; justify-content: center; transition: color 0.15s, border-color 0.15s;
 }
 .card-act svg { width: 12px; height: 12px; }
 .card-act:hover { color: var(--dcdr-text-1); border-color: var(--dcdr-border-strong); }

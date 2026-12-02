@@ -1,6 +1,12 @@
 <template>
   <div class="sc" :class="[`is-${tone}`, { 'is-dense': dense }]">
-    <span class="sc__label"><slot name="label">{{ label }}</slot></span>
+    <span class="sc__label">
+      <slot name="label">{{ label }}</slot>
+      <!-- 迷你分布条：传入的必须是真实数据的构成值，不要在调用方编造趋势 -->
+      <span v-if="spark.length" class="sc__spark" aria-hidden="true">
+        <i v-for="(n, i) in spark" :key="i" :style="{ height: sparkHeight(n) + '%' }" />
+      </span>
+    </span>
     <span class="sc__value">
       <!-- 数值优先用插槽：需要拼单位、加千分位或包一层 el-tooltip 时由调用方决定 -->
       <slot>{{ value }}</slot>
@@ -22,7 +28,9 @@
  *   <li>{@code dense}（20px）：夹在表格上方的紧凑指标条。</li>
  * </ul>
  */
-defineProps({
+import { computed } from 'vue'
+
+const props = defineProps({
   /** 指标名，显示在数值上方 */
   label: { type: String, required: true },
   /** 数值（也支持默认插槽传入任意内容） */
@@ -38,8 +46,15 @@ defineProps({
     validator: (v) => ['default', 'accent', 'success', 'warning', 'danger'].includes(v)
   },
   /** 紧凑尺寸：数值 20px，用于表格上方的指标条 */
-  dense: { type: Boolean, default: false }
+  dense: { type: Boolean, default: false },
+  /** 迷你分布条的数据：调用方传真实构成值，不要传编造的时间序列 */
+  spark: { type: Array, default: () => [] }
 })
+
+const sparkMax = computed(() => Math.max(1, ...props.spark))
+function sparkHeight(n) {
+  return Math.max(10, Math.round((n / sparkMax.value) * 100))
+}
 </script>
 
 <style scoped>
@@ -55,6 +70,10 @@ defineProps({
 }
 
 .sc__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-size: var(--dcdr-fs-2xs);
   font-weight: 400;
   letter-spacing: 0.02em;
@@ -62,6 +81,21 @@ defineProps({
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.sc__spark {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 44px;
+  height: 16px;
+  flex: none;
+}
+.sc__spark i {
+  flex: 1;
+  min-height: 2px;
+  border-radius: 1px;
+  background: var(--dcdr-accent-line);
 }
 
 .sc__value {

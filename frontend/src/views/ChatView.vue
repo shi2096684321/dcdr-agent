@@ -50,6 +50,13 @@
       <!-- 会话头（UI Demo）：标题 / 状态 / 模型 / 上下文开关。
            空会话不占这一行，欢迎页仍然是整屏的；发出第一条消息后才出现 -->
       <div v-if="currentSessionId || messages.length" class="chead">
+        <!-- 窄屏侧栏入口：侧栏自动收成图标轨，这里给一个明确的展开按钮 -->
+        <button class="chead-icon chead__menu" type="button" :aria-expanded="!sidebarCollapsed"
+                :aria-label="sidebarCollapsed ? '展开会话列表' : '收起会话列表'"
+                :title="sidebarCollapsed ? '展开会话列表' : '收起会话列表'"
+                @click="sidebarCollapsed = !sidebarCollapsed">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+        </button>
         <div class="chead-main">
           <h2 class="chead-title">{{ chatTitle }}</h2>
           <span class="chead-state" :class="{ 'is-live': streaming }">{{ streaming ? '生成中' : '就绪' }}</span>
@@ -426,6 +433,7 @@
       :skill-names="selectedSkillNames"
       :summary-view="summaryView"
       :summary-snippet="summarySnippet"
+      :context-usage="contextUsage"
       :session-id="currentSessionId || ''"
       @edit-summary="openSummaryEditor"
       @clear-summary="onClearSummary"
@@ -803,8 +811,8 @@ const agents = ref([])
 const selectedAgentId = ref('')
 const agentLoading = ref(false)
 
-/* 右侧上下文面板：全部读真实状态，不造数据 */
-const panelOpen = ref(true)
+/* 全部读真实状态；≤1240px 转右抽屉，默认收起避免一进对话就被遮罩盖住 */
+const panelOpen = ref(!window.matchMedia('(max-width: 1240px)').matches)
 const currentAgentName = computed(() => agents.value.find((a) => a.id === selectedAgentId.value)?.name || '')
 const selectedKbNames = computed(() =>
   selectableKnowledgeBases.value.filter((k) => selectedKbIds.value.includes(k.id)).map((k) => k.name)
@@ -1755,25 +1763,19 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
   white-space: nowrap;
 }
 .chead-icon {
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dcdr-text-3);
-  cursor: pointer;
+  width: 30px; height: 30px; display: grid; place-items: center;
+  border: 1px solid transparent; border-radius: 8px; background: transparent;
+  color: var(--dcdr-text-3); cursor: pointer;
   transition: background var(--dcdr-dur) var(--dcdr-ease), color var(--dcdr-dur) var(--dcdr-ease);
 }
 .chead-icon:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
+.chead-icon:active { transform: scale(0.94); }
 .chead-icon svg { width: 16px; height: 16px; }
 .chead-more { margin-left: 0; }
 
-@media (max-width: 1240px) {
-  /* 右侧面板在这个断点以下整体隐藏，面板开关留着只会点了没反应；更多操作仍保留 */
-  .chead-panel { display: none; }
-}
+/* ≤1240px 面板转抽屉，上下文开关必须保留；侧栏按钮只在窄屏出现 */
+.chead__menu { display: none; }
+@media (max-width: 960px) { .chead__menu { display: grid; } }
 
 @media (max-width: 860px) {
   .chead-model { display: none; }
@@ -1794,24 +1796,22 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 
 /* 回到最新对话: 圆形悬浮按钮, 水平居中贴消息区底部(左右各留白, 不挡正文两侧) */
 .to-bottom {
-  position: absolute; left: 50%; bottom: 18px; z-index: 7;
+  position: absolute; left: 50%; bottom: 18px; z-index: 7; transform: translateX(-50%);
   /* 居中与 hover 位移共用 transform: 位移一律写在 translateX(-50%) 之后, 否则居中会失效 */
-  transform: translateX(-50%);
-  width: 34px; height: 34px; padding: 0;
-  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
   border-radius: 50%; border: 1px solid var(--dcdr-border-strong);
-  background: var(--dcdr-surface); color: var(--dcdr-text-2);
-  box-shadow: var(--dcdr-shadow-card); cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+  background: var(--dcdr-surface); color: var(--dcdr-text-2); box-shadow: var(--dcdr-shadow-card);
+  cursor: pointer; transition: color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
 }
 .to-bottom:hover { color: var(--dcdr-accent); border-color: var(--dcdr-accent-line); transform: translateX(-50%) translateY(-1px); }
+.to-bottom:active { transform: translateX(-50%) translateY(0) scale(0.96); }
 .to-bottom svg { width: 16px; height: 16px; }
 .to-bottom-enter-active, .to-bottom-leave-active { transition: opacity 0.15s ease, transform 0.15s ease; }
 .to-bottom-enter-from, .to-bottom-leave-to { opacity: 0; transform: translateX(-50%) translateY(6px); }
 
 /* 欢迎页 */
 .welcome { text-align: center; padding-top: 84px; max-width: 620px; margin: 0 auto; }
-.welcome-icon { width: 64px; height: 64px; border-radius: 18px; object-fit: cover; margin-bottom: 18px; box-shadow: var(--dcdr-shadow-card), 0 0 0 1px var(--dcdr-border); }
+.welcome-icon { width: 64px; height: 64px; border-radius: var(--dcdr-radius-card); object-fit: cover; margin-bottom: 18px; box-shadow: var(--dcdr-shadow-card), 0 0 0 1px var(--dcdr-border); }
 .welcome h2 { font-size: var(--dcdr-fs-4xl); color: var(--dcdr-text-1); margin-bottom: 8px; font-weight: 700; letter-spacing: -0.2px; }
 .welcome p { color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); margin-bottom: 28px; }
 
@@ -1820,11 +1820,11 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .quick-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .quick-card {
   display: flex; align-items: center; gap: 8px; padding: 10px 12px; text-align: left;
-  background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border);
-  border-radius: 12px; cursor: pointer; font-family: inherit;
-  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+  background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner);
+  cursor: pointer; font-family: inherit; transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
 }
 .quick-card:hover { border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); transform: translateY(-1px); }
+.quick-card:active { transform: translateY(0) scale(0.99); }
 .quick-icon { width: 18px; height: 18px; flex: none; color: var(--dcdr-accent); }
 .quick-text { display: flex; flex-direction: column; gap: 2px; }
 .quick-text b { font-size: var(--dcdr-fs-sm); font-weight: 500; color: var(--dcdr-text-1); }
@@ -1851,15 +1851,15 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 /* V4.0 批 5: 可视化组件容器(组件本体是 WidgetFrame 里的 sandbox iframe) */
 .msg-widgets { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
 /* 思考: 由 ThinkingTrace 承载(思考文本 + 工具步骤同一条时间线) */
-.msg-bubble { padding: 14px 18px; border-radius: 14px; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); font-size: var(--dcdr-fs-md); line-height: 1.8; box-shadow: var(--dcdr-shadow-xs); word-break: break-word; }
+.msg-bubble { padding: 14px 18px; border-radius: var(--dcdr-radius-inner); background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); font-size: var(--dcdr-fs-md); line-height: 1.8; box-shadow: var(--dcdr-shadow-xs); word-break: break-word; }
 /* 代码块内的 <code> 让位给语法高亮(与 MessageBubble 一致) */
 /* 宽表格横向滚动容器(与 MessageBubble 一致) */
 /* 代码块: 语言标签 + 复制 / 运行预览 工具条(与 MessageBubble 内的历史消息保持一致) */
-.msg-status { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 12px; background: var(--dcdr-accent-wash); color: var(--dcdr-accent); font-size: var(--dcdr-fs-md); }
+.msg-status { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: var(--dcdr-radius-inner); background: var(--dcdr-accent-wash); color: var(--dcdr-accent); font-size: var(--dcdr-fs-md); }
 .msg-status .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dcdr-accent); animation: statusPulse 1s ease-in-out infinite; }
 @keyframes statusPulse { 0%, 100% { opacity: 0.3; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.2); } }
 /* 联网搜索三步流水线面板 */
-.search-pipeline { background: linear-gradient(135deg, var(--dcdr-surface) 0%, var(--dcdr-bg-subtle) 100%); border: 1px solid var(--dcdr-border); border-radius: 14px; padding: 14px 16px; margin-bottom: 4px; }
+.search-pipeline { background: linear-gradient(135deg, var(--dcdr-surface) 0%, var(--dcdr-bg-subtle) 100%); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); padding: 14px 16px; margin-bottom: 4px; }
 .pipeline-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .pipeline-icon { width: 16px; height: 16px; flex: none; }
 .pipeline-title { font-weight: 700; color: var(--dcdr-text-1); font-size: var(--dcdr-fs-md); }
@@ -1875,7 +1875,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .pstep-text i { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); font-style: normal; }
 /* 思考中动画: 等待首个内容块期间显示(替代原先的单个闪烁光标)。
    三个圆点依次弹跳 + 文字渐变扫光, 让"模型正在工作"这件事在长时间准备阶段(记忆召回/检索/路由)可见 */
-.msg-thinking { display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 12px; background: var(--dcdr-accent-wash); border: 1px solid var(--dcdr-accent-wash); }
+.msg-thinking { display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: var(--dcdr-radius-inner); background: var(--dcdr-accent-wash); border: 1px solid var(--dcdr-accent-wash); }
 .think-dots { display: inline-flex; gap: 4px; }
 .think-dots i { width: 7px; height: 7px; border-radius: 50%; background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); animation: thinkBounce 1.2s ease-in-out infinite; }
 .think-dots i:nth-child(2) { animation-delay: 0.15s; }
@@ -1892,7 +1892,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 
 
 /* 上下文警告 */
-.context-warning { max-width: 900px; margin: 12px auto 0; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: linear-gradient(135deg, var(--dcdr-surface) 0%, var(--dcdr-surface) 100%); border: 1px solid var(--dcdr-border); border-radius: 12px; font-size: var(--dcdr-fs-sm); color: var(--dcdr-warning); animation: fadeInUp 0.3s ease; }
+.context-warning { max-width: 900px; margin: 12px auto 0; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: linear-gradient(135deg, var(--dcdr-surface) 0%, var(--dcdr-surface) 100%); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); font-size: var(--dcdr-fs-sm); color: var(--dcdr-warning); animation: fadeInUp 0.3s ease; }
 .context-warning .cw-icon { width: 15px; height: 15px; flex: none; }
 .context-warning .cw-text { flex: 1; line-height: 1.5; }
 .context-warning .cw-new { border: none; background: linear-gradient(135deg, var(--dcdr-warning) 0%, color-mix(in srgb, var(--dcdr-warning) 78%, #fff) 100%); color: #fff; padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: var(--dcdr-fs-sm); font-weight: 500; flex-shrink: 0; transition: 0.2s; transition-property: var(--dcdr-transition-props); }

@@ -15,7 +15,7 @@
         <div class="file-preview">
           <img v-if="isImage(file)" :src="file.preview" alt="preview" />
           <svg v-else class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 3.8H7.2c-.9 0-1.6.7-1.6 1.6v13.2c0 .9.7 1.6 1.6 1.6h9.6c.9 0 1.6-.7 1.6-1.6V8.6l-4.9-4.8z"/><path d="M13.4 3.9v4.7h5"/></svg>
-          <button class="remove-file" @click="$emit('remove-file', idx)" title="移除" aria-label="移除">
+          <button class="remove-file tap-44" @click="$emit('remove-file', idx)" title="移除" aria-label="移除">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
           </button>
         </div>
@@ -72,15 +72,15 @@
       <div v-if="pickedCount" class="picked-chips">
         <span v-if="currentAgentName" class="pchip expert">
           <span class="pchip-k">专家</span>{{ currentAgentName }}
-          <button class="pchip-x" title="取消选择专家" @click="agentId = ''" aria-label="取消选择专家">×</button>
+          <button class="pchip-x tap-44" title="取消选择专家" @click="agentId = ''" aria-label="取消选择专家">×</button>
         </span>
         <span v-for="kb in pickedKbs" :key="kb.id" class="pchip">
           <span class="pchip-k">库</span>{{ kb.name }}
-          <button class="pchip-x" title="移出本轮" @click="$emit('remove-kb', kb.id)" aria-label="移出本轮">×</button>
+          <button class="pchip-x tap-44" title="移出本轮" @click="$emit('remove-kb', kb.id)" aria-label="移出本轮">×</button>
         </span>
         <span v-for="s in pickedSkills" :key="s.name" class="pchip">
           <span class="pchip-k">技能</span>{{ s.displayName || s.name }}
-          <button class="pchip-x" title="移出本轮" @click="$emit('remove-skill', s.name)" aria-label="移出本轮">×</button>
+          <button class="pchip-x tap-44" title="移出本轮" @click="$emit('remove-skill', s.name)" aria-label="移出本轮">×</button>
         </span>
       </div>
       <div class="input-foot">

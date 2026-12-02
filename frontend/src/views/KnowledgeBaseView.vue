@@ -74,55 +74,24 @@
         </div>
 
         <div class="kb-stats">
-          <StatCard dense label="文档" :value="kbStats.docs" />
-          <StatCard dense label="分块" :value="kbStats.chunks" />
-          <StatCard dense label="已就绪" :value="kbStats.ready" tone="success" />
-          <StatCard dense label="处理中" :value="kbStats.active" :tone="kbStats.active ? 'accent' : 'default'" />
+          <StatCard dense label="文档" :value="kbStats.docs" :spark="kbStats.dist" hint="按状态分布" />
+          <StatCard dense label="分块" :value="kbStats.chunks" :spark="kbStats.chunkDist" hint="前 7 篇构成" />
+          <StatCard dense label="已就绪" :value="kbStats.ready" tone="success" :spark="kbStats.readyDist" />
+          <StatCard dense label="处理中" :value="kbStats.active" :tone="kbStats.active ? 'accent' : 'default'" :spark="kbStats.activeDist" />
         </div>
 
         <div class="kb-body">
-          <!-- 文档表 -->
-          <div class="doc-panel">
-            <div class="doc-head">
-              <span class="dh-name">文档</span>
-              <span class="dh-size">大小 · 分块</span>
-              <span class="dh-status">状态</span>
-              <span class="dh-act"></span>
-            </div>
-            <div class="doc-list">
-              <div v-for="doc in documents" :key="doc.id" class="doc-item">
-                <span class="doc-name" :title="doc.filename">{{ doc.filename }}</span>
-                <span class="doc-meta">{{ fmtBytes(doc.fileSize) }} · {{ doc.chunkCount || 0 }} 块</span>
-                <span class="doc-status" :class="'st-' + String(doc.status || '').toLowerCase()">
-                  {{ statusLabel(doc.status) }}
-                  <el-tooltip v-if="doc.errorMsg" :content="doc.errorMsg" placement="top">
-                    <span class="error-hint">!</span>
-                  </el-tooltip>
-                </span>
-                <span class="doc-actions">
-                  <button v-if="(doc.chunkCount || 0) > 0" class="doc-action-btn" @click="openChunks(doc)"
-                          title="查看分块">
-                    <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12"/><path d="M8 12h12"/><path d="M8 18h12"/><path d="M4 6h.01"/><path d="M4 12h.01"/><path d="M4 18h.01"/></svg>
-                  </button>
-                  <template v-if="canEditKb(currentKb)">
-                    <button class="doc-action-btn" @click="reprocessDoc(doc)" title="重新入库"
-                            :disabled="doc.status === 'indexing'" aria-label="重新入库">
-                      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12A8 8 0 1 1 17.2 6.1"/><path d="M20 4.6V9.4H15.2"/></svg>
-                    </button>
-                    <button class="doc-action-btn danger" @click="removeDoc(doc)" title="删除" aria-label="删除">
-                      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 7.2H19.4"/><path d="M9.4 7.2V5.4C9.4 4.8 9.8 4.4 10.4 4.4H13.6C14.2 4.4 14.6 4.8 14.6 5.4V7.2"/><path d="M6.6 7.2L7.4 19C7.4 19.6 7.9 20 8.5 20H15.5C16.1 20 16.6 19.6 16.6 19L17.4 7.2"/></svg>
-                    </button>
-                  </template>
-                </span>
-              </div>
-              <SkeletonState v-if="docsLoading && !documents.length" variant="list" :avatar="false" :rows="5" />
-              <ErrorState v-if="docsError" :message="docsError" @retry="loadDocuments()" />
-              <EmptyState v-else-if="!documents.length && !docsLoading" class="empty-docs" size="sm"
-                          icon="file"
-                          title="暂无文档"
-                          hint="支持 PDF / Word / TXT / Markdown / HTML" />
-            </div>
-          </div>
+          <!-- 文档表：搜索 / 筛选 / 分页在组件内从 documents 派生，不额外请求接口 -->
+          <KbDocumentPanel
+            :documents="documents"
+            :loading="docsLoading"
+            :error="docsError"
+            :can-edit="canEditKb(currentKb)"
+            @open-chunks="openChunks"
+            @reprocess="reprocessDoc"
+            @remove="removeDoc"
+            @retry="loadDocuments()"
+          />
 
           <!-- 检索测试：与文档表同屏。原来藏在第二个 tab 里，调完参数要来回切，
                看不到"这条知识库到底好不好用" -->
@@ -130,21 +99,38 @@
             <!-- 入库任务（UI Demo）：解析中 / 待解析 / 失败的文件优先露出，不用回文档表里找 -->
             <section class="ingest">
               <div class="ingest-head">
-                <span>入库任务</span>
+                <h3 class="ingest-title">入库任务</h3>
+                <span v-if="failedIngestCount" class="ingest-failed">{{ failedIngestCount }} 个失败</span>
                 <span class="ingest-count">{{ ingestDocs.length }}</span>
               </div>
               <div v-if="ingestDocs.length" class="ingest-list">
-                <div v-for="d in ingestDocs" :key="d.id" class="ingest-row">
+                <div v-for="d in ingestDocs" :key="d.id" class="ingest-task">
+                  <div class="ingest-row">
+                    <span class="ingest-dot" :class="'st-' + String(d.status || '').toLowerCase()" aria-hidden="true"></span>
+                    <span class="ingest-name" :title="d.filename">{{ d.filename }}</span>
+                    <span class="ingest-state">{{ statusLabel(d.status) }}</span>
+                  </div>
+                  <div class="ingest-bar" aria-hidden="true">
+                    <span :class="'st-' + String(d.status || '').toLowerCase()" :style="{ width: ingestWidth(d) }" />
+                  </div>
+                </div>
+              </div>
+              <div v-else class="ingest-empty">暂无进行中的任务</div>
+              <button class="ingest-all" type="button" :aria-expanded="ingestExpanded"
+                      @click="ingestExpanded = !ingestExpanded">
+                {{ ingestExpanded ? '收起' : '查看全部任务' }}
+              </button>
+              <div v-if="ingestExpanded" class="ingest-all-list">
+                <div v-for="d in documents.slice(0, 20)" :key="d.id" class="ingest-row">
                   <span class="ingest-dot" :class="'st-' + String(d.status || '').toLowerCase()" aria-hidden="true"></span>
                   <span class="ingest-name" :title="d.filename">{{ d.filename }}</span>
                   <span class="ingest-state">{{ statusLabel(d.status) }}</span>
                 </div>
               </div>
-              <div v-else class="ingest-empty">暂无进行中的任务</div>
             </section>
 
             <div class="sp-head">
-              <span class="sp-title">检索测试</span>
+              <h3 class="sp-title">检索测试</h3>
               <span class="sp-mode">HYBRID · RRF</span>
             </div>
             <textarea class="sp-query" v-model="searchQuery" rows="3"
@@ -374,8 +360,8 @@ import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StatCard from '@/components/StatCard.vue'
+import KbDocumentPanel from '@/components/KbDocumentPanel.vue'
 import { useLoadError } from '@/composables/useLoadError'
-import { fmtBytes } from '@/utils/format'
 
 const authStore = useAuthStore()
 // 当前用户是否为管理员(管理员可维护平台级知识库; 普通用户仅管理自己的用户级)
@@ -397,17 +383,33 @@ const documents = ref([])
 const kbStats = computed(() => {
   const rows = documents.value
   const status = (d) => String(d.status || '').toLowerCase()
+  const count = (s) => rows.filter((d) => status(d) === s).length
+  const ready = count('completed')
+  const active = count('pending') + count('indexing')
   return {
     docs: rows.length,
     chunks: rows.reduce((sum, d) => sum + (d.chunkCount || 0), 0),
-    ready: rows.filter((d) => status(d) === 'completed').length,
-    active: rows.filter((d) => ['pending', 'indexing'].includes(status(d))).length
+    ready,
+    active,
+    // 迷你条只画真实构成：状态分布 / 各文档分块数，不编造时间序列
+    dist: [ready, count('indexing'), count('pending'), count('failed')],
+    chunkDist: rows.slice(0, 7).map((d) => d.chunkCount || 0),
+    readyDist: [ready, rows.length - ready],
+    activeDist: [active, rows.length - active]
   }
 })
 
 /** 入库任务（UI Demo 的右侧任务栏）：只列需要关注的，已完成的沉到文档表里 */
 const ingestDocs = computed(() => documents.value.filter((d) =>
   ['pending', 'indexing', 'failed'].includes(String(d.status || '').toLowerCase())))
+const failedIngestCount = computed(() => ingestDocs.value.filter((d) =>
+  String(d.status || '').toLowerCase() === 'failed').length)
+const ingestExpanded = ref(false)
+/** 条宽只表达状态，不显示百分比 —— 接口没有返回真实进度，不能编造数字 */
+function ingestWidth(d) {
+  const s = String(d.status || '').toLowerCase()
+  return s === 'failed' ? '100%' : s === 'indexing' ? '65%' : '18%'
+}
 const loading = ref(false)
 const docsLoading = ref(false)
 const uploading = ref(false)
@@ -844,7 +846,8 @@ onMounted(() => {
 .collapse-btn { position: absolute; right: 10px; top: 22px; width: 26px; height: 26px; border: none; border-radius: 6px; background: var(--dcdr-bg-subtle); color: var(--dcdr-text-3); cursor: pointer; font-size: var(--dcdr-fs-lg); line-height: 1; }
 .collapse-btn:hover { background: var(--dcdr-accent-wash); color: var(--dcdr-accent); }
 .sidebar-expand { position: absolute; left: 0; top: 14px; z-index: 50; width: 26px; height: 36px; border: none; border-radius: 0 8px 8px 0; background: var(--dcdr-accent); color: #fff; cursor: pointer; font-size: var(--dcdr-fs-lg); box-shadow: 2px 0 8px rgba(0,0,0,0.15); }
-.new-btn { width: 100%; height: 38px; color: var(--dcdr-accent-soft); font-size: var(--dcdr-fs-sm); font-weight: 500; cursor: pointer; border-radius: var(--dcdr-radius-inner); border: 1px solid var(--dcdr-accent-line); background: var(--dcdr-accent-wash); transition: background 0.2s ease, border-color 0.2s ease; }
+.new-btn { width: 100%; height: 32px; color: var(--dcdr-accent-soft); font-size: var(--dcdr-fs-sm); font-weight: 500; cursor: pointer; border-radius: var(--dcdr-radius-inner); border: 1px solid var(--dcdr-accent-line); background: var(--dcdr-accent-wash); transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease; }
+.new-btn:active { transform: scale(0.98); }
 .new-btn:hover { background: var(--dcdr-active); border-color: var(--dcdr-accent); }
 
 .kb-list { flex: 1; overflow-y: auto; padding: 12px 10px; }
@@ -885,21 +888,23 @@ onMounted(() => {
 .kb-title { font-size: var(--dcdr-fs-xl); font-weight: 600; color: var(--dcdr-text-1); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }
 .kb-desc-full { flex: 1; min-width: 0; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upload-btn .ic { width: 15px; height: 15px; }
-.upload-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 10px; color: #fff; font-size: var(--dcdr-fs-sm); cursor: pointer; user-select: none; transition: 0.25s; transition-property: var(--dcdr-transition-props); box-shadow: 0 3px 10px var(--dcdr-accent-line); }
+.upload-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 16px; border-radius: var(--dcdr-radius-inner); color: #fff; font-size: var(--dcdr-fs-sm); cursor: pointer; user-select: none; transition: 0.25s; transition-property: var(--dcdr-transition-props); box-shadow: 0 3px 10px var(--dcdr-accent-line); }
 .upload-btn:hover:not(.disabled) { transform: translateY(-1px); box-shadow: 0 5px 14px var(--dcdr-accent-line); }
+.upload-btn:active:not(.disabled) { transform: translateY(0) scale(0.98); }
 .upload-btn.disabled { opacity: 0.5; cursor: not-allowed; }
 .refresh-btn {
-  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px;
-  border: 1px solid var(--dcdr-border); border-radius: 10px; background: var(--dcdr-surface); color: var(--dcdr-text-2);
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px;
+  border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); background: var(--dcdr-surface); color: var(--dcdr-text-2);
   font-size: var(--dcdr-fs-sm); cursor: pointer; user-select: none; transition: 0.2s; transition-property: var(--dcdr-transition-props);
 }
 .refresh-btn:hover:not(:disabled) { border-color: var(--dcdr-accent); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
+.refresh-btn:active:not(:disabled) { transform: scale(0.98); }
 .refresh-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .refresh-btn .spin { display: inline-block; animation: kb-spin 0.8s linear infinite; }
 @keyframes kb-spin { to { transform: rotate(360deg); } }
 .chunk-cfg-btn {
-  height: 28px; padding: 0 10px; flex: none;
-  border: 1px solid var(--dcdr-border); border-radius: 8px;
+  height: 32px; padding: 0 10px; flex: none;
+  border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner);
   background: var(--dcdr-bg-subtle); color: var(--dcdr-text-2);
   font-family: inherit; font-size: var(--dcdr-fs-2xs); cursor: pointer; white-space: nowrap;
   transition: 0.2s; transition-property: var(--dcdr-transition-props);
@@ -909,53 +914,7 @@ onMounted(() => {
 /* 文档表 + 检索测试 同屏 */
 .kb-body { flex: 1; display: flex; gap: 16px; padding: 0 24px 20px; overflow: hidden; }
 
-.doc-panel {
-  flex: 1; min-width: 0; display: flex; flex-direction: column;
-  background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border);
-  border-radius: var(--dcdr-radius-inner); overflow: hidden;
-}
-.doc-head {
-  display: flex; align-items: center; gap: 10px; height: 36px; flex: none;
-  padding: 0 16px; background: var(--dcdr-surface-faint);
-  border-bottom: 1px solid var(--dcdr-border);
-}
-.doc-head span {
-  font-size: var(--dcdr-fs-2xs); letter-spacing: 0.02em;
-  color: var(--dcdr-text-3);
-}
-.dh-name { flex: 1; }
-.dh-size { width: 150px; flex: none; }
-.dh-status { width: 68px; flex: none; }
-.dh-act { width: 96px; flex: none; }
-
-.doc-list { flex: 1; overflow-y: auto; }
-.doc-item {
-  display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 16px;
-  border-bottom: 1px solid var(--dcdr-border); transition: background 0.15s ease;
-}
-.doc-item:last-child { border-bottom: none; }
-.doc-item:hover { background: var(--dcdr-hover); }
-.doc-name { flex: 1; min-width: 0; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.doc-meta { width: 150px; flex: none; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
-.doc-status {
-  width: 68px; flex: none; display: flex; align-items: center; gap: 4px;
-  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-success);
-}
-.doc-status.st-indexing { color: var(--dcdr-warning); }
-.doc-status.st-failed { color: var(--dcdr-danger); }
-.error-hint { color: var(--dcdr-danger); cursor: help; font-weight: 700; }
-.doc-actions { width: 96px; flex: none; display: flex; gap: 4px; justify-content: flex-end; }
-.doc-action-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 26px; height: 26px; border: none; border-radius: 7px; background: transparent;
-  cursor: pointer; color: var(--dcdr-text-3); transition: 0.15s; transition-property: var(--dcdr-transition-props);
-}
-.doc-action-btn .ic { width: 15px; height: 15px; }
-.doc-action-btn:hover { background: var(--dcdr-accent-wash); color: var(--dcdr-accent); }
-.doc-action-btn.danger:hover { background: var(--dcdr-accent-wash); color: var(--dcdr-danger); }
-.doc-action-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-
-.empty-docs { height: 100%; min-height: 200px; justify-content: center; }
+/* 文档表的样式随 KbDocumentPanel.vue 一起搬走 */
 
 /* 检索测试面板 */
 .search-panel {
@@ -971,8 +930,21 @@ onMounted(() => {
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: 8px; font-size: var(--dcdr-fs-2xs); letter-spacing: 0.02em; color: var(--dcdr-text-3);
 }
+.ingest-title { font-size: var(--dcdr-fs-2xs); font-weight: 500; color: var(--dcdr-text-3); }
+.ingest-failed { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-danger); }
 .ingest-count { font-family: var(--dcdr-font-mono); }
-.ingest-list { display: flex; flex-direction: column; gap: 6px; max-height: 130px; overflow-y: auto; }
+.ingest-list { display: flex; flex-direction: column; gap: 8px; max-height: 180px; overflow-y: auto; }
+.ingest-task { display: flex; flex-direction: column; gap: 4px; }
+.ingest-bar { height: 3px; border-radius: var(--dcdr-radius-pill); background: var(--dcdr-border); overflow: hidden; }
+.ingest-bar span { display: block; height: 100%; background: var(--dcdr-accent); }
+.ingest-bar span.st-failed { background: var(--dcdr-danger); }
+.ingest-all {
+  margin-top: 8px; height: 28px; padding: 0 10px;
+  border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner);
+  background: transparent; color: var(--dcdr-text-2); font-size: var(--dcdr-fs-2xs); cursor: pointer;
+}
+.ingest-all:hover { border-color: var(--dcdr-accent-line); color: var(--dcdr-accent); }
+.ingest-all-list { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
 .ingest-row { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-2); }
 .ingest-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dcdr-text-3); flex: none; }
 .ingest-dot.st-indexing,
@@ -987,8 +959,9 @@ onMounted(() => {
 .sp-query {
   width: 100%; resize: none; padding: 10px; font-family: inherit; font-size: var(--dcdr-fs-2xs); line-height: 1.6;
   color: var(--dcdr-text-1); background: var(--dcdr-surface-faint);
-  border: 1px solid var(--dcdr-accent-line); border-radius: 10px; outline: none;
+  border: 1px solid var(--dcdr-accent-line); border-radius: var(--dcdr-radius-inner);
 }
+.sp-query:focus-visible { border-color: var(--dcdr-accent); box-shadow: 0 0 0 3px var(--dcdr-accent-wash); }
 .sp-query::placeholder { color: var(--dcdr-text-3); }
 .sp-params { display: flex; flex-direction: column; gap: 8px; }
 .sp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1027,7 +1000,8 @@ onMounted(() => {
 /* 空状态 */
 /* 空态外观交给 EmptyState，这里只负责占满主区 */
 .kb-empty { flex: 1; }
-.new-here-btn { height: 40px; padding: 0 24px; border: none; border-radius: 10px; color: #fff; font-size: var(--dcdr-fs-sm); cursor: pointer; box-shadow: 0 4px 15px var(--dcdr-accent-line); }
+.new-here-btn { height: 32px; padding: 0 24px; border: none; border-radius: var(--dcdr-radius-inner); color: #fff; font-size: var(--dcdr-fs-sm); cursor: pointer; box-shadow: 0 4px 15px var(--dcdr-accent-line); }
+.new-here-btn:active { transform: scale(0.98); }
 
 /* 可见性提示 */
 .vis-tip { margin-top: 6px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); line-height: 1.5; }

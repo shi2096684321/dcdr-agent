@@ -144,7 +144,7 @@ defineExpose({ highlightCite })
 
 /* 引用来源卡片列表 */
 .sources-list { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
-.source-card { padding: 12px 14px; border: 1px solid var(--dcdr-border); border-radius: 12px; background: var(--dcdr-surface); box-shadow: var(--dcdr-shadow-xs); scroll-margin: 80px; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); }
+.source-card { padding: 12px 14px; border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); background: var(--dcdr-surface); box-shadow: var(--dcdr-shadow-xs); scroll-margin: 80px; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); }
 .source-card.highlight { border-color: var(--dcdr-accent); box-shadow: 0 0 0 2px var(--dcdr-accent-wash), 0 2px 12px var(--dcdr-accent-wash); animation: citeFlash 1.2s ease; }
 @keyframes citeFlash { 0% { background: var(--dcdr-accent-wash); } 100% { background: var(--dcdr-surface); } }
 .source-card-head { display: flex; align-items: center; gap: 8px; }

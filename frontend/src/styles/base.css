@@ -79,6 +79,24 @@ img {
   outline-offset: 2px;
 }
 
+/* 键盘跳转主内容：平时在视口外，Tab 第一下落到它时才出现。
+   放在 App 容器最前面，避免键盘用户每访一次都从头过一遍顶栏。 */
+.skip-link {
+  position: fixed;
+  top: -60px;
+  left: 16px;
+  z-index: var(--dcdr-z-palette);
+  padding: 8px 14px;
+  border-radius: var(--dcdr-radius-inner);
+  background: var(--dcdr-accent);
+  color: var(--dcdr-text-inverse);
+  font-size: var(--dcdr-fs-sm);
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
 /* 只给读屏软件看、视觉上隐藏(第 20 项)。不能用 display:none, 那样读屏也读不到 */
 .sr-only {
   position: absolute !important;
@@ -133,11 +151,40 @@ html.theme-switching * {
     box-shadow 200ms var(--dcdr-ease) !important;
 }
 
-/* 尊重"减少动态效果" */
+/* 尊重"减少动态效果"。
+   原来只停掉主题切换的 transition，消息流里的 pulse / shimmer / bounce 依旧在动，
+   对前庭敏感的用户等于没设置；这里统一兜底，组件不必各自再写一份。 */
 @media (prefers-reduced-motion: reduce) {
   html.theme-switching,
   html.theme-switching * {
     transition: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* 小图标按钮的触屏热区：视觉尺寸不变，用透明伪元素把可点区域撑到 44px。
+   只给密集面板里的 16–26px 控件加；常规 32px 以上按钮不加，避免热区互相盖住。
+   伪元素放在 ::after，不占用组件常用的 ::before（指示条 / 装饰线）。 */
+@media (max-width: 768px) {
+  .tap-44 {
+    position: relative;
+  }
+
+  .tap-44::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
   }
 }
 

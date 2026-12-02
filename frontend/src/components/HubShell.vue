@@ -2,14 +2,19 @@
   <div class="hub">
     <!-- 二级导航: 把同类页面收在同一个顶栏入口下。
          顶栏只留"用户此刻想干什么"(对话/创作/专家/自动化…), 具体到哪一页交给这里 -->
-    <nav class="hub-nav">
+    <nav class="hub-nav" role="tablist" aria-label="二级导航">
       <button
         v-for="t in tabs"
         :key="t.key"
         class="hub-tab"
         :class="{ active: tab === t.key }"
+        role="tab"
+        :aria-selected="tab === t.key"
+        :tabindex="tab === t.key ? 0 : -1"
         :title="t.hint"
         @click="select(t.key)"
+        @keydown.left.prevent="focusSibling(-1)"
+        @keydown.right.prevent="focusSibling(1)"
       >{{ t.label }}</button>
     </nav>
 
@@ -47,6 +52,16 @@ async function select(key) {
   if (key === props.tab) return
   if (!(await confirmLeave())) return
   emit('update:tab', key)
+}
+
+/** 页签的左右箭头导航：焦点只落在当前页签上，方向键切换时同样过离开守卫 */
+function focusSibling(step) {
+  const nodes = Array.from(document.querySelectorAll('.hub-nav [role="tab"]'))
+  const index = nodes.indexOf(document.activeElement)
+  if (index < 0 || !nodes.length) return
+  const next = (index + step + nodes.length) % nodes.length
+  nodes[next].focus()
+  select(props.tabs[next].key)
 }
 </script>
 

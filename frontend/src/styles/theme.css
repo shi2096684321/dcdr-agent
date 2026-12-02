@@ -359,6 +359,10 @@
   color: var(--dcdr-text-1);
 }
 
+.dcdr-pill:active {
+  transform: scale(0.97);
+}
+
 .dcdr-pill.is-active {
   background: var(--dcdr-accent-wash);
   border: 1px solid var(--dcdr-accent-line);
