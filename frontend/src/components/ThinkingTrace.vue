@@ -163,7 +163,7 @@ function toToolView(seg) {
     target: info.target,
     locator: info.locator,
     icon: info.icon,
-    cost: fmtDuration(seg.ms),
+    cost: seg.ms == null ? '' : fmtDuration(seg.ms),
     // 命令步骤多一个小标(退出码/超时/拒绝): 命令是"撤不回"的操作, 结果状态必须不用展开就能看见。
     // 执行中不解析: 那时 result 还没到, 解析出来是空标, 只会闪一下
     exec: status === 'running' ? null : execBadge(seg.name, seg.result),
