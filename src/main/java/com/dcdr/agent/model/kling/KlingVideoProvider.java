@@ -64,7 +64,7 @@ public class KlingVideoProvider implements VideoModelProvider {
 
     @Override public String getName() { return name; }
     @Override public ModelType getType() { return ModelType.VIDEO; }
-    @Override public String getLabel() { return "可灵 Kling"; }
+    @Override public String getLabel() { return model; }
     @Override public String getProvider() { return "kuaishou"; }
 
     @Override

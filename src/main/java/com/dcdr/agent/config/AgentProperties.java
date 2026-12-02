@@ -169,7 +169,12 @@ public class AgentProperties {
          */
         public static final String DEFAULT_API_KEY_SECRET = "dcdr-agent-model-api-key-secret-default";
 
-        private String defaultChat = "qwen-chat";
+        /**
+         * 默认对话模型: 必须是内置模型清单(agent-models.yml)里的 name。
+         * <p>刻意不在代码里给默认值 —— 模型名属于部署配置, 写死会让"换默认模型"变成改代码发版;
+         * 未配置时由 ModelRegistry 回退到第一个已注册对话模型(见 ModelAutoConfiguration)。
+         */
+        private String defaultChat;
 
         /**
          * 用户自定义模型 apiKey 的 AES 加密主密钥(>=16 字节)。
@@ -206,6 +211,8 @@ public class AgentProperties {
         /** 鉴权头格式: bearer(默认, 即 "Bearer <key>") 或 raw(即 "<key>", 部分中转平台用) */
         private String authScheme = "bearer";
         private String model;
+        /** 语音合成(TTS)专用模型名(可选, 默认同 model): 同一端点 STT/TTS 型号不同时配置(如 whisper-1 / tts-1) */
+        private String ttsModel;
         /** 图生视频专用模型名(可选, 默认同 model), 如万相 wan2.7-i2v 系列 */
         private String modelI2v;
         private Double temperature;

@@ -53,12 +53,15 @@ public class LangChain4jAudioProvider implements AudioModelProvider {
     private final Map<String, TextToSpeechModel> ttsModels = new ConcurrentHashMap<>();
 
     public LangChain4jAudioProvider(AgentProperties.ModelConfig config) {
+        if (config.getModel() == null || config.getModel().isBlank()) {
+            throw new IllegalArgumentException("语音模型未配置: " + config.getName() + " 需在 agent.models.audio 指定 model");
+        }
         this.config = config;
         this.name = config.getName();
         this.transcriptionModel = OpenAiAudioTranscriptionModel.builder()
                 .baseUrl(config.getBaseUrl())
                 .apiKey(config.getApiKey())
-                .modelName(config.getModel() != null ? config.getModel() : "whisper-1")
+                .modelName(config.getModel())
                 .timeout(TIMEOUT)
                 .maxRetries(1)
                 // 强制 HTTP/1.1: 消除 H2 连接池惰性清理竞态导致的高频 Connection reset(详见 LangChain4jHttp)
@@ -98,7 +101,8 @@ public class LangChain4jAudioProvider implements AudioModelProvider {
     @Override
     public byte[] synthesize(TtsRequest request) {
         try {
-            String modelName = request.getModel() != null ? request.getModel() : "tts-1";
+            String modelName = (request.getModel() != null && !request.getModel().isBlank())
+                    ? request.getModel() : defaultTtsModel();
             TextToSpeechModel ttsModel = ttsModels.computeIfAbsent(modelName, this::buildTtsModel);
             TextToSpeechRequest ttsRequest = TextToSpeechRequest.builder()
                     .text(request.getText())
@@ -118,6 +122,12 @@ public class LangChain4jAudioProvider implements AudioModelProvider {
             log.error("{} TTS 合成失败: 原因={}", name, ModelCallFailures.reason(e), e);
             throw new RuntimeException("语音合成失败: " + e.getMessage(), e);
         }
+    }
+
+    /** TTS 默认模型: 优先 tts-model, 未配置时用 model(同一端点 STT/TTS 同型号时只配一个) */
+    private String defaultTtsModel() {
+        return (config.getTtsModel() != null && !config.getTtsModel().isBlank())
+                ? config.getTtsModel() : config.getModel();
     }
 
     private TextToSpeechModel buildTtsModel(String modelName) {

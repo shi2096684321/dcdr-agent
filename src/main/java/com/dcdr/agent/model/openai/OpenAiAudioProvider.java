@@ -20,8 +20,8 @@ import java.time.Duration;
 /**
  * OpenAI 语音模型 Provider
  * <p>
- * STT: Whisper-1 (POST /v1/audio/transcriptions, multipart)
- * TTS: TTS-1     (POST /v1/audio/speech, 返回 mp3 字节流)
+ * STT: POST /audio/transcriptions (multipart), 模型取配置 model
+ * TTS: POST /audio/speech, 模型取配置 tts-model(缺省同 model)
  * <p>
  * 未配置有效 API Key (demo-key) 时进入演示模式: STT 返回提示文本, TTS 返回空音频。
  */
@@ -33,19 +33,28 @@ public class OpenAiAudioProvider implements AudioModelProvider {
     private final WebClient webClient;
     private final ObjectMapper mapper = new ObjectMapper();
     private final String name;
+    /** STT 模型名(来自 agent.models.audio[].model) */
+    private final String model;
+    /** TTS 模型名: 优先 agent.models.audio[].tts-model, 未配置时同 model */
+    private final String ttsModel;
     private final boolean demo;
 
-    public OpenAiAudioProvider(String baseUrl, String apiKey, String name) {
+    public OpenAiAudioProvider(String baseUrl, String apiKey, String name, String model, String ttsModel) {
         this.webClient = WebClient.builder().baseUrl(baseUrl)
                 .defaultHeader("Authorization", "Bearer " + apiKey)
                 .build();
+        if (model == null || model.isBlank()) {
+            throw new IllegalArgumentException("语音模型未配置: " + name + " 需在 agent.models.audio 指定 model");
+        }
         this.name = name;
+        this.model = model;
+        this.ttsModel = (ttsModel == null || ttsModel.isBlank()) ? model : ttsModel;
         this.demo = apiKey == null || apiKey.isBlank() || apiKey.contains("demo");
     }
 
     @Override public String getName() { return name; }
     @Override public ModelType getType() { return ModelType.AUDIO; }
-    @Override public String getLabel() { return "OpenAI 语音 (Whisper + TTS)"; }
+    @Override public String getLabel() { return model; }
     @Override public String getProvider() { return "openai"; }
 
     @Override
@@ -55,7 +64,7 @@ public class OpenAiAudioProvider implements AudioModelProvider {
             return new TranscriptionResponse("[演示模式] 未配置有效的 OpenAI API Key, 语音转写不可用");
         }
         MultipartBodyBuilder builder = new MultipartBodyBuilder();
-        builder.part("model", "whisper-1");
+        builder.part("model", model);
         builder.part("file", new ByteArrayResource(audioData) {
             @Override public String getFilename() { return filename; }
         }).contentType(MediaType.APPLICATION_OCTET_STREAM);
@@ -89,7 +98,8 @@ public class OpenAiAudioProvider implements AudioModelProvider {
             return new byte[0];
         }
         ObjectNode body = mapper.createObjectNode();
-        body.put("model", request.getModel() != null ? request.getModel() : "tts-1");
+        body.put("model", (request.getModel() != null && !request.getModel().isBlank())
+                ? request.getModel() : ttsModel);
         body.put("input", request.getText());
         body.put("voice", request.getVoice() != null ? request.getVoice() : "alloy");
         body.put("response_format", request.getFormat() != null ? request.getFormat() : "mp3");

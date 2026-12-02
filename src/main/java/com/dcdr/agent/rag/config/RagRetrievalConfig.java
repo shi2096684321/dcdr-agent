@@ -49,7 +49,7 @@ public class RagRetrievalConfig {
         RagProperties.RerankConfig c = ragProperties.getRetrieval().getRerank();
         QwenScoringModel.QwenScoringModelBuilder builder = QwenScoringModel.builder()
                 .apiKey(c.getApiKey())
-                .modelName(c.getModel());
+                .modelName(requireRerankModel(c));
         // baseUrl 留空时走 SDK 默认端点; 需专属域名({WorkspaceId}.cn-beijing.maas.aliyuncs.com)时再填
         if (StringUtils.hasText(c.getBaseUrl())) {
             builder.baseUrl(c.getBaseUrl());
@@ -73,6 +73,14 @@ public class RagRetrievalConfig {
             + "and '${agent.rag.retrieval.rerank.apiKey:}' != ''")
     public ScoringModel openAiCompatibleRagScoringModel() {
         RagProperties.RerankConfig c = ragProperties.getRetrieval().getRerank();
-        return new OpenAiCompatibleScoringModel(c.getBaseUrl(), c.getApiKey(), c.getModel());
+        return new OpenAiCompatibleScoringModel(c.getBaseUrl(), c.getApiKey(), requireRerankModel(c));
+    }
+
+    /** rerank 模型名必须显式配置: 占位默认值会让调用静默 404, 不如启动时直接报错 */
+    private static String requireRerankModel(RagProperties.RerankConfig c) {
+        if (!StringUtils.hasText(c.getModel())) {
+            throw new IllegalStateException("agent.rag.retrieval.rerank.model 未配置");
+        }
+        return c.getModel();
     }
 }

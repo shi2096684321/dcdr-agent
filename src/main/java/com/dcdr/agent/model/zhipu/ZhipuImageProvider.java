@@ -15,7 +15,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import java.time.Duration;
 
 /**
- * 智谱 CogView 图片生成 Provider
+ * 智谱图片生成 Provider(模型名由配置提供)
  */
 @Slf4j
 public class ZhipuImageProvider implements ImageModelProvider {
@@ -25,19 +25,26 @@ public class ZhipuImageProvider implements ImageModelProvider {
 
     private final WebClient webClient;
     private final ObjectMapper mapper = new ObjectMapper();
-    private final String name = "zhipu-image";
+    private final String name;
     private final String model;
 
-    public ZhipuImageProvider(String baseUrl, String apiKey, String model) {
+    public ZhipuImageProvider(String baseUrl, String apiKey, String model, String name) {
         this.webClient = WebClient.builder().baseUrl(baseUrl)
                 .defaultHeader("Authorization", "Bearer " + apiKey)
                 .defaultHeader("Content-Type", "application/json").build();
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("图片模型未配置: agent.models.image 条目缺少 name");
+        }
+        if (model == null || model.isBlank()) {
+            throw new IllegalArgumentException("图片模型未配置: " + name + " 需在 agent.models.image 指定 model");
+        }
+        this.name = name;
         this.model = model;
     }
 
     @Override public String getName() { return name; }
     @Override public ModelType getType() { return ModelType.IMAGE; }
-    @Override public String getLabel() { return "CogView-3"; }
+    @Override public String getLabel() { return model; }
     @Override public String getProvider() { return "zhipu"; }
 
     @Override

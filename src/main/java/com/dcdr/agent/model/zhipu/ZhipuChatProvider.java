@@ -12,7 +12,7 @@ public class ZhipuChatProvider extends OpenAiCompatibleChatProvider {
 
     public ZhipuChatProvider(AgentProperties.ModelConfig config) {
         super(config.getBaseUrl(), config.getApiKey(),
-                config.getName(), "GLM-4-Plus", "zhipu", config.getModel(),
+                config.getName(), config.getModel(), "zhipu", config.getModel(),
                 config.getTemperature(), config.getMaxTokens(), config.getCapabilities());
     }
 

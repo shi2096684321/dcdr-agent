@@ -8,6 +8,7 @@ import com.dcdr.agent.dto.MessageDTO;
 import com.dcdr.agent.dto.SessionDTO;
 import com.dcdr.agent.entity.MessageEntity;
 import com.dcdr.agent.entity.SessionEntity;
+import com.dcdr.agent.model.registry.ModelRegistry;
 import com.dcdr.agent.repository.MessageRepository;
 import com.dcdr.agent.repository.SessionRepository;
 import com.dcdr.agent.workspace.WorkspaceJournal;
@@ -42,6 +43,8 @@ public class SessionManager {
     private final MessageRepository messageRepository;
     private final ChatMemory memory;
     private final AgentProperties properties;
+    /** 会话默认模型回退: 配置未指定时取第一个已注册对话模型(不把模型名写死在代码里) */
+    private final ModelRegistry modelRegistry;
     /** V3.1 F-48: 读取消息时回填当前用户对该条回答的反馈状态 (点赞/点踩), 并负责会话级联清理 */
     private final FeedbackService feedbackService;
     /**
@@ -98,7 +101,7 @@ public class SessionManager {
         entity.setId(id);
         entity.setTitle(title != null ? title : DEFAULT_TITLE);
         entity.setTitleAuto(true);
-        entity.setModel(model != null ? model : properties.getModels().getDefaultChat());
+        entity.setModel(resolveModel(model));
         entity.setUserId(userId);
         entity.setSource(source == null || source.isBlank() ? SessionSource.USER.code() : source);
         entity.setSourceRef(sourceRef);
@@ -112,6 +115,16 @@ public class SessionManager {
         log.info("创建会话: {} (user={}, source={}, sourceRef={}, mode={}, title={})",
                 id, userId, entity.getSource(), sourceRef, entity.getMode(), entity.getTitle());
         return toDTO(entity);
+    }
+
+    /** 会话模型: 显式指定 &gt; 配置默认 &gt; 第一个已注册模型(避免把模型名写死在代码里) */
+    private String resolveModel(String requested) {
+        if (requested != null && !requested.isBlank()) {
+            return requested;
+        }
+        String configured = properties.getModels().getDefaultChat();
+        return (configured != null && !configured.isBlank())
+                ? configured : modelRegistry.getDefaultChatProvider().getName();
     }
 
     /** 获取会话 */

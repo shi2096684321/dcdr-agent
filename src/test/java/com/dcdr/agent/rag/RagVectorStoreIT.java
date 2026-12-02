@@ -324,6 +324,7 @@ class RagVectorStoreIT {
         kb.setId(kbId);
         kb.setUserId(TEST_USER_ID);
         kb.setName("测试知识库 " + kbId);
+        kb.setEmbeddingModel("test-embedding");
         kb.setCreatedAt(LocalDateTime.now());
         kb.setUpdatedAt(LocalDateTime.now());
         knowledgeBaseRepository.save(kb);

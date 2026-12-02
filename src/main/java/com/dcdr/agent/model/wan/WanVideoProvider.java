@@ -61,7 +61,7 @@ public class WanVideoProvider implements VideoModelProvider {
 
     @Override public String getName() { return name; }
     @Override public ModelType getType() { return ModelType.VIDEO; }
-    @Override public String getLabel() { return "通义万相2.7"; }
+    @Override public String getLabel() { return model; }
     @Override public String getProvider() { return "wan"; }
 
     @Override

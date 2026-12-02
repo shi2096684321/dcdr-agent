@@ -76,8 +76,8 @@ public class ModelAutoConfiguration {
                             String manualUrl = c.getManualBaseUrl() != null ? c.getManualBaseUrl() : c.getBaseUrl();
                             switch (c.getProvider()) {
                                 case "qwen" -> { registry.registerImageProvider(new QwenImageProvider(manualUrl, c.getApiKey(), c.getModel(), c.getName())); imageCount++; }
-                                case "openai" -> { registry.registerImageProvider(new OpenAiImageProvider(manualUrl, c.getApiKey(), c.getModel(), c.getSize())); imageCount++; }
-                                case "zhipu" -> { registry.registerImageProvider(new ZhipuImageProvider(manualUrl, c.getApiKey(), c.getModel())); imageCount++; }
+                                case "openai" -> { registry.registerImageProvider(new OpenAiImageProvider(manualUrl, c.getApiKey(), c.getModel(), c.getSize(), c.getName())); imageCount++; }
+                                case "zhipu" -> { registry.registerImageProvider(new ZhipuImageProvider(manualUrl, c.getApiKey(), c.getModel(), c.getName())); imageCount++; }
                                 default -> log.warn("未知手写图片 provider: {} (name={}), 跳过", c.getProvider(), c.getName());
                             }
                         } else {
@@ -108,8 +108,10 @@ public class ModelAutoConfiguration {
                         } else {
                             String manualUrl = c.getManualBaseUrl() != null ? c.getManualBaseUrl() : c.getBaseUrl();
                             switch (c.getProvider()) {
-                                case "openai" -> { registry.registerAudioProvider(new OpenAiAudioProvider(manualUrl, c.getApiKey(), c.getName())); audioCount++; }
-                                case "qwen" -> { registry.registerAudioProvider(new QwenAudioProvider(manualUrl, c.getApiKey(), c.getName(), c.getModel())); audioCount++; }
+                                case "openai" -> { registry.registerAudioProvider(new OpenAiAudioProvider(
+                                        manualUrl, c.getApiKey(), c.getName(), c.getModel(), c.getTtsModel())); audioCount++; }
+                                case "qwen" -> { registry.registerAudioProvider(new QwenAudioProvider(
+                                        manualUrl, c.getApiKey(), c.getName(), ttsModelOf(c))); audioCount++; }
                                 default -> log.warn("未知语音 provider: {} (name={}), 跳过", c.getProvider(), c.getName());
                             }
                         }
@@ -122,9 +124,18 @@ public class ModelAutoConfiguration {
             registerContextWindows(models.getImage(), registry);
             registerContextWindows(models.getVideo(), registry);
             registerContextWindows(models.getAudio(), registry);
-            if (models.getDefaultChat() != null) registry.setDefaultChatProvider(models.getDefaultChat());
+            if (models.getDefaultChat() != null && !models.getDefaultChat().isBlank()) {
+                registry.setDefaultChatProvider(models.getDefaultChat());
+            } else {
+                log.warn("agent.models.default-chat 未配置, 默认对话模型回退到第一个已注册模型");
+            }
             log.info("模型注册完成: 对话{}个, 图片{}个, 视频{}个, 语音{}个", chatCount, imageCount, videoCount, audioCount);
         };
+    }
+
+    /** 语音条目实际用于合成的模型: tts-model 优先, 未配置时同 model */
+    private static String ttsModelOf(AgentProperties.ModelConfig c) {
+        return (c.getTtsModel() != null && !c.getTtsModel().isBlank()) ? c.getTtsModel() : c.getModel();
     }
 
     /** 把 yaml 里声明的 max-input-tokens 抄进注册中心(仅展示用, 不参与请求) */

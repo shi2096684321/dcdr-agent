@@ -333,6 +333,7 @@ class RagRetrievalEvalIT {
         kb.setId(kbId);
         kb.setUserId(TEST_USER_ID);
         kb.setName("检索评测知识库");
+        kb.setEmbeddingModel("test-embedding");
         kb.setCreatedAt(LocalDateTime.now());
         kb.setUpdatedAt(LocalDateTime.now());
         knowledgeBaseRepository.save(kb);

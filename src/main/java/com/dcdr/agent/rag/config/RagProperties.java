@@ -215,8 +215,8 @@ public class RagProperties {
         private String baseUrl;
         /** API Key; engine=dashscope 时复用 DASHSCOPE_API_KEY */
         private String apiKey;
-        /** rerank 模型名: dashscope 用 qwen3.7-text-rerank; openai 用服务商模型名 */
-        private String model = "xxx-rerank";
+        /** rerank 模型名: 必须由配置提供(dashscope 用百炼重排型号, openai 用服务商型号), 缺失时装配报错 */
+        private String model;
         /**
          * 排序任务说明(仅 engine=dashscope 生效, 建议英文)。
          * 留空则用模型默认: 问答检索任务("Given a web search query, retrieve relevant passages that answer the query.")。
@@ -245,8 +245,8 @@ public class RagProperties {
         private String apiKey;
         /** OpenAI 兼容 baseUrl, 默认华北2(北京) DashScope 域名 */
         private String baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1";
-        /** 模型名: qwen3.5-ocr (Qwen3.5 架构, 支持多轮+PDF) | qwen-vl-ocr | qwen-vl-ocr-latest */
-        private String model = "qwen3.5-ocr";
+        /** 模型名(必填): 如通义 OCR 系列型号, 缺失时装配报错 */
+        private String model;
         /**
          * 扫描版判定阈值: PDFBox 抽取的"每页平均字符数"低于此值时触发 OCR。
          * 默认 50, 纯图片型 PDF 通常每页 0~10 字符, 文字版 PDF 一般每页 500+ 字符。

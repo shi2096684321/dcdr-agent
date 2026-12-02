@@ -6,6 +6,7 @@ import com.dcdr.agent.common.exception.BusinessException;
 import com.dcdr.agent.entity.DocumentEntity;
 import com.dcdr.agent.entity.KnowledgeBaseEntity;
 import com.dcdr.agent.rag.config.RagProperties;
+import com.dcdr.agent.rag.embedding.EmbeddingRegistry;
 import com.dcdr.agent.rag.splitter.SplitterFactory;
 import com.dcdr.agent.repository.DocumentChunkRepository;
 import com.dcdr.agent.repository.DocumentRepository;
@@ -46,6 +47,8 @@ public class KnowledgeBaseService {
     private final DocumentRepository documentRepository;
     private final DocumentChunkRepository chunkRepository;
     private final RagProperties properties;
+    /** 默认向量化模型: 取 agent.rag.embedding.default-provider, 未配置时回退第一个已注册 provider */
+    private final EmbeddingRegistry embeddingRegistry;
     /** 校验/解析每个知识库自己的分块配置 */
     private final SplitterFactory splitterFactory;
     /** V3.1 F-41: 归属判定统一收敛到 OwnershipGuard(与此前手写口径等价, 越权返回 404) */
@@ -69,8 +72,8 @@ public class KnowledgeBaseService {
         kb.setDescription(description);
         // visibility: USER(用户级, 默认) 或 PLATFORM(平台级, 对所有对话无感可用)
         kb.setVisibility("PLATFORM".equalsIgnoreCase(visibility) ? "PLATFORM" : "USER");
-        // 复用 schema 默认值, 显式赋一次保证与 RagProperties 一致
-        kb.setEmbeddingModel(properties.getEmbedding().getDefaultProvider());
+        // 模型名不写死在代码/实体里: 取配置的默认 provider, 未配置时回退到第一个已注册 provider
+        kb.setEmbeddingModel(embeddingRegistry.getDefault().getName());
         applyChunkOptions(kb, splitterFactory.resolve(chunkStrategy, chunkSize, chunkOverlap));
         kb.setDocCount(0);
         kb.setStatus("ready");

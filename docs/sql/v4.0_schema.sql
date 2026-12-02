@@ -158,3 +158,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_messages_session_seq ON messages(session_id
 -- =============================================================================
 ALTER TABLE user_model_configs ADD COLUMN IF NOT EXISTS thinking_efforts VARCHAR(128);
 COMMENT ON COLUMN user_model_configs.thinking_efforts IS '思考档位声明: NULL=按端点自动, none=不支持, 其余为逗号分隔档位名';
+
+-- =============================================================================
+-- 知识库默认向量化模型对齐 (V4.0)
+-- 建表脚本(v2.0)里的默认值曾是 text-embedding-v3, 但 v3 不支持 1536 维,
+-- 与 document_chunks.embedding VECTOR(1536) 及 application.yml 的 text-embedding-v4 冲突。
+-- 只改列默认值, 不动存量行: 存量知识库的 embedding_model 由业务按需迁移。
+-- ALTER COLUMN ... SET DEFAULT 可重复执行。
+-- =============================================================================
+ALTER TABLE knowledge_bases ALTER COLUMN embedding_model SET DEFAULT 'text-embedding-v4';

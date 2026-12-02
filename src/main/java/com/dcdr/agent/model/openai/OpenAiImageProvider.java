@@ -14,7 +14,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import java.time.Duration;
 
 /**
- * OpenAI 图片生成 Provider (DALL-E 3)
+ * OpenAI 图片生成 Provider(模型名由配置提供)
  */
 @Slf4j
 public class OpenAiImageProvider implements ImageModelProvider {
@@ -24,21 +24,28 @@ public class OpenAiImageProvider implements ImageModelProvider {
 
     private final WebClient webClient;
     private final ObjectMapper mapper = new ObjectMapper();
-    private final String name = "openai-image";
+    private final String name;
     private final String model;
     private final String defaultSize;
 
-    public OpenAiImageProvider(String baseUrl, String apiKey, String model, String defaultSize) {
+    public OpenAiImageProvider(String baseUrl, String apiKey, String model, String defaultSize, String name) {
         this.webClient = WebClient.builder().baseUrl(baseUrl)
                 .defaultHeader("Authorization", "Bearer " + apiKey)
                 .defaultHeader("Content-Type", "application/json").build();
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("图片模型未配置: agent.models.image 条目缺少 name");
+        }
+        if (model == null || model.isBlank()) {
+            throw new IllegalArgumentException("图片模型未配置: " + name + " 需在 agent.models.image 指定 model");
+        }
+        this.name = name;
         this.model = model;
         this.defaultSize = defaultSize != null ? defaultSize : "1024x1024";
     }
 
     @Override public String getName() { return name; }
     @Override public ModelType getType() { return ModelType.IMAGE; }
-    @Override public String getLabel() { return "DALL-E 3"; }
+    @Override public String getLabel() { return model; }
     @Override public String getProvider() { return "openai"; }
 
     @Override

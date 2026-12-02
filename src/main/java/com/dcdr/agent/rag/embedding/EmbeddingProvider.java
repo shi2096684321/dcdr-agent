@@ -24,7 +24,7 @@ public interface EmbeddingProvider {
     /** 提供商名称: qwen / openai / zhipu */
     String getProvider();
 
-    /** 实际调用的模型名, 如 text-embedding-v3 */
+    /** 实际调用的模型名, 如 text-embedding-v4 */
     String getModel();
 
     /** 向量维度, 必须与 schema document_chunks.embedding VECTOR(N) 一致 */

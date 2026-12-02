@@ -21,7 +21,7 @@ import java.util.List;
 /**
  * 阿里云百炼(DashScope) 通义万相文生图 Provider。
  * <p>
- * 适配 qwen-image-2.0 系列的<b>同步</b>文生图接口
+ * 适配通义万相系列的<b>同步</b>文生图接口(模型名由配置提供)
  * {@code POST /api/v1/services/aigc/multimodal-generation/generation}。
  * 该接口直接返回 {@code output.choices[].message.content[].image} 图片 URL 列表,
  * 不含 task_id, 不开启 X-DashScope-Async。文生图接口不支持参考图(ref_img), 图生图请走 qwen-image-edit。
@@ -45,13 +45,19 @@ public class QwenImageProvider implements ImageModelProvider {
                 .defaultHeader("Authorization", "Bearer " + apiKey)
                 .defaultHeader("Content-Type", "application/json")
                 .build();
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("图片模型未配置: agent.models.image 条目缺少 name");
+        }
+        if (model == null || model.isBlank()) {
+            throw new IllegalArgumentException("图片模型未配置: " + name + " 需在 agent.models.image 指定 model");
+        }
         this.model = model;
-        this.name = name != null ? name : "qwen-image";
+        this.name = name;
     }
 
     @Override public String getName() { return name; }
     @Override public ModelType getType() { return ModelType.IMAGE; }
-    @Override public String getLabel() { return "通义万相"; }
+    @Override public String getLabel() { return model; }
     @Override public String getProvider() { return "qwen"; }
 
     @Override

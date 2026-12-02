@@ -50,8 +50,11 @@ public class QwenAudioProvider implements AudioModelProvider {
     public QwenAudioProvider(String baseUrl, String apiKey, String name, String model) {
         this.baseUrl = (baseUrl == null || baseUrl.isBlank()) ? "https://dashscope.aliyuncs.com" : baseUrl;
         this.apiKey = apiKey;
+        if (model == null || model.isBlank()) {
+            throw new IllegalArgumentException("语音合成模型未配置: " + name + " 需在 agent.models.audio 指定 model");
+        }
         this.name = name;
-        this.model = (model == null || model.isBlank()) ? "sambert-zhide-v1" : model;
+        this.model = model;
     }
 
     /**
@@ -84,7 +87,7 @@ public class QwenAudioProvider implements AudioModelProvider {
 
     @Override
     public String getLabel() {
-        return "阿里云百炼 语音合成 (Sambert)";
+        return model;
     }
 
     @Override

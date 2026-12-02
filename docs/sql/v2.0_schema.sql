@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS knowledge_bases (
     user_id          VARCHAR(64)  REFERENCES users(id) ON DELETE CASCADE,
     name             VARCHAR(255) NOT NULL,
     description      TEXT,
-    embedding_model  VARCHAR(128) NOT NULL DEFAULT 'text-embedding-v3',
+    -- 1536 维口径对应 text-embedding-v4; v3 只支持 1024/768/512 维, 与 document_chunks 维度冲突
+    embedding_model  VARCHAR(128) NOT NULL DEFAULT 'text-embedding-v4',
     -- 分块策略 fixed | recursive | sentence | markdown (存量行由增量脚本补列)
     chunk_strategy   VARCHAR(24)  NOT NULL DEFAULT 'recursive',
     chunk_size       INT          NOT NULL DEFAULT 1000,

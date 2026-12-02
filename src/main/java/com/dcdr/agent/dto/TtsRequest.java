@@ -17,8 +17,9 @@ public class TtsRequest {
             example = "alloy")
     private String voice = "alloy";
 
-    @Schema(description = "TTS 模型", example = "tts-1")
-    private String model = "tts-1";
+    /** TTS 模型: 留空则由 Provider 取 agent.models.audio 里的 tts-model / model */
+    @Schema(description = "TTS 模型(留空沿用模型配置)", example = "tts-1")
+    private String model;
 
     @Schema(description = "输出格式", example = "mp3")
     private String format = "mp3";

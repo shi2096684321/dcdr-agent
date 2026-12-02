@@ -39,6 +39,9 @@ public class QwenOcrClient {
         if (config.getApiKey() == null || config.getApiKey().isBlank()) {
             throw new IllegalArgumentException("OCR api-key 未配置, 请在 agent.rag.ocr.api-key 设置 DASHSCOPE_API_KEY");
         }
+        if (config.getModel() == null || config.getModel().isBlank()) {
+            throw new IllegalArgumentException("OCR model 未配置, 请在 agent.rag.ocr.model 设置模型名");
+        }
         this.config = config;
         this.webClient = WebClient.builder()
                 .baseUrl(config.getBaseUrl())
@@ -102,7 +105,7 @@ public class QwenOcrClient {
      * 请求体形如:
      * <pre>
      * {
-     *   "model": "qwen3.5-ocr",
+     *   "model": "<agent.rag.ocr.model 配置值>",
      *   "messages": [{
      *     "role": "user",
      *     "content": [

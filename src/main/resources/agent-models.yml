@@ -328,6 +328,7 @@ agent:
     # provider = 厂商; engine 约定同 chat(langchain4j 默认 / manual 回退)
     # base-url 约定(两引擎一致): 版本段由 base-url 携带, 引擎在其后追加 /audio/*
     audio:
+      # 同一端点 STT/TTS 型号不同时, 用 tts-model 单独指定合成型号(如 whisper-1 / tts-1); 不填则沿用 model
       # 阿里云百炼 Sambert 语音合成 (仅 TTS); 配置有效 DASHSCOPE_API_KEY 后将 enabled 改为 true
       # 注意: Sambert 只管"文字 → 语音", 不含语音识别(STT)。内置清单不收境外模型, 所以这里没有 STT 条目;
       # 确需 STT 时自行追加一条 provider: openai 的配置, 指向国内厂商的 OpenAI 兼容 /audio/transcriptions
