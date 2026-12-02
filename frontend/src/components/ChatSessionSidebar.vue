@@ -75,6 +75,7 @@
         <template v-else>
           <div class="session-main">
             <span class="session-title" :title="s.title">{{ s.title }}</span>
+            <span v-if="s.lastMessagePreview" class="session-preview" :title="s.lastMessagePreview">{{ s.lastMessagePreview }}</span>
             <span class="session-time">{{ sessionTime(s.updatedAt || s.createdAt) }}</span>
           </div>
           <!-- 操作按钮收进绝对定位的浮层：它们在正常流里会固定吃掉 ~80px 宽度，
@@ -399,6 +400,7 @@ function exportSession(s, format) {
 .session-title { font-size: var(--dcdr-fs-sm); width: 100%; min-width: 0; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
 /* 标题下方的时间：让"最近说过什么"和"什么时候说的"在同一组里，扫视时不用回到分组标题 */
 .session-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.session-preview { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs); line-height: 1.45; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .session-time { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs); font-weight: 400; font-variant-numeric: tabular-nums; }
 /* 操作按钮：悬停才浮出，绝对定位不参与布局（见模板注释）。
    注意 pointer-events 的用法：容器**始终**不吃事件，只有悬停时按钮本身吃事件，

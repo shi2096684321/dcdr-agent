@@ -58,7 +58,7 @@
         <div class="chead-acts">
           <span class="chead-model">{{ chatModelLabel }}</span>
           <button
-            class="chead-icon"
+            class="chead-icon chead-panel"
             type="button"
             :aria-label="panelOpen ? '收起上下文' : '展开上下文'"
             :aria-pressed="panelOpen"
@@ -70,6 +70,22 @@
               <path d="M14.6 4.6v14.8" stroke="currentColor" stroke-width="1.7" />
             </svg>
           </button>
+          <el-dropdown trigger="click" @command="onSessionCommand">
+            <button class="chead-icon chead-more" type="button" aria-label="更多会话操作" title="更多">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="5.5" cy="12" r="1.4" />
+                <circle cx="12" cy="12" r="1.4" />
+                <circle cx="18.5" cy="12" r="1.4" />
+              </svg>
+            </button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="rename">重命名</el-dropdown-item>
+                <el-dropdown-item command="export">导出 Markdown</el-dropdown-item>
+                <el-dropdown-item command="delete" divided>删除会话</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
       </div>
 
@@ -434,7 +450,7 @@
 import { ref, computed, defineAsyncComponent, onMounted, nextTick, watch, onUnmounted } from 'vue'
 import {
   getSessions, createSession, getMessages, deleteMessages,
-  setSessionKnowledgeBases,
+  setSessionKnowledgeBases, renameSession, deleteSession, buildExportUrl,
   getKnowledgeBases, getAgents, getSkills, rewindSession, undoOperation,
   getSessionSummary,
   getInterjectCapability,
@@ -551,6 +567,51 @@ const chatModelLabel = computed(() => {
   const m = (props.models || []).find((x) => x.name === props.currentModel)
   return m?.label || props.currentModel || '未选择模型'
 })
+
+/** 会话头「更多」：重命名 / 导出 / 删除，复用侧栏同一套 API 与确认口径 */
+async function renameCurrentSession() {
+  if (!currentSessionId.value) return
+  try {
+    const { value } = await ElMessageBox.prompt('给这个会话起个名字', '重命名会话', {
+      inputValue: currentSession.value?.title || '',
+      confirmButtonText: '保存',
+      cancelButtonText: '取消',
+      inputValidator: (v) => (v && v.trim() ? true : '名称不能为空')
+    })
+    await renameSession(currentSessionId.value, value.trim())
+    await loadSessions()
+  } catch (e) {
+    if (e !== 'cancel') ElMessage.error(extractMessage(e) || '重命名失败')
+  }
+}
+
+function exportCurrentSession() {
+  if (!currentSessionId.value) return
+  window.open(buildExportUrl(currentSessionId.value, 'markdown'), '_blank')
+}
+
+async function deleteCurrentSession() {
+  if (!currentSessionId.value) return
+  try {
+    await ElMessageBox.confirm('删除后消息不可恢复，确定删除这个会话？', '删除会话', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消'
+    })
+    await deleteSession(currentSessionId.value)
+    ElMessage.success('会话已删除')
+    await loadSessions()
+    newSession()
+  } catch (e) {
+    if (e !== 'cancel') ElMessage.error(extractMessage(e) || '删除失败')
+  }
+}
+
+function onSessionCommand(cmd) {
+  if (cmd === 'rename') renameCurrentSession()
+  else if (cmd === 'export') exportCurrentSession()
+  else if (cmd === 'delete') deleteCurrentSession()
+}
 /**
  * 草稿(输入框内容)由 ChatInputBox 持有(第 15 项): 它一变化就要重渲染整棵消息列表,
  * 放在本组件里等于把拆分的收益又还回去。这里只留三个取用口。
@@ -1707,10 +1768,11 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 }
 .chead-icon:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
 .chead-icon svg { width: 16px; height: 16px; }
+.chead-more { margin-left: 0; }
 
 @media (max-width: 1240px) {
-  /* 右侧面板在这个断点以下整体隐藏，头部的开关留着只会点了没反应 */
-  .chead-icon { display: none; }
+  /* 右侧面板在这个断点以下整体隐藏，面板开关留着只会点了没反应；更多操作仍保留 */
+  .chead-panel { display: none; }
 }
 
 @media (max-width: 860px) {

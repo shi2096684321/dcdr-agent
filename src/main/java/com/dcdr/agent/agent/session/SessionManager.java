@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
@@ -236,9 +237,10 @@ public class SessionManager {
 
     /** 获取指定来源 + 用途的会话列表 (不分用户, 供认证关闭的多用户兼容模式使用) */
     public List<SessionDTO> listSessions(List<String> sources, List<String> modes) {
-        return sessionRepository.findBySourceInAndModeInOrderByUpdatedAtDesc(sources, modes).stream()
+        List<SessionDTO> dtos = sessionRepository.findBySourceInAndModeInOrderByUpdatedAtDesc(sources, modes).stream()
                 .map(SessionManager::toDTO)
                 .toList();
+        return withPreviews(dtos);
     }
 
     /** 获取会话列表(V2.2 数据隔离, V3.3 按来源筛选); 不按用途过滤 */
@@ -262,9 +264,33 @@ public class SessionManager {
      */
     public List<SessionDTO> listSessions(String userId, boolean isAdmin, List<String> sources, List<String> modes) {
         if (isAdmin || userId == null) return listSessions(sources, modes);
-        return sessionRepository.findByUserIdAndSourceInAndModeInOrderByUpdatedAtDesc(userId, sources, modes).stream()
+        List<SessionDTO> dtos = sessionRepository.findByUserIdAndSourceInAndModeInOrderByUpdatedAtDesc(userId, sources, modes).stream()
                 .map(SessionManager::toDTO)
                 .toList();
+        return withPreviews(dtos);
+    }
+
+    /**
+     * 给会话列表补「最后一句内容」：一条批量 SQL，不按会话逐条查。
+     * <p>内容压成单行并截到 80 字，侧栏只显示一行摘要；工具/系统消息不参与。
+     */
+    private List<SessionDTO> withPreviews(List<SessionDTO> dtos) {
+        if (dtos == null || dtos.isEmpty()) return dtos;
+        List<String> ids = dtos.stream().map(SessionDTO::getId).toList();
+        Map<String, String> previews = new HashMap<>();
+        for (MessageEntity message : messageRepository.findLatestDialogBySessionIds(ids)) {
+            previews.putIfAbsent(message.getSessionId(), previewOf(message.getContent()));
+        }
+        for (SessionDTO dto : dtos) {
+            dto.setLastMessagePreview(previews.get(dto.getId()));
+        }
+        return dtos;
+    }
+
+    private static String previewOf(String content) {
+        if (content == null || content.isBlank()) return null;
+        String text = content.replaceAll("\\s+", " ").trim();
+        return text.length() <= 80 ? text : text.substring(0, 80) + "…";
     }
 
     /**

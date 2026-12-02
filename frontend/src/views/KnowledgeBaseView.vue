@@ -127,6 +127,22 @@
           <!-- 检索测试：与文档表同屏。原来藏在第二个 tab 里，调完参数要来回切，
                看不到"这条知识库到底好不好用" -->
           <aside class="search-panel">
+            <!-- 入库任务（UI Demo）：解析中 / 待解析 / 失败的文件优先露出，不用回文档表里找 -->
+            <section class="ingest">
+              <div class="ingest-head">
+                <span>入库任务</span>
+                <span class="ingest-count">{{ ingestDocs.length }}</span>
+              </div>
+              <div v-if="ingestDocs.length" class="ingest-list">
+                <div v-for="d in ingestDocs" :key="d.id" class="ingest-row">
+                  <span class="ingest-dot" :class="'st-' + String(d.status || '').toLowerCase()" aria-hidden="true"></span>
+                  <span class="ingest-name" :title="d.filename">{{ d.filename }}</span>
+                  <span class="ingest-state">{{ statusLabel(d.status) }}</span>
+                </div>
+              </div>
+              <div v-else class="ingest-empty">暂无进行中的任务</div>
+            </section>
+
             <div class="sp-head">
               <span class="sp-title">检索测试</span>
               <span class="sp-mode">HYBRID · RRF</span>
@@ -388,6 +404,10 @@ const kbStats = computed(() => {
     active: rows.filter((d) => ['pending', 'indexing'].includes(status(d))).length
   }
 })
+
+/** 入库任务（UI Demo 的右侧任务栏）：只列需要关注的，已完成的沉到文档表里 */
+const ingestDocs = computed(() => documents.value.filter((d) =>
+  ['pending', 'indexing', 'failed'].includes(String(d.status || '').toLowerCase())))
 const loading = ref(false)
 const docsLoading = ref(false)
 const uploading = ref(false)
@@ -944,6 +964,23 @@ onMounted(() => {
   border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner);
   overflow-y: auto;
 }
+
+/* 入库任务（UI Demo）：放在检索面板顶部，先看"有没有东西在跑/挂了"，再调检索 */
+.ingest { padding-bottom: 10px; border-bottom: 1px solid var(--dcdr-border); }
+.ingest-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 8px; font-size: var(--dcdr-fs-2xs); letter-spacing: 0.02em; color: var(--dcdr-text-3);
+}
+.ingest-count { font-family: var(--dcdr-font-mono); }
+.ingest-list { display: flex; flex-direction: column; gap: 6px; max-height: 130px; overflow-y: auto; }
+.ingest-row { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-2); }
+.ingest-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dcdr-text-3); flex: none; }
+.ingest-dot.st-indexing,
+.ingest-dot.st-pending { background: var(--dcdr-accent); }
+.ingest-dot.st-failed { background: var(--dcdr-danger); }
+.ingest-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ingest-state { flex: none; color: var(--dcdr-text-3); }
+.ingest-empty { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .sp-head { display: flex; align-items: center; justify-content: space-between; }
 .sp-title { font-size: var(--dcdr-fs-xs); font-weight: 500; color: var(--dcdr-text-1); }
 .sp-mode { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.8px; color: var(--dcdr-text-3); }

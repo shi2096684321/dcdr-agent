@@ -42,6 +42,9 @@ public class SessionDTO {
     @Schema(description = "更新时间")
     private LocalDateTime updatedAt;
 
+    @Schema(description = "最后一条对话内容摘要（列表展示用，最多 80 字）")
+    private String lastMessagePreview;
+
     /** 消息列表(查询历史时返回) */
     @Schema(description = "消息列表（查询历史时返回）")
     private List<MessageDTO> messages = new ArrayList<>();

@@ -3,8 +3,11 @@ package com.dcdr.agent.repository;
 import com.dcdr.agent.entity.MessageEntity;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -51,6 +54,19 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
 
     /** 会话最近 N 条消息(按 seq 倒序); 供自动抽取回看"自上次抽取以来的几轮对话" */
     List<MessageEntity> findBySessionIdOrderBySeqDesc(String sessionId, Pageable pageable);
+
+    /**
+     * 批量取每个会话最后一条「用户 / 助手」消息，用于会话列表的内容摘要。
+     * <p>一条 SQL 取回整页会话，避免侧栏 N 个会话发 N 次查询；工具消息与系统消息不参与摘要。
+     */
+    @Query("""
+            select m from MessageEntity m
+            where m.sessionId in :sessionIds
+              and m.role in ('user', 'assistant')
+              and m.seq = (select max(m2.seq) from MessageEntity m2
+                           where m2.sessionId = m.sessionId and m2.role in ('user', 'assistant'))
+            """)
+    List<MessageEntity> findLatestDialogBySessionIds(@Param("sessionIds") Collection<String> sessionIds);
 
     /**
      * 会话内 seq &lt;= 指定值的消息条数(V3.4)。
