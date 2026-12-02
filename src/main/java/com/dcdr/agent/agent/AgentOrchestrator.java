@@ -932,7 +932,7 @@ public class AgentOrchestrator {
                                                 return executeTools(others, accumulated.toString(),
                                                         reasoningAccumulated.toString(), generatedUrls, toolError, toolResults, collectedSources, request.getMessage(), effectiveKbIds, resultsById, currentUserId, sessId,
                                                         allowance, history, t, webState, approvedExecHashes, deniedExecHashes,
-                                                        ctx.planState().planning());
+                                                        ctx.planState().planning(), provider);
                                             });
                                             // V4.0 批 4 子智能体: task 不进 executeTools —— 它要一条可取消的
                                             // 嵌套异步链, 而 executeTools 是同步 for(见 docs/24 §15.7.7)。
@@ -1700,6 +1700,9 @@ public class AgentOrchestrator {
      * 执行对话内的工具调用: 经通用 ToolRegistry 分发到对应 Tool.execute。
      * 文生图(image_generation)结果额外渲染为 image 分块并回填 outUrls;
      * 其它工具结果渲染为 tool_result 分块。
+     *
+     * @param provider 本轮主对话的模型: 注入 ToolResultContextHolder, 供工具结果摘要留空时跟随
+     *                 (不传则摘要回落部署默认模型 —— 选了自定义模型却烧另一个平台的钱)
      */
     private Flux<ChatChunk> executeTools(List<ChatChunk> toolCalls, String accumulatedText, String reasoningText,
                                         List<String> outUrls, String[] outError,
@@ -1711,7 +1714,7 @@ public class AgentOrchestrator {
                                         com.dcdr.agent.common.log.LlmCallTrace t,
                                         WebRoundState webState,
                                         Set<String> approvedExecHashes, Set<String> deniedExecHashes,
-                                        boolean planning) {
+                                        boolean planning, ChatModelProvider provider) {
         if (toolCalls.isEmpty()) {
             return Flux.empty();
         }
@@ -1824,8 +1827,9 @@ public class AgentOrchestrator {
             ExecApprovalHolder.set(approvedExecHashes, deniedExecHashes);
             // V4.0 批 2: 任务清单属于"哪个会话"由编排层注入, 模型不能指定(否则能改别人的清单)
             TodoContextHolder.set(sessId);
-            // F-47: 工具结果落盘按会话分目录, 分页读取工具据此做会话隔离
-            ToolResultContextHolder.set(userId, sessId);
+            // F-47: 工具结果落盘按会话分目录, 分页读取工具据此做会话隔离;
+            // 同时带上本轮模型, 让"摘要留空"跟随用户实际选中的模型(含自定义模型)
+            ToolResultContextHolder.set(userId, sessId, provider);
             // V3.1 技能: skill_load 只拿到模型给的 name, "当前是谁在问"必须在此注入,
             // 否则无法按归属过滤技能(可能加载到他人的私有技能)
             SkillContextHolder.set(userId);

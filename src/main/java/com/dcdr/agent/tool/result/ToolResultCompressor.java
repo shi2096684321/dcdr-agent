@@ -399,10 +399,22 @@ public class ToolResultCompressor {
         }
     }
 
+    /**
+     * 摘要用模型: 显式配置优先, 留空则跟随本轮主对话选中的模型。
+     * <p>
+     * 为什么不是"留空 = 部署默认模型": 用户选了自定义模型, 后台却去调平台内置的默认模型,
+     * 结果是一笔看不见的跨平台调用 —— 内置模型没配 Key/余额时, 摘要还会静默失败(压缩退化为硬截断),
+     * 日志里只留下一条与主对话无关的模型报错。跟随本轮 provider 后, "这一轮用谁的 Key 就用谁的"。
+     * <p>
+     * 取实例而不是按名字查: 自定义模型的 provider 不在 ModelRegistry 里({@code custom:<id>} 查不到),
+     * 由 {@code UserModelService} 动态构建, 名字解析不了, 实例可直接复用。
+     */
     private ChatModelProvider resolveSummaryProvider() {
         String model = cfg().getSummary().getModel();
-        return (model == null || model.isBlank())
-                ? modelRegistry.getDefaultChatProvider()
-                : modelRegistry.getChatProvider(model);
+        if (model != null && !model.isBlank()) {
+            return modelRegistry.getChatProvider(model);
+        }
+        ChatModelProvider current = ToolResultContextHolder.provider();
+        return current != null ? current : modelRegistry.getDefaultChatProvider();
     }
 }
