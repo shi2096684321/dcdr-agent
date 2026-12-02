@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>dcdr-agent 架构图 · V4.0</title>
+<style>
+  :root{
+    --bg:#0f1420; --panel:#171e2e; --panel2:#1c2438; --line:#2c3a55;
+    --ink:#e8edf7; --sub:#9fb0cc; --dim:#6b7c9c;
+    --c-front:#38bdf8; --c-gate:#f59e0b; --c-ctrl:#a78bfa;
+    --c-orch:#34d399; --c-cap:#f472b6; --c-model:#fb7185;
+    --c-infra:#60a5fa; --c-obs:#94a3b8; --c-ext:#facc15;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:radial-gradient(1200px 600px at 50% -100px,#1a2440 0%,var(--bg) 60%);
+       color:var(--ink);font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+       padding:32px 20px 60px}
+  .wrap{max-width:1180px;margin:0 auto}
+  header{text-align:center;margin-bottom:8px}
+  header h1{font-size:26px;letter-spacing:1px}
+  header h1 b{color:var(--c-orch)}
+  header p{color:var(--sub);font-size:13px;margin-top:6px}
+  .tags{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0 26px}
+  .tag{font-size:12px;color:var(--sub);border:1px solid var(--line);border-radius:999px;
+       padding:3px 12px;background:var(--panel)}
+  .tag b{color:var(--ink);font-weight:600}
+
+  .layer{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+         padding:14px 16px 16px;position:relative}
+  .layer .head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .layer .head .dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .layer .head h2{font-size:15px;font-weight:700}
+  .layer .head span{font-size:12px;color:var(--dim)}
+  .cards{display:flex;gap:10px;flex-wrap:wrap}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+        padding:10px 12px;flex:1 1 0;min-width:150px}
+  .card h3{font-size:13px;font-weight:700;margin-bottom:6px;display:flex;align-items:center;gap:6px}
+  .card h3 .chip{font-size:10px;font-weight:600;border-radius:4px;padding:1px 5px;
+                 background:rgba(255,255,255,.08);color:var(--sub)}
+  .card ul{list-style:none}
+  .card li{font-size:12px;color:var(--sub);line-height:1.75;white-space:nowrap}
+  .card li::before{content:"·";margin-right:5px;color:var(--dim)}
+  .card li b{color:var(--ink);font-weight:600}
+
+  .arrow{display:flex;justify-content:center;align-items:center;gap:14px;height:34px;position:relative}
+  .arrow .shaft{width:2px;height:100%;background:linear-gradient(var(--line),var(--line))}
+  .arrow .lbl{position:absolute;left:50%;transform:translateX(-50%);
+              font-size:11px;color:var(--dim);background:var(--bg);padding:0 10px;white-space:nowrap}
+  .arrow::after{content:"";position:absolute;bottom:0;left:50%;transform:translateX(-50%);
+                border:6px solid transparent;border-top-color:var(--line)}
+
+  /* 颜色主题 */
+  .l-front .dot{background:var(--c-front)} .l-front .card h3{color:var(--c-front)}
+  .l-gate  .dot{background:var(--c-gate)}  .l-gate  .card h3{color:var(--c-gate)}
+  .l-ctrl  .dot{background:var(--c-ctrl)}  .l-ctrl  .card h3{color:var(--c-ctrl)}
+  .l-orch  .dot{background:var(--c-orch)}  .l-orch  .card h3{color:var(--c-orch)}
+  .l-cap   .dot{background:var(--c-cap)}   .l-cap   .card h3{color:var(--c-cap)}
+  .l-model .dot{background:var(--c-model)} .l-model .card h3{color:var(--c-model)}
+  .l-infra .dot{background:var(--c-infra)} .l-infra .card h3{color:var(--c-infra)}
+  .l-ext   .dot{background:var(--c-ext)}   .l-ext   .card h3{color:var(--c-ext)}
+
+  .duo{display:grid;grid-template-columns:1fr 300px;gap:14px;align-items:stretch}
+  .obs{display:flex;flex-direction:column}
+  .obs .layer{flex:1}
+  .obs .card{min-width:0}
+  .obs .cards{flex-direction:column}
+  .obs .card li{white-space:normal}
+
+  .legend{margin-top:26px;background:var(--panel);border:1px solid var(--line);
+          border-radius:14px;padding:14px 16px;font-size:12px;color:var(--sub);line-height:2}
+  .legend b{color:var(--ink)}
+  .legend .k{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  footer{text-align:center;color:var(--dim);font-size:11px;margin-top:22px}
+  @media (max-width:900px){.duo{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1><b>dcdr-agent</b> 一人公司多模态 AI 助手工作台 · 架构图</h1>
+  <p>版本 v4.0.0（V4.0 施工中，最后发版 v3.4.0） · 单仓全栈：Java 后端 + Vue 前端 + Docker 中间件</p>
+</header>
+
+<div class="tags">
+  <span class="tag"><b>Spring Boot 3.3.5</b> WebFlux（响应式 / SSE）</span>
+  <span class="tag"><b>LangChain4j 1.19.0</b></span>
+  <span class="tag"><b>JDK 17</b></span>
+  <span class="tag"><b>PostgreSQL 16 + pgvector</b></span>
+  <span class="tag"><b>Vue 3 + Vite + Element Plus + Pinia</b></span>
+  <span class="tag"><b>Spring Security + JWT（Reactive）</b></span>
+  <span class="tag"><b>Docker Compose</b> 编排</span>
+</div>
+
+<!-- ① 前端 -->
+<section class="layer l-front">
+  <div class="head"><span class="dot"></span><h2>① 前端 SPA</h2><span>frontend/ · Vue 3 + Vite 5 + Element Plus + Pinia + ECharts + Mermaid</span></div>
+  <div class="cards">
+    <div class="card"><h3>对话与任务</h3><ul>
+      <li><b>ChatView</b> 流式对话 / 中断 / 插话</li>
+      <li><b>TaskConversationView</b> 任务会话</li>
+      <li><b>ContextCompactionView</b> 上下文压缩</li>
+      <li><b>MemoryView</b> 长期记忆</li></ul></div>
+    <div class="card"><h3>能力中心</h3><ul>
+      <li><b>AgentView</b> 专家（自定义 Agent）</li>
+      <li><b>CreativeView</b> 图片 / 视频生成</li>
+      <li><b>KnowledgeBaseView</b> 知识库</li>
+      <li><b>SkillManage / SkillMarket</b> 技能</li></ul></div>
+    <div class="card"><h3>自动化</h3><ul>
+      <li><b>WorkflowView</b> 工作流（steps/DAG）</li>
+      <li><b>DagEditorView</b> DAG 编辑器</li>
+      <li><b>ScheduledTaskView</b> 定时任务</li>
+      <li><b>TemplateMarketView</b> 模板市场</li></ul></div>
+    <div class="card"><h3>运维与治理</h3><ul>
+      <li><b>MonitorView</b> 监控大盘</li>
+      <li><b>LlmCallLogView / RoutingView</b> 调用链 / 路由</li>
+      <li><b>WebHealth / RetrievalHealth</b> 健康评测</li>
+      <li><b>AdminView</b> 管理端</li></ul></div>
+  </div>
+</section>
+
+<div class="arrow"><span class="lbl">HTTP / SSE（ChatChunk 协议，心跳保活）</span><span class="shaft"></span></div>
+
+<!-- ② 接入与安全 -->
+<section class="layer l-gate">
+  <div class="head"><span class="dot"></span><h2>② 接入与安全治理</h2><span>WebFilter 链 · Reactive Security</span></div>
+  <div class="cards">
+    <div class="card"><h3>Nginx 反代</h3><ul>
+      <li>静态资源 + /api 转发</li>
+      <li>空闲超时 60s（与 SSE 心跳配合）</li></ul></div>
+    <div class="card"><h3>认证鉴权</h3><ul>
+      <li><b>SecurityConfig</b> 路径级 authorizeExchange</li>
+      <li><b>JWT</b>（jjwt 0.12）+ RBAC 角色</li>
+      <li>Permit 白名单（登录 / 文件 / actuator）</li></ul></div>
+    <div class="card"><h3>限流与防护</h3><ul>
+      <li><b>RateLimitWebFilter</b> 用户/IP 固定窗口</li>
+      <li>配额 429（CostTracker，llm_usage_logs）</li>
+      <li>SecretGuard 启动密钥校验</li></ul></div>
+    <div class="card"><h3>审计</h3><ul>
+      <li><b>AuditService</b> → audit_logs</li>
+      <li>命令执行 / 审批留痕</li></ul></div>
+  </div>
+</section>
+
+<div class="arrow"><span class="lbl">REST /api/**（34 个 Controller）</span><span class="shaft"></span></div>
+
+<!-- ③ 控制器层 -->
+<section class="layer l-ctrl">
+  <div class="head"><span class="dot"></span><h2>③ 控制器层（controller/）</h2><span>Spring WebFlux · SpringDoc Swagger · 统一 Result / BusinessException</span></div>
+  <div class="cards">
+    <div class="card"><h3>对话</h3><ul>
+      <li><b>ChatController</b> 流式 / 同步 / 生图</li>
+      <li><b>SessionController</b> 会话与级联清理</li>
+      <li>ContextCompaction / ShareRun</li></ul></div>
+    <div class="card"><h3>知识 & 生成</h3><ul>
+      <li><b>KnowledgeBaseController</b> 上传 / 检索</li>
+      <li>Image / Video / Audio / Generation</li></ul></div>
+    <div class="card"><h3>工作区 & 自动化</h3><ul>
+      <li><b>WorkspaceController</b> 空间 CRUD / 产物导出</li>
+      <li><b>WorkflowController</b> + Webhook（token 触发）</li>
+      <li>ScheduledTask 定时任务</li></ul></div>
+    <div class="card"><h3>模型 & 治理</h3><ul>
+      <li>Model / UserModel（自定义模型）</li>
+      <li>Monitor / LlmCallLog / Routing / Tenant</li></ul></div>
+    <div class="card"><h3>技能 & 插件</h3><ul>
+      <li>Skill / SkillMarket / TemplateMarket</li>
+      <li>Plugin（JAR 插件 SPI）</li>
+      <li>Admin 管理端</li></ul></div>
+  </div>
+</section>
+
+<div class="arrow"><span class="lbl">编排调用</span><span class="shaft"></span></div>
+
+<!-- ④ 编排核心 + 侧栏可观测 -->
+<div class="duo">
+<section class="layer l-orch">
+  <div class="head"><span class="dot"></span><h2>④ 对话编排核心（agent/）</h2><span>AgentOrchestrator 显式构造器 · 工具循环上限 chat 10 轮 / agent 25 轮</span></div>
+  <div class="cards">
+    <div class="card"><h3>编排 & 路由</h3><ul>
+      <li><b>AgentOrchestrator</b> 流式/同步/生图编排</li>
+      <li><b>IntentRouter</b> 意图路由（routing_logs）</li>
+      <li><b>ModelRouter</b> 模型切换</li>
+      <li><b>ActiveChatRegistry</b> 中断 / 顶替</li></ul></div>
+    <div class="card"><h3>上下文 & 记忆</h3><ul>
+      <li><b>ContextStrategy</b> summary 压缩 / sliding-window</li>
+      <li><b>ChatMemory</b> JPA 持久化 messages</li>
+      <li>SystemPromptResolver 分层提示词</li>
+      <li>长期记忆（跨会话沉淀）</li></ul></div>
+    <div class="card"><h3>任务态（V4.0）</h3><ul>
+      <li><b>PlanState</b> none/planned/approved</li>
+      <li><b>TodoService</b> 任务清单落库</li>
+      <li><b>InterjectionQueue</b> 中途插话保序合并</li>
+      <li><b>SubagentService</b> 子智能体 + 结案报告</li></ul></div>
+    <div class="card"><h3>工作流引擎</h3><ul>
+      <li><b>WorkflowEngine</b> steps 顺序 / DAG 拓扑并行</li>
+      <li>条件节点（llm/expr）· 审批暂停</li>
+      <li>版本快照 · 执行记录</li>
+      <li>Webhook / cron 双触发</li></ul></div>
+  </div>
+</section>
+
+<aside class="obs">
+  <section class="layer">
+    <div class="head"><span class="dot" style="background:var(--c-obs)"></span><h2 style="color:var(--c-obs)">可观测性（贯穿）</h2></div>
+    <div class="cards">
+      <div class="card"><h3 style="color:var(--c-obs)">指标</h3><ul>
+        <li>Actuator + <b>Prometheus</b></li>
+        <li>WorkflowMonitorService</li></ul></div>
+      <div class="card"><h3 style="color:var(--c-obs)">追踪</h3><ul>
+        <li>Micrometer Tracing + <b>Brave</b></li>
+        <li>traceId 注入 MDC → <b>Zipkin</b></li></ul></div>
+      <div class="card"><h3 style="color:var(--c-obs)">成本 & 审计</h3><ul>
+        <li><b>CostTracker</b> llm_usage_logs</li>
+        <li>audit_logs · 调用链面板</li></ul></div>
+    </div>
+  </section>
+</aside>
+</div>
+
+<div class="arrow"><span class="lbl">能力调用（@Tool 注解 · ToolScope 作用域注入）</span><span class="shaft"></span></div>
+
+<!-- ⑤ 能力模块 -->
+<section class="layer l-cap">
+  <div class="head"><span class="dot"></span><h2>⑤ 能力模块</h2><span>RAG / 工具系统 / 工作区 / 创意生成</span></div>
+  <div class="cards">
+    <div class="card"><h3>RAG 知识库（rag/）</h3><ul>
+      <li>Reader 注册表：pdf/word/html/ocr/plain</li>
+      <li><b>RecursiveSplitter</b> 分块 + 元数据前缀</li>
+      <li>Embedding：text-embedding-v4 / 1536 维</li>
+      <li>检索 TopK=5 · min-score 0.3（pgvector）</li>
+      <li><b>KnowledgeSearchTool</b> Agentic 由 LLM 决定调用</li></ul></div>
+    <div class="card"><h3>工具系统（tool/）</h3><ul>
+      <li><b>ToolRegistry</b> 基线 18 个工具（V4.0）</li>
+      <li>calculator / time / weather / web_search / web_extract</li>
+      <li>image / video_generation · code_interpreter</li>
+      <li>workspace_* 文件工具 · todo_write · task</li>
+      <li><b>ToolScope</b> CHAT/AGENT/PLATFORM/PLAN</li>
+      <li>Plugin SPI（JAR 加载 + 危险 API 审计）· MCP 客户端</li>
+      <li><b>WidgetSanitizer</b> 受限 HTML/SVG 组件</li></ul></div>
+    <div class="card"><h3>工作区（workspace/）</h3><ul>
+      <li>WorkspaceService 空间 CRUD / 档位 / 命令开关</li>
+      <li><b>WorkspaceExecService</b> 三层授权 → cwd 锁定 → 黑名单 → 超时 → 审计</li>
+      <li>命令审批 B 形态（挂起落库 / CAS 恢复）</li>
+      <li>Journal 变更日志 · 回收区 · 产物导出 zip</li>
+      <li>Plan 模式：计划未确认 → 写/删/命令 403</li></ul></div>
+    <div class="card"><h3>创意生成（creative/）</h3><ul>
+      <li><b>CreativeEngine</b> 图片/视频 worker</li>
+      <li>生图：qwen / zhipu · 视频：kling / wan</li>
+      <li>音频：openai 兼容</li>
+      <li>产物落盘 /api/files/**</li></ul></div>
+  </div>
+</section>
+
+<div class="arrow"><span class="lbl">Provider 抽象（ChatModel / EmbeddingModel / ScoringModel）</span><span class="shaft"></span></div>
+
+<!-- ⑥ 模型层 -->
+<section class="layer l-model">
+  <div class="head"><span class="dot"></span><h2>⑥ 模型层（model/）</h2><span>ModelRegistry 注册表 · 配置拆至 agent-models.yml</span></div>
+  <div class="cards">
+    <div class="card"><h3>对话模型</h3><ul>
+      <li><b>LangChain4jChatProvider</b>（qwen / zhipu / deepseek 基类）</li>
+      <li>OllamaChatProvider 本地模型（默认 disabled）</li>
+      <li>OpenAI 兼容端点直连 DashScope</li></ul></div>
+    <div class="card"><h3>稳定性</h3><ul>
+      <li><b>CircuitBreakerChatProvider</b> 自研熔断装饰器</li>
+      <li>LlmCircuitBreaker CLOSED/OPEN/HALF_OPEN</li>
+      <li>上游中断：StreamingHandle.cancel() 真断流</li>
+      <li>WebClientFactory 统一构造（HTTP/1.1）</li></ul></div>
+    <div class="card"><h3>多模态</h3><ul>
+      <li>图像：qwen / zhipu</li>
+      <li>视频：kling / wan</li>
+      <li>音频：openai</li>
+      <li>Embedding：text-embedding-v4（1536 维）</li>
+      <li>Rerank：QwenScoringModel（dashscope 原生）</li></ul></div>
+  </div>
+</section>
+
+<div class="arrow"><span class="lbl">JDBC / JPA · Lettuce · HTTP · docker API</span><span class="shaft"></span></div>
+
+<!-- ⑦ 基础设施 + 外部 -->
+<div class="duo">
+<section class="layer l-infra">
+  <div class="head"><span class="dot"></span><h2>⑦ 基础设施（docker-compose.yml · dcdr-net）</h2><span>中间件与应用分离：compose（依赖）+ compose.app（应用）</span></div>
+  <div class="cards">
+    <div class="card"><h3>PostgreSQL 16 + pgvector</h3><ul>
+      <li>业务库 + 向量库（document_chunks）</li>
+      <li>35 个实体 · ddl-auto=update</li>
+      <li>首次建库自动执行 docs/sql/*.sql</li>
+      <li>每日 pg_dump → data/backup（宿主机可见）</li></ul></div>
+    <div class="card"><h3>Redis 7</h3><ul>
+      <li>分布式限流集中计数</li>
+      <li>定时任务跨实例租约锁</li>
+      <li>cluster.backend=redis 时启用（多实例）</li></ul></div>
+    <div class="card"><h3>SearXNG</h3><ul>
+      <li>自建联网搜索（替代 Tavily，无 Key）</li>
+      <li>web_search 工具 → /search?format=json</li>
+      <li>正文提取：crux（Readability）+ flexmark</li></ul></div>
+    <div class="card"><h3>OpenSandbox</h3><ul>
+      <li>代码执行沙箱服务端（自托管）</li>
+      <li>agent --HTTP--> server --docker--> 沙箱容器</li>
+      <li>docker.sock 只挂沙箱服务，业务零特权</li>
+      <li>exec.backend：host / auto / container</li></ul></div>
+    <div class="card"><h3>Zipkin</h3><ul>
+      <li>接收 Brave 上报 span</li>
+      <li>本地内存存储，重启清空</li></ul></div>
+  </div>
+</section>
+
+<section class="layer l-ext">
+  <div class="head"><span class="dot"></span><h2>外部模型服务</h2><span>API Key 经 MODEL_API_KEY_SECRET 加密存储</span></div>
+  <div class="cards">
+    <div class="card"><h3>阿里百炼 DashScope</h3><ul>
+      <li>Qwen 对话 / 图像 / Embedding / Rerank</li>
+      <li>OpenAI 兼容端点接入</li></ul></div>
+    <div class="card"><h3>智谱 GLM</h3><ul>
+      <li>对话 / 图像生成</li></ul></div>
+    <div class="card"><h3>DeepSeek</h3><ul>
+      <li>对话（深度思考档位）</li></ul></div>
+    <div class="card"><h3>Ollama 本地</h3><ul>
+      <li>本地模型，OpenAI 兼容</li>
+      <li>OllamaHealthIndicator 健康探测</li></ul></div>
+    <div class="card"><h3>Kling / 可灵 · 通义万相</h3><ul>
+      <li>视频生成</li></ul></div>
+  </div>
+</section>
+</div>
+
+<div class="legend">
+  <b>图例</b>：
+  <span><span class="k" style="background:var(--c-front)"></span>前端</span>
+  <span><span class="k" style="background:var(--c-gate)"></span>接入/安全</span>
+  <span><span class="k" style="background:var(--c-ctrl)"></span>控制器</span>
+  <span><span class="k" style="background:var(--c-orch)"></span>编排核心</span>
+  <span><span class="k" style="background:var(--c-cap)"></span>能力模块</span>
+  <span><span class="k" style="background:var(--c-model)"></span>模型层</span>
+  <span><span class="k" style="background:var(--c-infra)"></span>基础设施</span>
+  <span><span class="k" style="background:var(--c-ext)"></span>外部服务</span>
+  <span><span class="k" style="background:var(--c-obs)"></span>可观测性（贯穿各层）</span>
+  <br>
+  <b>核心链路</b>：ChatController → AgentOrchestrator.chat() → 上下文组装（summary 压缩）→ IntentRouter / Agent / RAG →
+  ModelRegistry → 熔断装饰器 → LangChain4j Provider → <b>SSE ChatChunk 流式返回</b> → memory.save + CostTracker.record；
+  工具循环由 LLM 决策调用 ToolRegistry 中注入作用域的工具，工作流与定时任务经 WorkflowEngine 复用同一套编排能力。
+</div>
+
+<footer>dcdr-agent v4.0.0 · 依据 pom.xml / docs/11-代码地图.md / docker-compose.yml / frontend/package.json 整理 · 2026-12-02</footer>
+</div>
+</body>
+</html>
