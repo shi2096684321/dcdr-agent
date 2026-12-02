@@ -7,14 +7,18 @@
       </span>
       <span class="tt-title">{{ live ? '思考中' : '思考' }}</span>
       <span v-if="live && elapsed > 0" class="tt-meta">{{ elapsed }}s</span>
+      <span v-if="reasonCount > 1" class="tt-meta">{{ reasonCount }} 轮</span>
       <span v-if="toolCount" class="tt-meta">{{ toolCount }} 个工具</span>
       <svg class="tt-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10l4 4 4-4"/></svg>
     </button>
 
     <div v-show="open" ref="bodyEl" class="tt-body">
       <template v-for="(seg, i) in view" :key="i">
-        <!-- 思考文本：与工具步骤同一条时间线，顺序就是模型"先想什么、再做什么"的真实顺序 -->
-        <div v-if="seg.kind === 'reason'" class="tt-reason" v-html="renderReasoning(seg.text)" @click="onReasonClick"></div>
+        <!-- 思考文本：每一轮思考独立成一个可折叠块（自带标题与收起态），与工具步骤同一条时间线。
+             顺序就是模型"先想什么、再做什么"的真实顺序：轮次边界靠块的边界表达，不靠段间距 -->
+        <ReasoningBlock v-if="seg.kind === 'reason'" :text="seg.text" :live="seg.live"
+                        :index="seg.ord" :total="seg.total" :default-open="defaultOpen"
+                        @preview-code="$emit('preview-code', $event)" />
 
         <!-- 状态提示：准备阶段的临时说明（识别图片/检索知识库…），做完即被下一步覆盖 -->
         <div v-else-if="seg.kind === 'note'" class="tt-note">{{ seg.text }}</div>
@@ -73,12 +77,15 @@
  * 而真实过程是想了 → 读了文件 → 又想了 → 又搜了一下。分成两块等于把时间线拆散，
  * 还在两处各占一份纵向空间；合起来之后，一次回答的过程是从头到尾顺着读下来的。
  *
- * <p>折叠策略：流式过程中保持展开并自动跟随最新一步；正文一开始输出就自动收起（用户在等答案，
- * 过程信息不该继续挤占视线）；用户手动点过之后一律尊重手动选择，不再自动改动。
+ * <p>两级折叠：外层是本轮的总览（用时 / 几轮思考 / 几个工具），内层每一轮思考各自成一个可折叠块
+ * （见 {@link ReasoningBlock}）。这样 agent 循环跑了几轮、每轮想了什么，收起态下也是一份可扫读的大纲 ——
+ * 单层容器做不到这件事，所有轮次只能挤成一整段流水。
+ *
+ * <p>折叠策略：流式过程中外层展开并自动跟随最新一步，内层只有"正在写的那一轮"展开；
+ * 一轮结束（后面来了工具或下一轮思考）它自己收成一行；用户手动点过之后一律尊重手动选择。
  */
 import { computed, nextTick, ref, watch } from 'vue'
-import { useMarkdown } from '@/composables/useMarkdown'
-import { useCodeBlock } from '@/composables/useCodeBlock'
+import ReasoningBlock from '@/components/ReasoningBlock.vue'
 import { clipText, describeTool, execBadge, prettyArgs } from '@/utils/toolTrace'
 import { fmtDuration } from '@/utils/format'
 
@@ -96,14 +103,8 @@ const props = defineProps({
   /** 流式态的临时状态提示（"正在识别图片…"），跟在时间线末尾 */
   liveNote: { type: String, default: '' }
 })
-const emit = defineEmits(['undo-op', 'preview-code'])
-
-const { renderMarkdown } = useMarkdown()
-const renderReasoning = (text) => renderMarkdown(text, { codeActions: true })
-const { handleCodeClick } = useCodeBlock((payload) => emit('preview-code', payload))
-function onReasonClick(e) {
-  handleCodeClick(e)
-}
+// 只声明事件：模板里用 $emit 抛，脚本内不再持有 emit
+defineEmits(['undo-op', 'preview-code'])
 
 const open = ref(props.defaultOpen || props.live)
 /** 用户是否手动干预过展开状态：干预之后所有"自动收起/自动展开"都让位 */
@@ -122,10 +123,34 @@ function toggleTool(i) {
 }
 
 const toolCount = computed(() => props.segments.filter(s => s.kind === 'tool').length)
+/** 本轮想过几轮：外层总览与内层序号共用同一个值 */
+const reasonCount = computed(() => props.segments.filter(s => s.kind === 'reason').length)
+
+/**
+ * 这一段是不是"仍在生成的那一轮思考"。
+ * <p>三个条件缺一不可：整体仍在流式；正文还没开始输出（一开始输出就说明思考已经结束，
+ * 只是 segments 里没有正文这个段落，靠位置判断不出来）；而且是最后一段。
+ */
+function isLiveReason(i) {
+  return props.live && !props.hasAnswer && i === props.segments.length - 1
+}
 
 /** 模板用的视图模型：把工具名/参数翻译成人能读的一行，避免模板里再算一遍 */
-const view = computed(() => props.segments.map((seg) => {
-  if (seg.kind !== 'tool') return seg
+const view = computed(() => {
+  const total = reasonCount.value
+  let ord = -1
+  return props.segments.map((seg, i) => {
+    if (seg.kind === 'reason') {
+      ord += 1
+      return { kind: 'reason', text: seg.text, ord, total, live: isLiveReason(i) }
+    }
+    if (seg.kind !== 'tool') return seg
+    return toToolView(seg)
+  })
+})
+
+/** 单个工具步骤 → 模板视图（与轮次无关，单独拆出来保持上面的 map 只有一条主线） */
+function toToolView(seg) {
   const info = describeTool(seg.name, seg.args)
   const status = seg.status || 'done'
   return {
@@ -146,7 +171,7 @@ const view = computed(() => props.segments.map((seg) => {
     // 结果只在用户主动展开时渲染，但取值先截断：工具结果上万的场景很常见
     resultText: seg.result ? clipText(seg.result) : ''
   }
-}))
+}
 
 // 流式结束(通常是消息已落库、该组件被换掉)后收起，保持与历史消息一致的默认态
 watch(() => props.live, (v) => {
@@ -158,10 +183,9 @@ watch(() => props.live, (v) => {
   }
 })
 
-// 正文开始输出 → 自动收起（用户已经在读答案了，过程块继续展开会把答案顶出视野）
-watch(() => props.hasAnswer, (v) => {
-  if (v && props.live && !manual.value) open.value = false
-})
+// 正文开始输出时不再整块收起：每一轮思考会各自收成一行(见 ReasoningBlock 的 live 切换)，
+// 留下的是一份几行的过程大纲。整块收起会把这份大纲一起抹掉，等于又回到"过程看不见"。
+// 只有外层被用户手动收起过，才保持收起。
 
 const bodyEl = ref(null)
 /** 内容尾部签名：思考文本按 token 增长、工具步骤按条增加，两者都要触发自动跟随 */
@@ -211,55 +235,31 @@ watch(tail, () => {
 .tt-mark svg { width: 13px; height: 13px; }
 .tt-title { font-weight: 600; color: var(--dcdr-text-1); }
 .is-live .tt-title { color: var(--dcdr-accent); }
-.tt-meta { font-size: 11px; color: var(--dcdr-text-3); }
+/* 秒数每秒跳一次, 等宽数字避免宽度抖动把后面的"个工具"推来推去 */
+.tt-meta { font-size: 11px; color: var(--dcdr-text-3); font-variant-numeric: tabular-nums; }
 .tt-meta + .tt-meta::before { content: '·'; margin-right: 6px; }
 .tt-chevron { width: 14px; height: 14px; margin-left: auto; color: var(--dcdr-text-3); transition: transform 0.2s var(--dcdr-ease); }
 .tt.is-open .tt-chevron { transform: rotate(180deg); }
 .tt-chevron.small { margin-left: 0; width: 12px; height: 12px; }
 .tt-chevron.flipped { transform: rotate(180deg); }
 
-/* 时间线主体：限高 + 内部滚动，避免"一段长思考把答案顶到两屏之外" */
+/* 时间线主体：限高 + 内部滚动，避免"一段长思考把答案顶到两屏之外"。
+   上限跟视口走: 固定 420px 在小窗口里只剩一条缝, 大屏上又读不到两段 */
 .tt-body {
-  max-height: 420px;
+  max-height: min(60vh, 520px);
   overflow-y: auto;
   padding: 2px 12px 10px;
   border-top: 1px solid var(--dcdr-border);
 }
 
-/* 思考文本 */
-.tt-reason {
-  font-size: 13px;
-  line-height: 1.75;
-  color: var(--dcdr-text-2);
-  padding: 6px 0 6px 12px;
-  border-left: 2px solid var(--dcdr-border);
-  margin: 6px 0;
-  word-break: break-word;
-}
-.tt-reason :deep(p) { margin: 4px 0; }
-.tt-reason :deep(ul), .tt-reason :deep(ol) { margin: 4px 0; padding-left: 20px; }
-.tt-reason :deep(li) { margin: 2px 0; }
-.tt-reason :deep(code) { background: var(--dcdr-bg-subtle); padding: 1px 6px; border-radius: 4px; font-size: 12px; }
-/* 代码块内的 <code> 让位给语法高亮 */
-.tt-reason :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; }
-.tt-reason :deep(a) { color: var(--dcdr-accent); }
-.tt-note { font-size: 12px; color: var(--dcdr-text-3); padding: 4px 0 4px 12px; }
+/* 单轮思考的排版与折叠在 ReasoningBlock 里(标题行 + 左侧竖线 + 段内 markdown 交给 ThinkingReason);
+   这里只管时间线的容器与工具行, 不重复定义思考样式 —— 两边各一份, 改一处必漏一处。
+   状态提示没有竖线, 左缩进与思考正文对齐，读起来是同一列内容 */
+.tt-note { font-size: 12px; color: var(--dcdr-text-3); padding: 4px 0 4px 12px; margin: 6px 0; }
 
-/* 思考里的代码块：复制/运行预览按钮照旧可用（与正文同一套 useCodeBlock 逻辑） */
-.tt-reason :deep(.code-block) { margin: 8px 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--dcdr-code-border); }
-.tt-reason :deep(.code-block pre) { margin: 0; padding: 12px; background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); overflow-x: auto; font-size: 12px; }
-/* 同上: 深底代码块里的选区固定亮字, 不跟全局 ::selection 走 */
-.tt-reason :deep(.code-block pre)::selection,
-.tt-reason :deep(.code-block pre) ::selection { background: var(--dcdr-code-selection); color: var(--dcdr-code-fg); }
-.tt-reason :deep(.code-block-bar) { display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: var(--dcdr-code-bar); border-bottom: 1px solid var(--dcdr-code-border); }
-.tt-reason :deep(.code-lang) { font-size: 11px; color: var(--dcdr-code-dim); font-family: var(--dcdr-font-mono); }
-.tt-reason :deep(.code-actions) { margin-left: auto; display: flex; gap: 6px; }
-.tt-reason :deep(.code-action) { border: 1px solid var(--dcdr-code-border); background: transparent; color: var(--dcdr-code-dim); font-size: 11px; padding: 2px 9px; border-radius: 6px; cursor: pointer; }
-.tt-reason :deep(.code-action:hover) { border-color: var(--dcdr-accent); color: var(--dcdr-accent-soft); background: var(--dcdr-accent-wash); }
-.tt-reason :deep(.code-action.is-done) { border-color: var(--dcdr-success); color: var(--dcdr-code-ok); }
-
-/* 工具步骤行 */
-.tt-tool { border-radius: 8px; margin: 4px 0; background: var(--dcdr-surface-faint); }
+/* 工具步骤行: 与思考正文刻意两套语言 —— 三角形是"元数据行", 思考是"自然语言正文"。
+   间距放大到 8px, 让相邻两条工具步骤不粘成一块 */
+.tt-tool { border-radius: 8px; margin: 8px 0; background: var(--dcdr-surface-faint); }
 .tt-tool.running { background: var(--dcdr-accent-wash); }
 .tt-tool-row {
   width: 100%;
