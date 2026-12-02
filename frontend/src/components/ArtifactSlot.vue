@@ -95,12 +95,22 @@ async function onDownload(item) {
 </script>
 
 <style scoped>
+/* 盒子必须与 .msg-item 同源：那条是 max-width:900px 居中 + 头像 40px + gap 14px，
+   正文左沿因此落在容器起点 +54px。这里若沿用 844px 居中 + 两侧 4px，卡片会比正文
+   左偏 22px、右沿短 32px —— 产物卡看起来就"没挂在消息下面"。
+   54px 与 ChatView 的 .msg-continuation 用同一个口径（头像 + 间距）。 */
 .as-slot {
   /* 容器查询：对话列被挤窄时自己降成单列，不用等整页断点 */
   container-type: inline-size;
+  /* width: 100% 不能省。.messages 是 flex column，子项横向的 auto margin 会取消交叉轴
+     stretch，宽度退回 fit-content；而 container-type 带了 inline-size containment
+     （内在宽度不再参考内容），两者叠加整块会塌成 0 宽 —— .as-head 里的中文只剩
+     一个字的宽度，于是逐字换行，看起来就是"竖排"。.turn 同样是显式 width: 100%。
+     给死宽度后 auto margin 才有剩余空间可吸收，max-width + 居中照常生效。 */
+  width: 100%;
+  max-width: 900px;
   margin: 4px auto 0;
-  max-width: 844px;
-  padding: 0 4px;
+  padding: 0 0 0 54px;
 }
 
 .as-head {
@@ -112,20 +122,30 @@ async function onDownload(item) {
   color: var(--dcdr-text-2);
 }
 
-.as-title { color: var(--dcdr-text-2); }
+/* 头部几项一律不换行、不参与收缩：这一行本来就只有几十像素的内容，
+   一旦被压窄，中文会逐字折行（"本轮产出"变成一列单字），比截断更难读 */
+.as-title {
+  flex: 0 0 auto;
+  color: var(--dcdr-text-2);
+  white-space: nowrap;
+}
 
 .as-pill {
+  flex: 0 0 auto;
   font-size: var(--dcdr-fs-2xs);
   color: var(--dcdr-text-3);
   border: 1px solid var(--dcdr-border);
   border-radius: var(--dcdr-radius-pill);
   padding: 0 7px;
   line-height: 17px;
+  white-space: nowrap;
 }
 
 .as-grow { flex: 1; }
 
 .as-more {
+  flex: 0 0 auto;
+  white-space: nowrap;
   border: 0;
   background: transparent;
   color: var(--dcdr-accent);

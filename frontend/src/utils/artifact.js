@@ -133,6 +133,28 @@ export function isBinaryKind(kind) {
   return ['image', 'pdf', 'video', 'audio', 'archive', 'sheet', 'doc', 'slides'].includes(kind)
 }
 
+/**
+ * 文本预览一次渲染的最大行数。
+ * <p>2MB 的文件可能几万行，全塞进 DOM 会直接卡死面板；超出部分只给统计，不渲染。
+ * 放在这里而不是组件内：底栏要写"已显示 X 行 / 共 Y 行"，两个数字必须来自同一个上限，
+ * 否则调上限时只改了渲染、没改提示。
+ */
+export const MAX_PREVIEW_LINES = 2000
+
+/**
+ * diff 已渲染片段的增删行数。
+ * <p>与卡片上的全量数字（后端统计，先统计后截断）不是一回事：截断时两个数必须都摆出来，
+ * 否则用户在卡片上看到 +12 −4、底栏看到 +3 −1，只会以为其中一处算错了。
+ */
+export function countDiffLines(lines) {
+  const out = { added: 0, removed: 0 }
+  for (const l of Array.isArray(lines) ? lines : []) {
+    if (l && l.type === 'add') out.added++
+    else if (l && l.type === 'del') out.removed++
+  }
+  return out
+}
+
 /** 从 `workspaceId::relPath` 拆出 workspaceId 与相对路径 */
 export function splitArtifactId(id) {
   if (!id) return { workspaceId: '', path: '' }

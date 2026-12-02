@@ -1,50 +1,43 @@
 <template>
+  <!-- 横滚只包住表格：表格 `white-space: pre` 会把容器撑宽，
+       底栏若跟着一起被撑，右侧「内联 / 并排」会被推出视口 —— 那正是用户要切换的时候 -->
   <div class="ad-wrap">
-    <table class="ad-tbl">
-      <template v-if="mode === 'inline'">
-        <tr v-for="(l, i) in lines" :key="i" :class="rowClass(l)">
-          <template v-if="l.type === 'skip'">
-            <td :colspan="3" class="ad-skip">{{ skipText(l) }}</td>
-          </template>
-          <template v-else-if="l.type === 'hunk'">
-            <td :colspan="3" class="ad-hunk">{{ l.text }}</td>
-          </template>
-          <template v-else>
-            <td class="ad-ln">{{ l.type === 'add' ? '' : l.oldNo }}</td>
-            <td class="ad-ln">{{ l.type === 'del' ? '' : l.newNo }}</td>
-            <td class="ad-code"><span class="ad-sign">{{ signOf(l) }}</span>{{ l.text || ' ' }}</td>
-          </template>
-        </tr>
-      </template>
+    <div class="ad-scroll">
+      <table class="ad-tbl">
+        <template v-if="mode === 'inline'">
+          <tr v-for="(l, i) in lines" :key="i" :class="rowClass(l)">
+            <template v-if="l.type === 'skip'">
+              <td :colspan="3" class="ad-skip">{{ skipText(l) }}</td>
+            </template>
+            <template v-else-if="l.type === 'hunk'">
+              <td :colspan="3" class="ad-hunk">{{ l.text }}</td>
+            </template>
+            <template v-else>
+              <td class="ad-ln">{{ l.type === 'add' ? '' : l.oldNo }}</td>
+              <td class="ad-ln">{{ l.type === 'del' ? '' : l.newNo }}</td>
+              <td class="ad-code"><span class="ad-sign">{{ signOf(l) }}</span>{{ l.text || ' ' }}</td>
+            </template>
+          </tr>
+        </template>
 
-      <template v-else>
-        <tr v-for="(r, i) in sideRows" :key="i">
-          <template v-if="r.skip">
-            <td :colspan="4" class="ad-skip">{{ skipText(r.skip) }}</td>
-          </template>
-          <template v-else>
-            <td class="ad-ln">{{ r.left ? r.left.oldNo : '' }}</td>
-            <td class="ad-code" :class="{ 'c-del': r.del }">
-              <span class="ad-sign">{{ r.del ? '−' : ' ' }}</span>{{ (r.left && r.left.text) || ' ' }}
-            </td>
-            <td class="ad-ln ad-ln-r">{{ r.right ? r.right.newNo : '' }}</td>
-            <td class="ad-code" :class="{ 'c-add': r.add }">
-              <span class="ad-sign">{{ r.add ? '+' : ' ' }}</span>{{ (r.right && r.right.text) || ' ' }}
-            </td>
-          </template>
-        </tr>
-      </template>
-    </table>
-
-    <div class="ad-foot">
-      <span class="ad-add">+{{ stats.added || 0 }}</span>
-      <span class="ad-del">−{{ stats.removed || 0 }}</span>
-      <span class="ad-note">{{ footNote }}</span>
-      <span class="ad-grow"></span>
-      <div class="ad-seg">
-        <button type="button" :class="{ on: mode === 'inline' }" @click="$emit('update:mode', 'inline')">内联</button>
-        <button type="button" :class="{ on: mode === 'side' }" @click="$emit('update:mode', 'side')">并排</button>
-      </div>
+        <template v-else>
+          <tr v-for="(r, i) in sideRows" :key="i">
+            <template v-if="r.skip">
+              <td :colspan="4" class="ad-skip">{{ skipText(r.skip) }}</td>
+            </template>
+            <template v-else>
+              <td class="ad-ln">{{ r.left ? r.left.oldNo : '' }}</td>
+              <td class="ad-code" :class="{ 'c-del': r.del }">
+                <span class="ad-sign">{{ r.del ? '−' : ' ' }}</span>{{ (r.left && r.left.text) || ' ' }}
+              </td>
+              <td class="ad-ln ad-ln-r">{{ r.right ? r.right.newNo : '' }}</td>
+              <td class="ad-code" :class="{ 'c-add': r.add }">
+                <span class="ad-sign">{{ r.add ? '+' : ' ' }}</span>{{ (r.right && r.right.text) || ' ' }}
+              </td>
+            </template>
+          </tr>
+        </template>
+      </table>
     </div>
   </div>
 </template>
@@ -55,13 +48,8 @@ import { computed } from 'vue'
 const props = defineProps({
   /** 后端 TextDiff.DiffLine：{ type, oldNo, newNo, text, skipped } */
   lines: { type: Array, default: () => [] },
-  mode: { type: String, default: 'inline' },
-  /** { added, removed, truncated } —— 卡片上的数字来自同一处统计，不是前端数出来的 */
-  stats: { type: Object, default: () => ({}) },
-  note: { type: String, default: '' }
+  mode: { type: String, default: 'inline' }
 })
-
-defineEmits(['update:mode'])
 
 function rowClass(l) {
   if (l.type === 'add') return 'r-add'
@@ -80,11 +68,6 @@ function skipText(l) {
   const to = l.oldNo + (l.skipped || 0) - 1
   return `⋯ 第 ${from}–${to} 行未修改（${l.skipped || 0} 行）`
 }
-
-const footNote = computed(() => {
-  if (props.note) return props.note
-  return props.stats.truncated ? 'diff 已截断，只显示改动附近' : '与改动前对比'
-})
 
 /**
  * 并排视图的行数据：删增按行配对，左右不等长时互补空位。
@@ -185,39 +168,6 @@ const sideRows = computed(() => {
   border-bottom: 1px solid var(--dcdr-code-border);
 }
 
-.ad-foot {
-  margin-top: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 14px;
-  border-top: 1px solid var(--dcdr-code-border);
-  background: var(--dcdr-code-bar);
-  font-size: var(--dcdr-fs-xs);
-  color: var(--dcdr-code-dim);
-}
-
-.ad-add { color: var(--dcdr-success); }
-.ad-del { color: var(--dcdr-danger); }
-.ad-note { color: var(--dcdr-code-dim); }
-.ad-grow { flex: 1; }
-
-.ad-seg {
-  display: inline-flex;
-  border: 1px solid var(--dcdr-code-border);
-  border-radius: 7px;
-  overflow: hidden;
-}
-
-.ad-seg button {
-  border: 0;
-  background: transparent;
-  color: var(--dcdr-code-dim);
-  font-size: var(--dcdr-fs-xs);
-  font-family: inherit;
-  padding: 2px 9px;
-  cursor: pointer;
-}
-
-.ad-seg button.on { background: rgba(255, 255, 255, 0.1); color: var(--dcdr-code-fg); }
+/* 横滚发生在表格这一层，底栏留在外面（见模板顶部注释） */
+.ad-scroll { flex: 1; overflow-x: auto; }
 </style>

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  countDiffLines,
   extOf,
   fileNameOf,
   kindOf,
@@ -141,4 +142,22 @@ test('splitTurnArtifacts 无 opId 可用时退回全量并受 limit 限制', () 
   assert.equal(r.exact, false)
   assert.equal(r.items.length, 6)
   assert.equal(r.total, 9)
+})
+
+test('countDiffLines 只数已渲染片段的增删，equal/skip/hunk 不算', () => {
+  const lines = [
+    { type: 'equal' },
+    { type: 'add' },
+    { type: 'add' },
+    { type: 'del' },
+    { type: 'skip' },
+    { type: 'hunk' }
+  ]
+  assert.deepEqual(countDiffLines(lines), { added: 2, removed: 1 })
+})
+
+test('countDiffLines 对空输入给 0，不抛异常', () => {
+  assert.deepEqual(countDiffLines([]), { added: 0, removed: 0 })
+  assert.deepEqual(countDiffLines(null), { added: 0, removed: 0 })
+  assert.deepEqual(countDiffLines(undefined), { added: 0, removed: 0 })
 })

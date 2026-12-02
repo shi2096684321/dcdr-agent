@@ -1,4 +1,6 @@
 <template>
+  <!-- 截断提示不在这里写了：它属于"正文下方"的公共底栏（ArtifactFoot），
+       放在滚动内容末尾的话，用户要先滚过 2000 行才知道自己看到的不是全文 -->
   <div class="at-wrap">
     <div class="at-body">
       <div class="at-gutter" aria-hidden="true">
@@ -6,7 +8,6 @@
       </div>
       <pre class="at-code"><code v-html="html"></code></pre>
     </div>
-    <div v-if="cut" class="at-foot">文件较长，只显示前 {{ maxLines }} 行</div>
   </div>
 </template>
 
@@ -17,26 +18,22 @@
  * 不能因为一个 `.gradle` 文件就让整个预览空白。
  */
 import hljs from 'highlight.js/lib/core'
-
-/** 单次最多渲染的行数：2MB 的文件可能几万行，全塞进 DOM 会直接卡死面板 */
-const MAX_LINES = 2000
 </script>
 
 <script setup>
 import { computed } from 'vue'
-import { extOf } from '@/utils/artifact'
+import { extOf, MAX_PREVIEW_LINES } from '@/utils/artifact'
 
 const props = defineProps({
   text: { type: String, default: '' },
   path: { type: String, default: '' }
 })
 
-/** 模板里要用到上限值；普通 <script> 块里的常量不会暴露给模板 */
-const maxLines = MAX_LINES
-
 const allLines = computed(() => String(props.text || '').split('\n'))
-const cut = computed(() => allLines.value.length > MAX_LINES)
-const visible = computed(() => (cut.value ? allLines.value.slice(0, MAX_LINES) : allLines.value))
+const cut = computed(() => allLines.value.length > MAX_PREVIEW_LINES)
+const visible = computed(() =>
+  cut.value ? allLines.value.slice(0, MAX_PREVIEW_LINES) : allLines.value
+)
 const lineCount = computed(() => visible.value.length)
 
 /** 扩展名 → highlight.js 语言名。只登记有歧义的几个，其余同名 */
@@ -103,12 +100,4 @@ function escapeHtml(s) {
 }
 
 .at-code code { font-family: inherit; }
-
-.at-foot {
-  padding: 6px 14px;
-  border-top: 1px solid var(--dcdr-code-border);
-  background: var(--dcdr-code-bar);
-  color: var(--dcdr-code-dim);
-  font-size: var(--dcdr-fs-xs);
-}
 </style>

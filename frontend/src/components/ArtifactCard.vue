@@ -101,8 +101,10 @@ const sizeText = computed(() => fmtBytes(props.item.bytes) || '—')
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 62px;
-  padding: 10px 12px;
+  /* 单行布局：62px 的双行卡片在两列网格里像个小方块，
+     扫文件名和类型要上下各看一次；压到 50px 正好一行文字 + 内边距 */
+  min-height: 50px;
+  padding: 8px 10px 8px 12px;
   border: 1px solid var(--dcdr-border);
   border-radius: var(--dcdr-radius-inner);
   background: var(--dcdr-surface);
@@ -144,9 +146,20 @@ const sizeText = computed(() => fmtBytes(props.item.bytes) || '—')
 
 .ac-ico svg { width: 17px; height: 17px; }
 
-.ac-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+/* 名称与类型/增删数并排一行：文件名的宽度让给"类型 · 体积"，
+   截断的永远是名字（title 里有完整路径），不会把元信息压成省略号 */
+.ac-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
 
 .ac-name {
+  flex: 0 1 auto;
+  min-width: 0;
   font-size: var(--dcdr-fs-sm);
   color: var(--dcdr-text-1);
   white-space: nowrap;
@@ -154,22 +167,24 @@ const sizeText = computed(() => fmtBytes(props.item.bytes) || '—')
   text-overflow: ellipsis;
 }
 
-.ac-meta { font-size: var(--dcdr-fs-2xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-meta {
+  flex: 0 0 auto;
+  font-size: var(--dcdr-fs-2xs);
+  white-space: nowrap;
+}
 .ac-dim { color: var(--dcdr-text-3); }
 .ac-add { color: var(--dcdr-success); }
 .ac-del { color: var(--dcdr-danger); }
 
-/* 动作条盖在卡片右上角：hover 才出现，所以遮住一点标题可以接受；
-   它是按钮，不能被下面的整卡点击区吃掉，所以 z-index 要高于 ::after 热区 */
+/* 动作条排在行尾、常驻占位，hover 只切换透明度：
+   原先 absolute 盖在右上角，两行布局时遮的是标题空白，改成单行后会正好压住
+   "类型 · 体积"——宁可一直留这 72px，也不让按钮和文字抢同一块地方 */
 .ac-acts {
-  position: absolute;
-  top: 6px;
-  right: 6px;
+  flex: 0 0 auto;
   display: flex;
   gap: 2px;
   opacity: 0;
   transition: opacity var(--dcdr-dur) var(--dcdr-ease);
-  z-index: 2;
 }
 
 .ac-card:hover .ac-acts,

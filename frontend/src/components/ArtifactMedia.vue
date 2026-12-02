@@ -14,7 +14,8 @@
     </div>
 
     <template v-else-if="url">
-      <img v-if="kind === 'image'" class="am-img" :src="url" :alt="path" />
+      <!-- 尺寸回传给父级：图片正文下方那行「1200 × 630 · 1.2 MB」只有加载完才知道 -->
+      <img v-if="kind === 'image'" class="am-img" :src="url" :alt="path" @load="onImgLoad" />
       <iframe v-else class="am-frame" :src="url" :title="path"></iframe>
     </template>
   </div>
@@ -52,6 +53,14 @@ const props = defineProps({
   /** 后端给的文件字节数，超过闸门就不取内容 */
   bytes: { type: Number, default: 0 }
 })
+
+const emit = defineEmits(['meta'])
+
+function onImgLoad(e) {
+  const el = e.target
+  if (!el || !el.naturalWidth) return
+  emit('meta', { width: el.naturalWidth, height: el.naturalHeight })
+}
 
 /** 内联预览的体积上限。超过它，取进内存的代价已经大过"看一眼"的收益 */
 const MAX_INLINE_BYTES = 32 * 1024 * 1024
@@ -126,33 +135,40 @@ onBeforeUnmount(() => {
 
 .am-error { color: var(--dcdr-danger); }
 
+/* 与 ArtifactPreview 的 .ap-btn 同一套口径：同一个面板里「重试 / 下载原文件」
+   不该有两种按钮长相 */
 .am-btn {
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--dcdr-border);
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--dcdr-accent-line);
   border-radius: 8px;
-  background: var(--dcdr-surface);
-  color: var(--dcdr-text-1);
+  background: var(--dcdr-accent-wash);
+  color: var(--dcdr-accent);
   font-size: var(--dcdr-fs-sm);
   font-family: inherit;
   cursor: pointer;
 }
 
-.am-btn:hover { border-color: var(--dcdr-border-strong); }
+.am-btn:hover { background: var(--dcdr-active); }
 
 .am-img {
   max-width: 100%;
-  max-height: 100%;
+  /* 百分比高度在这里解析不出确定值（父链高度由内容撑开），大图会按原始像素铺开、
+     正文变成滚不到头的长图。直接按面板可视角扣掉头部/标签条/工具条/底栏约 180px。 */
+  max-height: calc(100vh - 180px);
   margin: auto;
   padding: 20px;
   object-fit: contain;
 }
 
+/* PDF 由浏览器内置阅读器自己滚，iframe 高度就必须钉死 —— 否则外层 .ap-body
+   和 iframe 各出一条滚动条，滚轮到底了才发现还能继续滚 */
 .am-frame {
   flex: 1;
   width: 100%;
   border: 0;
-  min-height: 560px;
+  height: calc(100vh - 180px);
+  min-height: 320px;
   background: #fff;
 }
 </style>
