@@ -342,13 +342,13 @@ defineExpose({
 /* 输入框: 宽度由 .input-col 决定(它与气泡列同宽), 这里不再自己收窄 */
 .input-box { width: 100%; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-card); padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--dcdr-shadow-card); transition: border-color 0.2s ease, box-shadow 0.2s ease; box-sizing: border-box; }
 .input-box:focus-within { border-color: var(--dcdr-accent-line); box-shadow: 0 4px 25px var(--dcdr-accent-wash); }
-.input-foot { display: flex; align-items: center; gap: 10px; }
-.input-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.input-foot { display: flex; align-items: center; gap: 8px; }
+.input-actions { display: flex; flex-wrap: nowrap; gap: 4px; min-width: 0; }
 /* 子组件根元素会带上本组件的 scope 属性, 这条能直接命中 .ctx-usage */
 .ctx-usage { margin-left: auto; }
-.action-btn { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; cursor: pointer; font-size: var(--dcdr-fs-xl); transition: 0.2s; transition-property: var(--dcdr-transition-props); color: var(--dcdr-text-2); background: var(--dcdr-bg-subtle); border: none; }
+.action-btn { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; cursor: pointer; font-size: var(--dcdr-fs-xl); transition: 0.2s; transition-property: var(--dcdr-transition-props); color: var(--dcdr-text-2); background: var(--dcdr-bg-subtle); border: none; }
 .action-btn:hover { background: var(--dcdr-accent-wash); color: var(--dcdr-accent); }
-.action-btn .ic { width: 17px; height: 17px; }
+.action-btn .ic { width: 16px; height: 16px; }
 .send-btn .ic-send { width: 15px; height: 15px; }
 .send-btn { display: inline-flex; align-items: center; justify-content: center; }
 .action-btn.active { background: var(--dcdr-accent-wash); color: var(--dcdr-accent); box-shadow: inset 0 0 0 1px var(--dcdr-accent-line); }
@@ -390,6 +390,11 @@ defineExpose({
 .stop-btn:hover { border-color: var(--dcdr-warning); color: var(--dcdr-warning); background: color-mix(in srgb, var(--dcdr-warning) 12%, transparent); }
 
 .input-hint { text-align: center; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-top: 8px; }
+
+@media (max-width: 1100px) {
+  /* 紧凑宽度下先让位给"发什么"：用量圆环是辅助信息，模型 / 发送必须留在同一行 */
+  .ctx-usage { display: none; }
+}
 
 @media (max-width: 768px) {
   /* 左右内边距与 .messages 一致(14), 否则输入列会跟着整体偏移 */

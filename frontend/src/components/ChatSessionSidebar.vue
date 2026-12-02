@@ -416,6 +416,12 @@ function exportSession(s, format) {
 .export-dropdown { flex-shrink: 0; }
 .rename-input { flex: 1; font-size: var(--dcdr-fs-sm); border: 2px solid var(--dcdr-accent); border-radius: 8px; padding: 6px 10px; outline: none; min-width: 0; }
 
+/* 窄桌面让出 24px 给消息区：264px 只在宽屏用，1024 左右回到 240 */
+@media (max-width: 1100px) {
+  .sidebar { width: 240px; }
+  .sidebar > * { min-width: 240px; }
+}
+
 /* 窄屏(≤768px): 侧栏改浮层抽屉(见 docs/frontend-optimization.md 第 8 项) ——
    视觉位置由这里给, 折叠/自动收回由父组件管 */
 @media (max-width: 768px) {

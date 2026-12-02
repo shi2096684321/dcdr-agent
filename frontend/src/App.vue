@@ -24,6 +24,7 @@
         <AppHeader
           @show-auth="showAuth = true"
           @update:mode="requestMode"
+          @open-palette="paletteOpen = true"
         />
 
         <div class="app-body">

@@ -2,12 +2,20 @@
   <header class="app-header">
     <div class="brand">
       <img class="brand-mark" :src="logoUrl" alt="DCDR" />
-      <span class="brand-name">DCDR</span>
+      <span class="brand-name">DCDR<span class="brand-agent"> Agent</span></span>
       <span class="brand-ver">v{{ appVersion }}</span>
     </div>
 
-    <!-- 全局命令入口(搜索框形态)已收起: 它与侧栏「搜索会话」入口重叠, 顶栏只留全局动作。
-         命令面板本身还在, 仍可用 Ctrl/⌘ + K 唤起(见 App.vue 的快捷键监听)。 -->
+    <!-- 全局命令入口（UI Demo）：与侧栏「搜索会话」不是一件事 ——
+         侧栏搜的是会话标题，这里搜的是页面 / 动作 / 设置；面板仍是 Ctrl/⌘ + K 唤起 -->
+    <button class="cmd-trigger" type="button" :aria-label="`打开命令面板（${modKey}+K）`" @click="emit('open-palette')">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="11" cy="11" r="6.4" stroke="currentColor" stroke-width="1.7" />
+        <path d="M19.6 19.6l-3.8-3.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </svg>
+      <span class="cmd-trigger__text">搜索命令、页面与动作</span>
+      <span class="cmd-trigger__keys"><kbd>{{ modKey }}</kbd><kbd>K</kbd></span>
+    </button>
 
     <div class="header-right">
       <!-- 联网搜索开关原先在这里, 现已收敛到对话输入区(与文生图 / 深度思考同一组) ——
@@ -69,10 +77,12 @@ import logoUrl from '@/assets/dcdr-logo.png'
 // 此前这里是硬编码的 "v3.1", package.json 升到 3.2.0-ui 后它一直没跟着改。
 import appVersion from 'virtual:app-version'
 
-// 顶栏不再有任何 prop: 模型选择器 / 联网搜索都在对话输入区, 全局搜索框已收起
-const emit = defineEmits(['update:mode', 'show-auth'])
+// 顶栏不再有任何 prop: 模型选择器 / 联网搜索都在对话输入区
+const emit = defineEmits(['update:mode', 'show-auth', 'open-palette'])
 
 const authStore = useAuthStore()
+
+const modKey = computed(() => (/mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl'))
 
 const avatarLetter = computed(() => (authStore.username || '?').charAt(0).toUpperCase())
 
@@ -144,6 +154,70 @@ async function submitChangePassword() {
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
 
+/* ---------- 全局命令入口（UI Demo 的顶栏搜索框） ---------- */
+.cmd-trigger {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(330px, 30vw);
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--dcdr-border);
+  border-radius: 8px;
+  background: var(--dcdr-surface-faint);
+  color: var(--dcdr-text-3);
+  cursor: pointer;
+  transition:
+    background var(--dcdr-dur) var(--dcdr-ease),
+    border-color var(--dcdr-dur) var(--dcdr-ease),
+    color var(--dcdr-dur) var(--dcdr-ease);
+}
+
+.cmd-trigger:hover {
+  background: var(--dcdr-hover);
+  border-color: var(--dcdr-border-strong);
+  color: var(--dcdr-text-2);
+}
+
+.cmd-trigger svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.cmd-trigger__text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+
+.cmd-trigger__keys {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+
+.cmd-trigger kbd {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--dcdr-border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--dcdr-surface-2);
+  font-family: var(--dcdr-font-mono);
+  font-size: var(--dcdr-fs-2xs);
+  color: var(--dcdr-text-3);
+}
+
 /* ---------- 品牌 ---------- */
 .brand {
   display: flex;
@@ -166,6 +240,11 @@ async function submitChangePassword() {
   font-weight: 700;
   letter-spacing: 0.5px;
   color: var(--dcdr-text-1);
+}
+
+.brand-agent {
+  font-weight: 500;
+  color: var(--dcdr-text-2);
 }
 
 .brand-ver {
@@ -229,6 +308,12 @@ async function submitChangePassword() {
 /* 窄屏 / 减少透明度时 base.css 会全局关掉 backdrop-filter(见第 2 项), 而 --dcdr-header-bg
    在深色下只有 3% 白 —— 没了模糊就几乎全透明, 消息会贴着顶栏文字后面滚过去。
    这里补回实色底。 */
+@media (max-width: 860px) {
+  .cmd-trigger {
+    display: none;
+  }
+}
+
 @media (max-width: 768px) {
   .app-header { background: var(--dcdr-surface); }
 }

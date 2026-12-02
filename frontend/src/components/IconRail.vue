@@ -67,8 +67,8 @@ function readExpandedPref() {
   } catch {
     /* 隐私模式下按默认值走 */
   }
-  // 首次访问：宽屏展开显示文字，窄屏保持图标轨，避免一上来就挤掉主内容
-  return window.innerWidth >= 1200
+  // 首次访问：桌面宽度下默认展开显示文字（UI Demo 的口径），窄屏保持图标轨
+  return window.innerWidth >= 1000
 }
 
 const expanded = ref(readExpandedPref())

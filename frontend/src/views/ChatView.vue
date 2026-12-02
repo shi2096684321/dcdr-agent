@@ -1713,7 +1713,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
   .chead-icon { display: none; }
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 860px) {
   .chead-model { display: none; }
 }
 
@@ -1755,9 +1755,9 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 
 /* 快捷入口：线性图形 + 双行文案，不用 emoji —— emoji 在深色底上自带彩色描边，
    和整套 1.7px 线性图标不是一套语言，且各平台字形差异大。 */
-.quick-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.quick-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .quick-card {
-  display: flex; align-items: center; gap: 10px; padding: 11px 14px; text-align: left;
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px; text-align: left;
   background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border);
   border-radius: 12px; cursor: pointer; font-family: inherit;
   transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
