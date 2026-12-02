@@ -98,12 +98,10 @@ import IconRail from '@/components/IconRail.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import PageLoading from '@/components/PageLoading.vue'
 import PageLoadError from '@/components/PageLoadError.vue'
-import ChatView from '@/views/ChatView.vue'
-import AuthView from '@/views/AuthView.vue'
 
-// 首屏只同步加载对话页(默认 mode='chat')与登录页; 其余视图按需拆包,
-// 第一次切过去时才下载对应 chunk(见 docs/frontend-optimization.md 第 9 项)。
-// 这些视图都不在 KeepAlive 里, 切走即卸载, 异步化不改变其生命周期。
+// 首屏视图（对话页 / 登录页）也走异步加载：它们是入口 chunk 里最大的一块，
+// 同步引入会让首屏 JS 长期卡在预算线上。其余视图同样按需拆包，
+// 第一次切过去时才下载对应 chunk（见 docs/frontend-optimization.md 第 9 项）。
 //
 // 拆包有个代价: chunk 到货之前组件并不存在, 切过去那一下内容区是空的 —— 点了像没反应。
 // 所以统一套一层 asyncView: 下载超过 120ms 才显示加载画面(更快的不要闪一下);
@@ -116,6 +114,8 @@ const asyncView = (loader) => defineAsyncComponent({
   timeout: 20000
 })
 
+const ChatView = asyncView(() => import('@/views/ChatView.vue'))
+const AuthView = asyncView(() => import('@/views/AuthView.vue'))
 const CreativeView = asyncView(() => import('@/views/CreativeView.vue'))
 const KnowledgeBaseView = asyncView(() => import('@/views/KnowledgeBaseView.vue'))
 // 三个工作台容器: 内部再挂各自的二级页(专家/技能/市场、工作流/DAG/定时、
@@ -356,7 +356,7 @@ watch(
   justify-content: center;
   gap: 16px;
   color: var(--dcdr-text-2);
-  font-size: 13px;
+  font-size: var(--dcdr-fs-sm);
 }
 
 .auth-loading-spinner {

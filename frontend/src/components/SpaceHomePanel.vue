@@ -294,58 +294,58 @@ watch(() => props.visible, async (v) => {
 }
 .sh-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--dcdr-border); }
 .sh-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sh-title b { font-size: 13px; color: var(--dcdr-text-1); }
-.sh-sub { font-size: 11px; color: var(--dcdr-text-3); }
+.sh-title b { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); }
+.sh-sub { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .sh-ws {
   margin-left: auto; height: 26px; max-width: 220px; padding: 0 8px; border-radius: 6px;
-  border: 1px solid var(--dcdr-border); background: var(--dcdr-surface-2); color: var(--dcdr-text-1); font-size: 12px;
+  border: 1px solid var(--dcdr-border); background: var(--dcdr-surface-2); color: var(--dcdr-text-1); font-size: var(--dcdr-fs-xs);
 }
 .sh-close {
   flex: none; width: 24px; height: 24px; border: none; border-radius: 6px; cursor: pointer;
-  background: transparent; color: var(--dcdr-text-3); font-size: 16px; line-height: 1;
+  background: transparent; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-lg); line-height: 1;
 }
 .sh-close:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
-.sh-empty { padding: 40px; text-align: center; font-size: 12px; color: var(--dcdr-text-3); }
+.sh-empty { padding: 40px; text-align: center; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 
 .sh-body { flex: 1; display: flex; min-height: 0; }
 .sh-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .sh-artifacts { flex: 1; }
 .sh-col-head {
   display: flex; align-items: center; gap: 8px; padding: 8px 12px;
-  font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 1px; color: var(--dcdr-text-3);
+  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 1px; color: var(--dcdr-text-3);
   border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-surface-faint);
 }
 .sh-count { margin-left: auto; }
 .sh-art-body { flex: 1; overflow: auto; padding: 6px 0; min-height: 0; }
 .sh-link {
-  border: none; background: transparent; cursor: pointer; font-size: 11px; color: var(--dcdr-accent);
+  border: none; background: transparent; cursor: pointer; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-accent);
   padding: 0 4px;
 }
-.sh-hint { padding: 8px 12px; font-size: 11px; color: var(--dcdr-text-3); }
+.sh-hint { padding: 8px 12px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 
 .sh-art { padding: 8px 12px; border-bottom: 1px solid var(--dcdr-border); }
 /* 从产物卡「在空间中查看」跳进来时，靠底色把那一行指出来（滚动定位需要树/列表联动，暂不做） */
 .sh-art.focus { background: var(--dcdr-accent-wash); }
 .sh-art-path {
   display: flex; align-items: center; gap: 6px;
-  font-size: 12px; color: var(--dcdr-text-1); min-width: 0;
+  font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-1); min-width: 0;
 }
 .sh-path-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sh-art-meta { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: 11px; color: var(--dcdr-text-3); }
+.sh-art-meta { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .sh-art-session { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-spacer { flex: 1; }
 
 /* tab: 产物（可导出）/ 最近改动（只读） */
 .sh-tabs { display: flex; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-surface-faint); }
 .sh-tab {
-  border: none; background: transparent; cursor: pointer; padding: 5px 8px; font-size: 11px;
+  border: none; background: transparent; cursor: pointer; padding: 5px 8px; font-size: var(--dcdr-fs-2xs);
   color: var(--dcdr-text-3); border-bottom: 2px solid transparent;
 }
 .sh-tab.active { color: var(--dcdr-text-1); border-bottom-color: var(--dcdr-accent); }
 .sh-check { display: flex; align-items: center; gap: 4px; cursor: pointer; }
 .sh-btn {
   border: 1px solid var(--dcdr-border); border-radius: 6px; background: var(--dcdr-surface-2);
-  color: var(--dcdr-text-1); font-size: 11px; padding: 2px 8px; cursor: pointer;
+  color: var(--dcdr-text-1); font-size: var(--dcdr-fs-2xs); padding: 2px 8px; cursor: pointer;
 }
 .sh-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -354,7 +354,7 @@ watch(() => props.visible, async (v) => {
   flex: none; max-height: 45%; display: flex; flex-direction: column;
   border-top: 1px solid var(--dcdr-border); background: var(--dcdr-surface-faint);
 }
-.sh-preview-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 11px; color: var(--dcdr-text-3); }
+.sh-preview-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .sh-preview-body { flex: 1; overflow: auto; min-height: 0; display: flex; flex-direction: column; }
 /* 预览器自己撑满：代码块要贴边，留内边距会出现"白框里的黑块" */
 .sh-preview-body > * { flex: 1 0 auto; }
@@ -364,7 +364,7 @@ watch(() => props.visible, async (v) => {
   padding: 0 6px;
   border: 1px solid var(--dcdr-border);
   border-radius: var(--dcdr-radius-pill);
-  font-size: 10px;
+  font-size: var(--dcdr-fs-2xs);
   line-height: 15px;
   color: var(--dcdr-text-3);
 }

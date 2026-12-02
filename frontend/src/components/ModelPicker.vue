@@ -403,7 +403,7 @@ function deleteUm(m) {
   border-radius: 10px;
   background: var(--dcdr-bg-subtle);
   box-shadow: none;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   color: var(--dcdr-text-2);
   transition: background var(--dcdr-dur) var(--dcdr-ease), color var(--dcdr-dur) var(--dcdr-ease);
 }
@@ -424,7 +424,7 @@ function deleteUm(m) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
 }
 
 .model-select :deep(.el-select__caret) {
@@ -487,7 +487,7 @@ function deleteUm(m) {
   border-radius: 4px;
   background: var(--dcdr-bg-subtle);
   color: var(--dcdr-text-3);
-  font-size: 11px;
+  font-size: var(--dcdr-fs-2xs);
   line-height: 16px;
 }
 
@@ -518,7 +518,7 @@ function deleteUm(m) {
 
 .um-tip {
   color: var(--dcdr-text-2);
-  font-size: 13px;
+  font-size: var(--dcdr-fs-sm);
   flex: 1;
 }
 
@@ -545,13 +545,13 @@ function deleteUm(m) {
 
 .um-name {
   font-weight: 500;
-  font-size: 14px;
+  font-size: var(--dcdr-fs-sm);
   margin-right: 8px;
 }
 
 .um-model {
   color: var(--dcdr-text-3);
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   font-family: var(--dcdr-font-mono);
 }
 
@@ -569,7 +569,7 @@ function deleteUm(m) {
 .um-preset-url {
   float: right;
   color: var(--dcdr-text-3);
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   margin-left: 16px;
 }
 
@@ -577,7 +577,7 @@ function deleteUm(m) {
    注意 .um-tip 在工具栏与表单里都用到, 后者靠这条覆盖字号与上边距 —— 两条都要保留 */
 .um-tip {
   color: var(--dcdr-text-3);
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   line-height: 1.5;
   margin-top: 4px;
 }

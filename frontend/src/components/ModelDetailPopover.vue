@@ -137,7 +137,7 @@ const resetCtx = () => modelStore.setContextWindow(props.model?.name, null)
 <style scoped>
 .md-pop {
   padding: 2px 2px 4px;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   line-height: 1.5;
   color: var(--dcdr-text-1);
 }
@@ -150,7 +150,7 @@ const resetCtx = () => modelStore.setContextWindow(props.model?.name, null)
 }
 
 .md-title {
-  font-size: 13px;
+  font-size: var(--dcdr-fs-sm);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -161,13 +161,13 @@ const resetCtx = () => modelStore.setContextWindow(props.model?.name, null)
   flex: none;
   color: var(--dcdr-text-3);
   font-family: var(--dcdr-font-mono);
-  font-size: 11px;
+  font-size: var(--dcdr-fs-2xs);
 }
 
 .md-intro {
   margin: 6px 0 10px;
   color: var(--dcdr-text-2);
-  font-size: 11px;
+  font-size: var(--dcdr-fs-2xs);
   line-height: 1.6;
 }
 
@@ -200,13 +200,13 @@ const resetCtx = () => modelStore.setContextWindow(props.model?.name, null)
 .md-off {
   padding: 4px 0;
   color: var(--dcdr-text-3);
-  font-size: 11px;
+  font-size: var(--dcdr-fs-2xs);
 }
 
 .md-tip {
   margin-top: 14px;
   color: var(--dcdr-text-3);
-  font-size: 11px;
+  font-size: var(--dcdr-fs-2xs);
   line-height: 1.6;
 }
 
@@ -216,7 +216,7 @@ const resetCtx = () => modelStore.setContextWindow(props.model?.name, null)
   border: none;
   background: transparent;
   color: var(--dcdr-accent);
-  font-size: 11px;
+  font-size: var(--dcdr-fs-2xs);
   cursor: pointer;
 }
 
@@ -225,7 +225,7 @@ const resetCtx = () => modelStore.setContextWindow(props.model?.name, null)
 }
 
 .md-pop :deep(.el-slider__marks-text) {
-  font-size: 11px;
+  font-size: var(--dcdr-fs-2xs);
   color: var(--dcdr-text-3);
 }
 </style>

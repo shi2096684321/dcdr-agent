@@ -384,7 +384,7 @@ watch(() => props.initialSessionId, async (sid) => {
 }
 .sidebar-header { padding: 12px; display: flex; gap: 8px; align-items: center; }
 .refresh-btn {
-  flex: 1; padding: 8px 12px; font-size: 13px; cursor: pointer;
+  flex: 1; padding: 8px 12px; font-size: var(--dcdr-fs-sm); cursor: pointer;
   color: var(--dcdr-text-1); background: var(--dcdr-surface);
   border: 1px solid var(--dcdr-border); border-radius: 8px;
   transition: background 0.2s, border-color 0.2s;
@@ -400,7 +400,7 @@ watch(() => props.initialSessionId, async (sid) => {
 .filter-row { display: flex; gap: 6px; padding: 0 12px 10px; flex-wrap: wrap; }
 .filter-chip {
   display: inline-flex; align-items: center; gap: 4px;
-  padding: 4px 10px; font-size: 12px; cursor: pointer;
+  padding: 4px 10px; font-size: var(--dcdr-fs-xs); cursor: pointer;
   color: var(--dcdr-text-3); background: transparent;
   border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-pill, 999px);
   transition: background 0.2s, color 0.2s, border-color 0.2s;
@@ -411,7 +411,7 @@ watch(() => props.initialSessionId, async (sid) => {
   background: var(--dcdr-accent-wash);
   border-color: rgba(46, 167, 255, 0.45);
 }
-.filter-chip .cnt { font-size: 11px; opacity: 0.75; }
+.filter-chip .cnt { font-size: var(--dcdr-fs-2xs); opacity: 0.75; }
 
 .tc-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
 .tc-item {
@@ -422,20 +422,20 @@ watch(() => props.initialSessionId, async (sid) => {
 .tc-item.active { background: var(--dcdr-accent-wash); }
 .tc-icon {
   width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center; font-size: 15px;
+  display: flex; align-items: center; justify-content: center; font-size: var(--dcdr-fs-md);
   background: var(--dcdr-bg);
 }
 .tc-icon.workflow { background: var(--dcdr-bg); }
 .tc-info { flex: 1; min-width: 0; }
 .tc-title {
-  font-size: 13px; font-weight: 500; color: var(--dcdr-text-1);
+  font-size: var(--dcdr-fs-sm); font-weight: 500; color: var(--dcdr-text-1);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.tc-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--dcdr-text-3); margin-top: 4px; }
-.src-tag { padding: 0 5px; border-radius: 4px; font-size: 11px; line-height: 16px; }
+.tc-meta { display: flex; align-items: center; gap: 6px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); margin-top: 4px; }
+.src-tag { padding: 0 5px; border-radius: 4px; font-size: var(--dcdr-fs-2xs); line-height: 16px; }
 .src-tag.schedule { color: #b7791f; background: rgba(214, 158, 46, 0.14); }
 .src-tag.workflow { color: var(--dcdr-text-3); background: var(--dcdr-hover); }
-.empty-tip { text-align: center; color: var(--dcdr-text-3); font-size: 13px; padding: 40px 14px; line-height: 1.9; }
+.empty-tip { text-align: center; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); padding: 40px 14px; line-height: 1.9; }
 
 .tc-main { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--dcdr-surface); min-width: 0; }
 .tc-toolbar {
@@ -444,14 +444,14 @@ watch(() => props.initialSessionId, async (sid) => {
 }
 .tc-toolbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .tc-toolbar-left h2 {
-  font-size: 15px; font-weight: 600; color: var(--dcdr-text-1); margin: 0;
+  font-size: var(--dcdr-fs-md); font-weight: 600; color: var(--dcdr-text-1); margin: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 460px;
 }
-.owner, .created { font-size: 12px; color: var(--dcdr-text-3); white-space: nowrap; }
+.owner, .created { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); white-space: nowrap; }
 .tc-toolbar-right { display: flex; gap: 8px; flex-shrink: 0; }
 
 .tc-messages { flex: 1; overflow-y: auto; padding: 16px 20px 40px; min-height: 0; }
-.msg-empty { text-align: center; color: var(--dcdr-text-3); font-size: 13px; padding: 40px 0; }
+.msg-empty { text-align: center; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); padding: 40px 0; }
 
 /* 执行中占位: 尺寸与 MessageBubble 的气泡布局对齐(40px 头像 / 14px 间距 / 900px 居中),
    这样它和上面已落库的消息在同一条视觉轴上, 不会读成"另一个组件" */
@@ -459,7 +459,7 @@ watch(() => props.initialSessionId, async (sid) => {
 .tc-think-avatar { width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0; overflow: hidden; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1); }
 .tc-think-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .tc-think-body { flex: 1; min-width: 0; }
-.tc-think-role { font-size: 13px; color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: 500; }
+.tc-think-role { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: 500; }
 /* 三个圆点依次弹跳 + 文字渐变扫光: 与首页等待首个内容块时的动画完全一致 */
 .msg-thinking { display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 12px; background: var(--dcdr-accent-wash); border: 1px solid var(--dcdr-accent-wash); }
 .think-dots { display: inline-flex; gap: 4px; }
@@ -470,13 +470,13 @@ watch(() => props.initialSessionId, async (sid) => {
   0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
   30% { transform: translateY(-5px); opacity: 1; }
 }
-.think-label { font-size: 13px; background: linear-gradient(90deg, #9aa7c2 0%, var(--dcdr-accent) 50%, #9aa7c2 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: thinkShimmer 2s linear infinite; }
+.think-label { font-size: var(--dcdr-fs-sm); background: linear-gradient(90deg, #9aa7c2 0%, var(--dcdr-accent) 50%, #9aa7c2 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: thinkShimmer 2s linear infinite; }
 @keyframes thinkShimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
 
 .tc-blank { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 40px; }
-.tc-blank-title { font-size: 16px; font-weight: 600; color: var(--dcdr-text-1); }
-.tc-blank-desc { font-size: 13px; line-height: 1.9; color: var(--dcdr-text-3); text-align: center; max-width: 520px; }
+.tc-blank-title { font-size: var(--dcdr-fs-lg); font-weight: 600; color: var(--dcdr-text-1); }
+.tc-blank-desc { font-size: var(--dcdr-fs-sm); line-height: 1.9; color: var(--dcdr-text-3); text-align: center; max-width: 520px; }
 </style>

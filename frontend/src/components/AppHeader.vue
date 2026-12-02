@@ -162,7 +162,7 @@ async function submitChangePassword() {
 
 .brand-name {
   font-family: var(--dcdr-font-mono);
-  font-size: 15px;
+  font-size: var(--dcdr-fs-lg);
   font-weight: 700;
   letter-spacing: 0.5px;
   color: var(--dcdr-text-1);
@@ -170,7 +170,7 @@ async function submitChangePassword() {
 
 .brand-ver {
   font-family: var(--dcdr-font-mono);
-  font-size: 10px;
+  font-size: var(--dcdr-fs-2xs);
   padding: 2px 6px;
   border-radius: var(--dcdr-radius-pill);
   background: var(--dcdr-hover);
@@ -205,11 +205,11 @@ async function submitChangePassword() {
   background: linear-gradient(135deg, var(--dcdr-accent-2) 0%, var(--dcdr-accent) 100%);
   color: #fff;
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--dcdr-fs-sm);
 }
 
 .user-name {
-  font-size: 12px;
+  font-size: var(--dcdr-fs-sm);
   color: var(--dcdr-text-1);
   max-width: 100px;
   overflow: hidden;
@@ -219,7 +219,7 @@ async function submitChangePassword() {
 
 .user-role {
   font-family: var(--dcdr-font-mono);
-  font-size: 10px;
+  font-size: var(--dcdr-fs-2xs);
   padding: 2px 6px;
   border-radius: var(--dcdr-radius-pill);
   background: rgba(255, 143, 163, 0.16);

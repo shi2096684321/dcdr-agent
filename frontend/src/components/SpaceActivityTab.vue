@@ -61,7 +61,7 @@ function changeLabel(type) {
   gap: 8px;
   padding: 8px 12px;
   font-family: var(--dcdr-font-mono);
-  font-size: 10px;
+  font-size: var(--dcdr-fs-2xs);
   letter-spacing: 1px;
   color: var(--dcdr-text-3);
   border-bottom: 1px solid var(--dcdr-border);
@@ -101,7 +101,7 @@ function changeLabel(type) {
 
 .sa-type {
   flex: none;
-  font-size: 10px;
+  font-size: var(--dcdr-fs-2xs);
   padding: 0 4px;
   border-radius: 4px;
   background: var(--dcdr-surface-2);
@@ -115,7 +115,7 @@ function changeLabel(type) {
 .sa-opid {
   margin-left: auto;
   flex: none;
-  font-size: 10px;
+  font-size: var(--dcdr-fs-2xs);
   color: var(--dcdr-text-3);
   max-width: 96px;
   overflow: hidden;

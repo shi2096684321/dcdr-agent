@@ -58,14 +58,14 @@ defineProps({
 }
 
 .ph__title {
-  font-size: 15px;
+  font-size: var(--dcdr-fs-lg);
   font-weight: 600;
   line-height: 1.3;
   color: var(--dcdr-text-1);
 }
 
 .ph__sub {
-  font-size: 11px;
+  font-size: var(--dcdr-fs-2xs);
   font-weight: 400;
   color: var(--dcdr-text-3);
   line-height: 1.6;

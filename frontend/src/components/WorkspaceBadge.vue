@@ -161,7 +161,7 @@ watch(() => props.refreshKey, refreshWorkspaces)
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
   border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-pill);
   background: var(--dcdr-surface-faint);
-  color: var(--dcdr-text-2); font-size: 12px; font-weight: 500;
+  color: var(--dcdr-text-2); font-size: var(--dcdr-fs-xs); font-weight: 500;
 }
 .ws-badge svg { width: 14px; height: 14px; }
 .ws-badge[disabled] { opacity: .6; }
@@ -171,13 +171,13 @@ watch(() => props.refreshKey, refreshWorkspaces)
 .ws-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .ws-level {
-  padding: 1px 7px; border-radius: var(--dcdr-radius-pill); font-size: 11px;
+  padding: 1px 7px; border-radius: var(--dcdr-radius-pill); font-size: var(--dcdr-fs-2xs);
   background: var(--dcdr-hover); color: var(--dcdr-text-2);
 }
 .ws-level.lv-WRITE { color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 .ws-level.lv-FULL { color: var(--dcdr-warning); background: var(--dcdr-hover); }
 .ws-exec {
-  padding: 1px 7px; border-radius: var(--dcdr-radius-pill); font-size: 11px;
+  padding: 1px 7px; border-radius: var(--dcdr-radius-pill); font-size: var(--dcdr-fs-2xs);
   color: var(--dcdr-warning); background: var(--dcdr-hover);
 }
 
@@ -194,13 +194,13 @@ watch(() => props.refreshKey, refreshWorkspaces)
   padding: 20px;
 }
 .ws-dialog-head { display: flex; align-items: center; justify-content: space-between; }
-.ws-dialog-head h3 { margin: 0; font-size: 15px; color: var(--dcdr-text-1); }
+.ws-dialog-head h3 { margin: 0; font-size: var(--dcdr-fs-md); color: var(--dcdr-text-1); }
 .ws-close {
-  border: none; background: transparent; font-size: 18px; cursor: pointer;
+  border: none; background: transparent; font-size: var(--dcdr-fs-xl); cursor: pointer;
   color: var(--dcdr-text-3); line-height: 1;
 }
 .ws-close:hover { color: var(--dcdr-text-1); }
-.ws-tip { margin: 8px 0 14px; font-size: 12px; color: var(--dcdr-text-2); line-height: 1.6; }
+.ws-tip { margin: 8px 0 14px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); line-height: 1.6; }
 
 .ws-list { display: flex; flex-direction: column; gap: 8px; }
 .ws-item {
@@ -211,14 +211,14 @@ watch(() => props.refreshKey, refreshWorkspaces)
 }
 .ws-item:hover { border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); }
 .ws-item-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.ws-item-name { font-size: 13px; color: var(--dcdr-text-1); }
-.ws-item-path { font-size: 12px; line-height: 1.5; color: var(--dcdr-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-empty { font-size: 12px; color: var(--dcdr-text-3); padding: 6px 2px; }
+.ws-item-name { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); }
+.ws-item-path { font-size: var(--dcdr-fs-xs); line-height: 1.5; color: var(--dcdr-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-empty { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); padding: 6px 2px; }
 
 .ws-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
 .ws-primary {
   height: 30px; padding: 0 14px; border-radius: 6px; border: none;
   background-image: var(--dcdr-accent-grad); color: var(--dcdr-text-inverse);
-  font-size: 12px; font-weight: 600; cursor: pointer;
+  font-size: var(--dcdr-fs-xs); font-weight: 600; cursor: pointer;
 }
 </style>

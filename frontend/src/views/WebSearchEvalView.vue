@@ -350,7 +350,7 @@ onBeforeUnmount(stopPoll)
 .wse-side { width: 232px; flex: none; display: flex; flex-direction: column; overflow-y: auto;
   border: 1px solid var(--dcdr-border); border-radius: 8px; background: var(--dcdr-bg-subtle); }
 .side-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px;
-  padding: 10px 12px; font-size: 11px; letter-spacing: .4px; color: var(--dcdr-text-3);
+  padding: 10px 12px; font-size: var(--dcdr-fs-2xs); letter-spacing: .4px; color: var(--dcdr-text-3);
   border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-bg-subtle); }
 .side-count { font-family: var(--dcdr-font-mono); color: var(--dcdr-text-2); }
 .side-search { padding: 8px 10px; border-bottom: 1px solid var(--dcdr-border); }
@@ -365,63 +365,63 @@ onBeforeUnmount(stopPoll)
   cursor: pointer; transition: background-color .14s var(--dcdr-ease); }
 .report-item:hover { background: var(--dcdr-hover); }
 .report-item.active { background: var(--dcdr-hover); box-shadow: inset 2px 0 0 var(--dcdr-accent); }
-.ri-time { font-size: 12px; color: var(--dcdr-text-1); font-family: var(--dcdr-font-mono); }
-.ri-mrr { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--dcdr-text-2); }
+.ri-time { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-1); font-family: var(--dcdr-font-mono); }
+.ri-mrr { display: flex; flex-wrap: wrap; gap: 8px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-2); }
 .ri-src i { font-style: normal; color: var(--dcdr-text-3); margin-right: 3px; }
 .ri-src { font-family: var(--dcdr-font-mono); }
 
 .wse-main { flex: 1; min-width: 0; overflow-y: auto; padding-right: 4px; }
 
 .detail-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
-.dh-time { font-family: var(--dcdr-font-mono); font-size: 12px; color: var(--dcdr-text-1); }
-.dh-meta { font-size: 11px; color: var(--dcdr-text-3); }
+.dh-time { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-1); }
+.dh-meta { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 
-.cmp-note { margin: 0 0 10px; font-size: 11px; line-height: 1.7; color: var(--dcdr-text-3); }
+.cmp-note { margin: 0 0 10px; font-size: var(--dcdr-fs-2xs); line-height: 1.7; color: var(--dcdr-text-3); }
 .cmp-note b { color: var(--dcdr-text-2); font-weight: 600; }
 .cmp-note code { padding: 0 4px; border-radius: 3px; background: var(--dcdr-bg-subtle);
-  border: 1px solid var(--dcdr-border); font-family: var(--dcdr-font-mono); font-size: 11px; }
+  border: 1px solid var(--dcdr-border); font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); }
 
-.cmp { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 18px; }
+.cmp { width: 100%; border-collapse: collapse; font-size: var(--dcdr-fs-xs); margin-bottom: 18px; }
 .cmp th, .cmp td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--dcdr-border); }
-.cmp th { font-size: 11px; letter-spacing: .5px; color: var(--dcdr-text-3); font-weight: 500;
+.cmp th { font-size: var(--dcdr-fs-2xs); letter-spacing: .5px; color: var(--dcdr-text-3); font-weight: 500;
   background: var(--dcdr-bg-subtle); }
 .cmp td:first-child { color: var(--dcdr-text-2); }
 .cmp td { color: var(--dcdr-text-1); font-family: var(--dcdr-font-mono); }
 /* MRR 是主指标, 加粗一档让它在四个数字里有明确的视觉优先级 */
 .cmp .td-strong { font-weight: 700; color: var(--dcdr-text-1); }
-.th-note { margin-left: 6px; font-size: 10px; color: var(--dcdr-accent-soft);
+.th-note { margin-left: 6px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-accent-soft);
   border: 1px solid var(--dcdr-accent-soft); border-radius: 3px; padding: 0 4px; }
 
 .miss-toolbar { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
-.mt-title { font-size: 12px; font-weight: 600; color: var(--dcdr-text-1); }
-.mt-sub { font-size: 11px; color: var(--dcdr-text-3); }
+.mt-title { font-size: var(--dcdr-fs-xs); font-weight: 600; color: var(--dcdr-text-1); }
+.mt-sub { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 
 .miss-block { margin-bottom: 16px; }
-.miss-head { font-size: 11px; color: var(--dcdr-text-2); margin-bottom: 6px; }
-.miss-none { font-size: 11px; color: var(--dcdr-success); padding: 4px 0 4px 2px; }
+.miss-head { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-2); margin-bottom: 6px; }
+.miss-none { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-success); padding: 4px 0 4px 2px; }
 .miss-row { display: flex; flex-direction: column; gap: 3px; padding: 7px 0;
-  border-bottom: 1px dashed var(--dcdr-border); font-size: 11px; }
+  border-bottom: 1px dashed var(--dcdr-border); font-size: var(--dcdr-fs-2xs); }
 .mr-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 /* 第二行整体压暗一档: 它是"证据", 不该和 query 抢第一眼的注意力 */
-.mr-sub { padding-left: 68px; font-size: 11px; color: var(--dcdr-text-3); }
+.mr-sub { padding-left: 68px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .mr-exp code { margin-left: 4px; padding: 0 4px; border-radius: 3px;
   background: var(--dcdr-bg-subtle); border: 1px solid var(--dcdr-border);
-  font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-accent-soft); }
+  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-accent-soft); }
 .mr-exp i { font-style: normal; opacity: .7; }
 /* 命中状态放最左: 扫一眼就能数出"这 20 条对了几条" */
-.mr-hit { flex: none; width: 58px; font-size: 10px; font-family: var(--dcdr-font-mono);
+.mr-hit { flex: none; width: 58px; font-size: var(--dcdr-fs-2xs); font-family: var(--dcdr-font-mono);
   text-align: center; border-radius: 3px; padding: 1px 0; }
 .mr-hit.ok { color: var(--dcdr-success); border: 1px solid var(--dcdr-success); }
 .mr-hit.bad { color: var(--dcdr-text-3); border: 1px solid var(--dcdr-border); }
-.mr-id { font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-text-3); flex: none; width: 180px; }
-.mr-type { flex: none; font-size: 10px; color: var(--dcdr-text-3); border: 1px solid var(--dcdr-border);
+.mr-id { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); flex: none; width: 180px; }
+.mr-type { flex: none; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); border: 1px solid var(--dcdr-border);
   border-radius: 3px; padding: 0 4px; }
 .mr-q { color: var(--dcdr-text-1); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mr-first { flex: 1; min-width: 0; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--dcdr-text-3); font-family: var(--dcdr-font-mono); font-size: 11px; }
-.mr-err { flex: none; color: var(--dcdr-danger); font-size: 11px; }
+  color: var(--dcdr-text-3); font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); }
+.mr-err { flex: none; color: var(--dcdr-danger); font-size: var(--dcdr-fs-2xs); }
 
 .main-empty { height: 100%; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 8px; font-size: 12px; color: var(--dcdr-text-3); text-align: center; }
-.main-empty span { font-size: 11px; color: var(--dcdr-text-3); opacity: .8; }
+  justify-content: center; gap: 8px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); text-align: center; }
+.main-empty span { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); opacity: .8; }
 </style>

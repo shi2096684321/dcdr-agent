@@ -15,12 +15,14 @@
 
 :root {
   /* 与主题无关的常量 */
-  /* Inter 从未被引入过，写在第一位只会让浏览器白找一轮。中文按字形接近程度排序：
-     PingFang（mac）→ HarmonyOS Sans / MiSans（国产设备）→ 思源黑体系 → 雅黑（Windows 兜底）。
-     等宽只用于数字与状态，中文落进去会回退到系统字体，属预期。 */
-  --dcdr-font-sans: 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Source Han Sans SC',
-    'Noto Sans CJK SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, -apple-system,
-    sans-serif;
+  /* Inter 从未被引入过，写在第一位只会让浏览器白找一轮。
+     拉丁字母与数字优先走系统 UI 字体（mac 的 SF / Windows 的 Segoe UI），
+     中文再按字形接近程度回落：PingFang（mac）→ HarmonyOS Sans / MiSans（国产设备）
+     → 思源黑体系 → 雅黑（Windows 兜底）。
+     早先把中文字体放在最前，英文数字也跟着雅黑走，小字号下字形偏钝。 */
+  --dcdr-font-sans: -apple-system, 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC',
+    'HarmonyOS Sans SC', 'MiSans', 'Source Han Sans SC', 'Noto Sans CJK SC',
+    'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
   --dcdr-font-mono: 'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
 
   --dcdr-radius-card: 16px;
@@ -30,17 +32,18 @@
   /* 字号阶梯：全站只有这 10 档，新界面从里面挑，不要再写 9.5 / 11.5 / 12.5 这类半像素值。
      密集面板里 1px 的差别肉眼分辨不出，但两套字号并存会让同一行的行高与基线对不齐 ——
      收敛前全站有 24 种 font-size，其中 9 与 9.5、11 与 11.5、12 与 12.5 长期混用。
-     档位之间保持约 1px 递进是因为正文只有 13px，跨度一大层级就断，这点与通用设计系统不同。 */
-  --dcdr-fs-2xs: 10px;   /* 元信息：时间戳 / 徽标 / 表头 */
-  --dcdr-fs-xs: 11px;    /* 次要说明、密集表格 */
-  --dcdr-fs-sm: 12px;    /* 表格正文、标签、胶囊 */
-  --dcdr-fs-base: 13px;  /* 正文（body 默认值） */
-  --dcdr-fs-md: 14px;    /* 表单控件、卡片标题 */
-  --dcdr-fs-lg: 15px;    /* 面板小节标题 */
-  --dcdr-fs-xl: 16px;    /* 抽屉/弹窗标题、正文 h2 */
-  --dcdr-fs-2xl: 18px;   /* 图标按钮字号 */
-  --dcdr-fs-3xl: 20px;   /* 紧凑指标数字、markdown h1 */
-  --dcdr-fs-4xl: 24px;   /* 统计卡大数、页面主标题 */
+     2026-12-02 按 UI Demo 整体上调一档：最小 10px 在中文里几乎不可读，正文仍保持 14px，
+     小字与元信息统一抬到 12–13px。 */
+  --dcdr-fs-2xs: 12px;   /* 元信息：时间戳 / 徽标 / 表头 */
+  --dcdr-fs-xs: 13px;    /* 次要说明、密集表格 */
+  --dcdr-fs-sm: 14px;    /* 表格正文、标签、胶囊 */
+  --dcdr-fs-base: 14px;  /* 正文（body 默认值） */
+  --dcdr-fs-md: 15px;    /* 表单控件、卡片标题 */
+  --dcdr-fs-lg: 16px;    /* 面板小节标题 */
+  --dcdr-fs-xl: 18px;    /* 抽屉/弹窗标题、正文 h2 */
+  --dcdr-fs-2xl: 20px;   /* 图标按钮字号 */
+  --dcdr-fs-3xl: 22px;   /* 紧凑指标数字、markdown h1 */
+  --dcdr-fs-4xl: 26px;   /* 统计卡大数、页面主标题 */
 
   --dcdr-header-h: 64px;
   --dcdr-rail-w: 64px;
@@ -342,10 +345,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
+  height: 28px;
   padding: 0 12px;
   border-radius: var(--dcdr-radius-pill);
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   color: var(--dcdr-text-3);
   cursor: pointer;
   transition: background var(--dcdr-dur) var(--dcdr-ease), color var(--dcdr-dur) var(--dcdr-ease);
@@ -358,7 +361,7 @@
 
 .dcdr-pill.is-active {
   background: var(--dcdr-accent-wash);
-  border: 1px solid rgba(46, 167, 255, 0.45);
+  border: 1px solid var(--dcdr-accent-line);
   color: var(--dcdr-accent-soft);
   font-weight: 500;
 }

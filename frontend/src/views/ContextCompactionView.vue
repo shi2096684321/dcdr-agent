@@ -223,28 +223,28 @@ function shortId(id) {
 }
 .cc-head {
   position: sticky; top: 0; z-index: 1; height: 34px;
-  font-size: 11px; color: var(--dcdr-text-3);
+  font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3);
   background: var(--dcdr-bg-subtle); border-bottom: 1px solid var(--dcdr-border);
 }
 .cc-note-h { text-align: left; }
 .ta-r { text-align: right; }
 
 .cc-row {
-  height: 40px; font-size: 12px; color: var(--dcdr-text-2); cursor: pointer;
+  height: 40px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); cursor: pointer;
   border-bottom: 1px solid var(--dcdr-border);
 }
 .cc-row:hover { background: var(--dcdr-hover); }
 .cc-row.open { background: var(--dcdr-hover); }
-.cc-time { font-size: 11px; color: var(--dcdr-text-3); font-family: var(--dcdr-font-mono); }
-.cc-sess { font-size: 11px; color: var(--dcdr-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cc-num { text-align: right; font-family: var(--dcdr-font-mono); font-size: 11px; }
+.cc-time { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); font-family: var(--dcdr-font-mono); }
+.cc-sess { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-num { text-align: right; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); }
 .cc-sep { font-style: normal; color: var(--dcdr-text-3); margin: 0 3px; }
-.cc-note { font-size: 11px; color: var(--dcdr-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-note { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 事件徽标: 成功不标色(它是常态), 只有"该压没压成"和"摘要被作废"需要抓眼 */
 .cc-evt {
   display: inline-flex; align-items: center; justify-content: center; height: 20px; padding: 0 7px;
-  font-size: 11px; border-radius: 999px; border: 1px solid var(--dcdr-border);
+  font-size: var(--dcdr-fs-2xs); border-radius: 999px; border: 1px solid var(--dcdr-border);
   color: var(--dcdr-text-2); white-space: nowrap;
 }
 .cc-evt.evt-compacted { color: var(--dcdr-accent-soft); border-color: var(--dcdr-accent-line); }
@@ -255,7 +255,7 @@ function shortId(id) {
   padding: 10px 14px 12px; border-bottom: 1px solid var(--dcdr-border);
   background: var(--dcdr-bg-subtle);
 }
-.cd-row { display: flex; gap: 10px; padding: 3px 0; font-size: 11px; }
+.cd-row { display: flex; gap: 10px; padding: 3px 0; font-size: var(--dcdr-fs-2xs); }
 .cd-k { flex: none; width: 88px; color: var(--dcdr-text-3); }
 .cd-v { flex: 1; min-width: 0; margin: 0; color: var(--dcdr-text-2); line-height: 1.6; word-break: break-all; }
 

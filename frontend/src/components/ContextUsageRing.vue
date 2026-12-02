@@ -305,7 +305,7 @@ function onSelect(value) {
 .ctx-tip {
   position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 40;
   padding: 5px 8px; border-radius: 8px; white-space: nowrap;
-  font-size: 11px; line-height: 1.4; color: var(--dcdr-text-1);
+  font-size: var(--dcdr-fs-2xs); line-height: 1.4; color: var(--dcdr-text-1);
   background: var(--dcdr-surface-2); border: 1px solid var(--dcdr-border-strong);
   box-shadow: var(--dcdr-shadow-card);
   opacity: 0; pointer-events: none; transform: translateY(2px);
@@ -320,10 +320,10 @@ function onSelect(value) {
   background: var(--dcdr-surface); border: 1px solid var(--dcdr-border-strong);
   box-shadow: var(--dcdr-shadow-pop);
   color: var(--dcdr-text-1); font-family: var(--dcdr-font-sans);
-  font-size: 12px; line-height: 1.5; text-align: left;
+  font-size: var(--dcdr-fs-xs); line-height: 1.5; text-align: left;
 }
 .cu-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.cu-title { flex: 1; font-size: 12px; line-height: 20px; color: var(--dcdr-text-1); }
+.cu-title { flex: 1; font-size: var(--dcdr-fs-xs); line-height: 20px; color: var(--dcdr-text-1); }
 .cu-close {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
   width: 16px; height: 16px; padding: 0; border: none; border-radius: 4px;
@@ -332,9 +332,9 @@ function onSelect(value) {
 .cu-close:hover { color: var(--dcdr-text-1); }
 
 .cu-stats { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-.cu-percent { font-size: 20px; font-weight: 700; line-height: 28px; color: var(--dcdr-text-1); }
+.cu-percent { font-size: var(--dcdr-fs-2xl); font-weight: 700; line-height: 28px; color: var(--dcdr-text-1); }
 .cu-used-info { display: flex; align-items: center; gap: 4px; }
-.cu-used-label, .cu-used-value { font-size: 12px; line-height: 20px; color: var(--dcdr-text-3); }
+.cu-used-label, .cu-used-value { font-size: var(--dcdr-fs-xs); line-height: 20px; color: var(--dcdr-text-3); }
 
 .cu-bar {
   display: flex; height: 8px; margin-bottom: 16px;
@@ -349,33 +349,33 @@ function onSelect(value) {
   display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
   margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--dcdr-border);
 }
-.cu-session-label { font-size: 11px; color: var(--dcdr-text-2); }
+.cu-session-label { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-2); }
 .cu-session-value {
-  font-size: 13px; font-weight: 600; color: var(--dcdr-text-1);
+  font-size: var(--dcdr-fs-sm); font-weight: 600; color: var(--dcdr-text-1);
   font-variant-numeric: tabular-nums;
 }
-.cu-note { margin-top: 8px; font-size: 11px; line-height: 1.5; color: var(--dcdr-text-3); }
+.cu-note { margin-top: 8px; font-size: var(--dcdr-fs-2xs); line-height: 1.5; color: var(--dcdr-text-3); }
 .cu-row { display: flex; align-items: center; gap: 8px; height: 22px; }
 .cu-swatch { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; }
 .cu-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dcdr-text-1); }
-.cu-row-value { flex: none; font-size: 12px; color: var(--dcdr-text-3); font-variant-numeric: tabular-nums; }
+.cu-row-value { flex: none; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); font-variant-numeric: tabular-nums; }
 
 .cu-empty {
   padding: 10px 12px; margin-bottom: 4px; border-radius: 10px;
-  font-size: 11px; line-height: 1.6; color: var(--dcdr-text-3);
+  font-size: var(--dcdr-fs-2xs); line-height: 1.6; color: var(--dcdr-text-3);
   background: var(--dcdr-surface-faint); border: 1px dashed var(--dcdr-border);
 }
 
 .cu-foot { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--dcdr-border); }
 .foot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.foot-k { flex: none; font-size: 12px; color: var(--dcdr-text-2); }
+.foot-k { flex: none; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); }
 .foot-select { flex: 1; min-width: 0; }
 /* el-select 默认 32px 高、内边距偏大, 在 280px 的面板里会显得笨重; 收到 28px 与 12px 字号 */
 .foot-select :deep(.el-select__wrapper) {
-  min-height: 28px; padding: 0 8px; font-size: 12px;
+  min-height: 28px; padding: 0 8px; font-size: var(--dcdr-fs-xs);
   border-radius: 8px; background: var(--dcdr-surface-2);
   box-shadow: 0 0 0 1px var(--dcdr-border-strong) inset;
 }
-.foot-select :deep(.el-select__placeholder) { font-size: 12px; }
-.foot-hint { margin-top: 8px; font-size: 11px; line-height: 1.5; color: var(--dcdr-text-3); }
+.foot-select :deep(.el-select__placeholder) { font-size: var(--dcdr-fs-xs); }
+.foot-hint { margin-top: 8px; font-size: var(--dcdr-fs-2xs); line-height: 1.5; color: var(--dcdr-text-3); }
 </style>

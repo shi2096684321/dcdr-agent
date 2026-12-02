@@ -138,8 +138,8 @@ defineExpose({ highlightCite })
 .favicon-stack { display: flex; }
 .favicon-stack .favicon-img { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--dcdr-border); background: var(--dcdr-bg-subtle); object-fit: cover; margin-left: -6px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
 .favicon-stack .favicon-img:first-child { margin-left: 0; }
-.summary-count { font-size: 12px; color: var(--dcdr-text-3); }
-.sources-toggle-mini { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 16px; cursor: pointer; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); }
+.summary-count { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); }
+.sources-toggle-mini { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); font-weight: 500; padding: 3px 10px; border-radius: 16px; cursor: pointer; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); }
 .sources-toggle-mini:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 
 /* 引用来源卡片列表 */
@@ -148,19 +148,19 @@ defineExpose({ highlightCite })
 .source-card.highlight { border-color: var(--dcdr-accent); box-shadow: 0 0 0 2px var(--dcdr-accent-wash), 0 2px 12px var(--dcdr-accent-wash); animation: citeFlash 1.2s ease; }
 @keyframes citeFlash { 0% { background: var(--dcdr-accent-wash); } 100% { background: var(--dcdr-surface); } }
 .source-card-head { display: flex; align-items: center; gap: 8px; }
-.source-index { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--dcdr-accent); color: #fff; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.source-index { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--dcdr-accent); color: #fff; font-size: var(--dcdr-fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
 .source-favicon { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; background: var(--dcdr-bg-subtle); }
-.source-title { font-size: 14px; font-weight: 600; color: var(--dcdr-text-1); line-height: 1.5; text-decoration: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-title { font-size: var(--dcdr-fs-md); font-weight: 600; color: var(--dcdr-text-1); line-height: 1.5; text-decoration: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .source-title:hover { color: var(--dcdr-accent); text-decoration: underline; }
 .source-title-plain { cursor: default; }
 .source-title-plain:hover { color: var(--dcdr-text-1); text-decoration: none; }
-.source-host { font-size: 11px; color: var(--dcdr-text-3); flex-shrink: 0; }
-.source-snippet { font-size: 13px; line-height: 1.7; color: var(--dcdr-text-2); margin-top: 8px; word-break: break-word; }
+.source-host { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); flex-shrink: 0; }
+.source-snippet { font-size: var(--dcdr-fs-sm); line-height: 1.7; color: var(--dcdr-text-2); margin-top: 8px; word-break: break-word; }
 .source-snippet :deep(p) { margin: 4px 0; }
 .source-snippet :deep(strong) { color: var(--dcdr-text-1); }
-.source-snippet :deep(code) { background: var(--dcdr-bg-subtle); padding: 2px 6px; border-radius: 5px; font-size: 12px; color: var(--dcdr-text-1); }
+.source-snippet :deep(code) { background: var(--dcdr-bg-subtle); padding: 2px 6px; border-radius: 5px; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); }
 /* 抓取到的正文里也可能有代码块: 语法高亮是深色主题, 深底必须跟上, 否则浅底白字看不清 */
-.source-snippet :deep(pre) { background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 10px 12px; border-radius: 8px; overflow-x: auto; margin: 6px 0; font-size: 12px; }
+.source-snippet :deep(pre) { background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 10px 12px; border-radius: 8px; overflow-x: auto; margin: 6px 0; font-size: var(--dcdr-fs-sm); }
 .source-snippet :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; }
 /* 同正文: 来源片段里的代码块也是深底, 选区不能沿用全局 ::selection 的 --dcdr-text-1 */
 .source-snippet :deep(pre)::selection,
@@ -170,6 +170,6 @@ defineExpose({ highlightCite })
 .source-snippet :deep(li) { margin: 2px 0; }
 .source-snippet :deep(a) { color: var(--dcdr-accent); }
 .source-empty { color: var(--dcdr-text-3); font-style: italic; }
-.source-toggle { margin-top: 6px; background: none; border: none; color: var(--dcdr-accent); font-size: 12px; cursor: pointer; padding: 2px 0; }
+.source-toggle { margin-top: 6px; background: none; border: none; color: var(--dcdr-accent); font-size: var(--dcdr-fs-sm); cursor: pointer; padding: 2px 0; }
 .source-toggle:hover { text-decoration: underline; }
 </style>

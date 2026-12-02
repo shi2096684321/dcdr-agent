@@ -50,10 +50,10 @@ const srcdoc = computed(() => (sanitized.value.ok ? buildWidgetSrcdoc(sanitized.
 <style scoped>
 .widget-frame { margin: 10px 0; border: 1px solid var(--dcdr-border); border-radius: 12px; overflow: hidden; background: var(--dcdr-surface); }
 .widget-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--dcdr-bg-subtle); border-bottom: 1px solid var(--dcdr-border); }
-.widget-title { font-size: 12px; font-weight: 600; color: var(--dcdr-text-2); }
-.widget-tip { font-size: 11px; color: var(--dcdr-text-3); margin-left: auto; }
+.widget-title { font-size: var(--dcdr-fs-xs); font-weight: 600; color: var(--dcdr-text-2); }
+.widget-tip { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); margin-left: auto; }
 /* 高度给一个够看一屏的默认值, 允许用户纵向拖拽 —— 组件自己撑不出高度(iframe 不会自动长) */
 .widget-body { display: block; width: 100%; height: 240px; border: 0; background: #fff; resize: vertical; overflow: auto; }
-.widget-error { display: flex; align-items: center; gap: 8px; padding: 14px 12px; font-size: 12px; color: var(--dcdr-text-3); }
+.widget-error { display: flex; align-items: center; gap: 8px; padding: 14px 12px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 .widget-error svg { width: 15px; height: 15px; flex: none; color: var(--dcdr-warning); }
 </style>

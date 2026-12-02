@@ -38,7 +38,7 @@
 }
 .pl-text {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   letter-spacing: 0.02em;
 }
 @keyframes pl-spin {

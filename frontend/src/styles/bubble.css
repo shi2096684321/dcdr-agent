@@ -4,7 +4,7 @@
  * 引入。仍是 scoped(各组件各自加 data-v 属性), :deep() 照常生效, 优先级与原来一致。
  * 只放两边逐字相同的规则; 某一边特有的覆盖继续写在各自组件里。
  */
-.msg-avatar { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 600; flex-shrink: 0; overflow: hidden; box-shadow: 0 3px 10px rgba(0,0,0,0.1); }
+.msg-avatar { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: var(--dcdr-fs-sm); font-weight: 600; flex-shrink: 0; overflow: hidden; box-shadow: 0 3px 10px rgba(0,0,0,0.1); }
 .avatar-img { width: 100%; height: 100%; object-fit: cover; }
 .msg-images { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
 .msg-image-wrapper { position: relative; }
@@ -16,8 +16,8 @@
    区分靠淡底 + 等宽字体, 不再靠色相, 也避免和链接色撞在一起 */
 /* 行内代码与代码块跟正文同一字号（14px）：正文变大而代码不变的话，
    同一段话里代码会显得"缩了一号"，读起来像引用而非强调 */
-.msg-bubble :deep(code) { background: var(--dcdr-bg-subtle); padding: 3px 8px; border-radius: 5px; font-size: 14px; color: var(--dcdr-text-1); }
-.msg-bubble :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; font-size: 14px; }
+.msg-bubble :deep(code) { background: var(--dcdr-bg-subtle); padding: 3px 8px; border-radius: 5px; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); }
+.msg-bubble :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; font-size: var(--dcdr-fs-sm); }
 /* 代码块两套主题都是深底, 选中文字不能沿用全局 ::selection 的 --dcdr-text-1
    (浅色主题下那是近黑色, 选中后等于看不见), 固定亮字 + 更实的蓝底 */
 .msg-bubble :deep(pre)::selection,
@@ -32,13 +32,13 @@
 .msg-bubble :deep(img) { max-width: 100%; border-radius: 8px; margin: 8px 0; cursor: zoom-in; }
 .msg-bubble :deep(.table-wrap) { overflow-x: auto; margin: 10px 0; }
 /* 表格同样跟正文：13px 在 14px 正文旁会显得"表格是附注" */
-.msg-bubble :deep(.table-wrap table) { border-collapse: collapse; margin: 0; width: max-content; min-width: 100%; font-size: 14px; }
+.msg-bubble :deep(.table-wrap table) { border-collapse: collapse; margin: 0; width: max-content; min-width: 100%; font-size: var(--dcdr-fs-sm); }
 .msg-bubble :deep(.code-block) { margin: 10px 0; border-radius: 11px; overflow: hidden; border: 1px solid var(--dcdr-code-border); }
 .msg-bubble :deep(.code-block pre) { margin: 0; border-radius: 0; }
 .msg-bubble :deep(.code-block-bar) { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--dcdr-code-bar); border-bottom: 1px solid var(--dcdr-code-border); }
-.msg-bubble :deep(.code-lang) { font-size: 11px; color: var(--dcdr-code-dim); font-family: monospace; letter-spacing: 0.5px; }
+.msg-bubble :deep(.code-lang) { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-code-dim); font-family: monospace; letter-spacing: 0.5px; }
 .msg-bubble :deep(.code-actions) { margin-left: auto; display: flex; gap: 6px; }
-.msg-bubble :deep(.code-action) { border: 1px solid var(--dcdr-code-border); background: transparent; color: var(--dcdr-code-dim); font-size: 11px; line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: 0.15s ease; transition-property: var(--dcdr-transition-props); }
+.msg-bubble :deep(.code-action) { border: 1px solid var(--dcdr-code-border); background: transparent; color: var(--dcdr-code-dim); font-size: var(--dcdr-fs-2xs); line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: 0.15s ease; transition-property: var(--dcdr-transition-props); }
 .msg-bubble :deep(.code-action:hover) { border-color: var(--dcdr-accent); color: #eaf2ff; background: rgba(46,167,255,0.18); }
 .msg-bubble :deep(.code-action.is-done) { border-color: var(--dcdr-success); color: var(--dcdr-code-ok); }
 
@@ -46,9 +46,9 @@
    这几处在 MessageBubble 与 MessageActions 两个组件里都出现，规则必须逐字相同，
    所以放公共样式表；各自组件只写自己独有的覆盖。 */
 .msg-actions { margin-top: 8px; display: flex; gap: 8px; }
-.btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); padding: 5px 12px; border-radius: 8px; font-size: 12px; cursor: pointer; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
+.btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); padding: 5px 12px; border-radius: 8px; font-size: var(--dcdr-fs-xs); cursor: pointer; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .btn:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
-.btn-small { padding: 4px 10px; font-size: 12px; }
+.btn-small { padding: 4px 10px; font-size: var(--dcdr-fs-xs); }
 .btn-small svg { width: 12px; height: 12px; }
 .btn-primary { background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); border-color: transparent; color: #fff; }
 .btn-primary:hover { color: #fff; opacity: 0.9; }

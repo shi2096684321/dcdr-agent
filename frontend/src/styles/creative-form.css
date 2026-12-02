@@ -23,7 +23,7 @@
 .model-select-wrap { flex: 1; min-width: 0; }
 
 .section-title {
-  font-size: 11px; color: var(--dcdr-text-3); margin: 18px 0 8px;
+  font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); margin: 18px 0 8px;
   text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600;
 }
 .upload-zone {
@@ -32,20 +32,20 @@
   transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props);
 }
 .upload-zone:hover { border-color: var(--dcdr-accent); background: var(--cv-surface-2); }
-.placeholder { color: var(--dcdr-text-3); font-size: 13px; }
+.placeholder { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); }
 .refer-preview { max-width: 100%; border-radius: 10px; }
-.param-hint { margin: 6px 2px 0; color: var(--dcdr-text-3); font-size: 12px; }
+.param-hint { margin: 6px 2px 0; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-xs); }
 .num-input {
   width: 120px; background: var(--cv-surface); border: 1px solid var(--dcdr-border);
   border-radius: var(--cv-radius-card); padding: 7px 10px; color: var(--dcdr-text-1);
-  font-size: 14px; outline: none; font-family: inherit;
+  font-size: var(--dcdr-fs-sm); outline: none; font-family: inherit;
 }
 .num-input:focus { border-color: var(--dcdr-accent); background: var(--cv-surface-2); }
 
 .prompt-input {
   width: 100%; background: var(--cv-surface); border: 1px solid var(--dcdr-border);
   border-radius: var(--cv-radius-card); padding: 13px; color: var(--dcdr-text-1);
-  font-size: 14px; resize: vertical; outline: none; font-family: inherit;
+  font-size: var(--dcdr-fs-sm); resize: vertical; outline: none; font-family: inherit;
   line-height: 1.6; transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props);
 }
 .prompt-input::placeholder { color: var(--dcdr-text-3); }
@@ -53,12 +53,12 @@
 
 .param-row {
   display: flex; justify-content: space-between; align-items: center;
-  margin-bottom: 10px; font-size: 13px; color: var(--dcdr-text-2);
+  margin-bottom: 10px; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2);
 }
 .select {
   background: var(--cv-surface); border: 1px solid var(--dcdr-border);
   border-radius: var(--cv-radius-input); padding: 7px 12px; color: var(--dcdr-text-1);
-  font-size: 13px; outline: none; cursor: pointer; min-width: 130px;
+  font-size: var(--dcdr-fs-sm); outline: none; cursor: pointer; min-width: 130px;
   transition: 0.2s var(--cv-ease); transition-property: var(--dcdr-transition-props);
 }
 .select:hover { border-color: var(--dcdr-border-strong); background: var(--cv-surface-2); }

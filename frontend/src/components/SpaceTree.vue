@@ -162,8 +162,8 @@ defineExpose({ reload })
 
 .st-row:hover { background: var(--dcdr-hover); }
 .st-row.dir .st-name { color: var(--dcdr-text-1); }
-.st-caret { flex: none; width: 10px; color: var(--dcdr-text-3); font-size: 10px; }
+.st-caret { flex: none; width: 10px; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs); }
 .st-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-size { margin-left: auto; flex: none; font-size: 10px; color: var(--dcdr-text-3); }
+.st-size { margin-left: auto; flex: none; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .st-hint { padding: 8px 12px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 </style>

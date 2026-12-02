@@ -49,7 +49,7 @@ const { handleCodeClick } = useCodeBlock((payload) => emit('preview-code', paylo
 
 .tt-seg :deep(h1), .tt-seg :deep(h2), .tt-seg :deep(h3), .tt-seg :deep(h4) {
   margin: 14px 0 6px;
-  font-size: 14px;
+  font-size: var(--dcdr-fs-sm);
   line-height: 1.5;
   color: var(--dcdr-text-1);
 }
@@ -63,7 +63,7 @@ const { handleCodeClick } = useCodeBlock((payload) => emit('preview-code', paylo
   color: var(--dcdr-text-3);
 }
 
-.tt-seg :deep(code) { background: var(--dcdr-bg-subtle); padding: 1px 6px; border-radius: 4px; font-size: 12px; }
+.tt-seg :deep(code) { background: var(--dcdr-bg-subtle); padding: 1px 6px; border-radius: 4px; font-size: var(--dcdr-fs-xs); }
 /* 代码块内的 <code> 让位给语法高亮 */
 .tt-seg :deep(pre code) { background: transparent; padding: 0; border-radius: 0; color: inherit; }
 .tt-seg :deep(a) { color: var(--dcdr-accent); }
@@ -71,14 +71,14 @@ const { handleCodeClick } = useCodeBlock((payload) => emit('preview-code', paylo
 /* 思考里的代码块：与正文统一的圆角与配色, 复制/运行预览按钮照旧可用 */
 .tt-seg :deep(.code-block) { margin: 10px 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--dcdr-code-border); }
 .tt-seg :deep(.code-block:last-child) { margin-bottom: 0; }
-.tt-seg :deep(.code-block pre) { margin: 0; padding: 12px; background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); overflow-x: auto; font-size: 12px; }
+.tt-seg :deep(.code-block pre) { margin: 0; padding: 12px; background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); overflow-x: auto; font-size: var(--dcdr-fs-xs); }
 /* 深底代码块里的选区固定亮字, 不跟全局 ::selection 走 */
 .tt-seg :deep(.code-block pre)::selection,
 .tt-seg :deep(.code-block pre) ::selection { background: var(--dcdr-code-selection); color: var(--dcdr-code-fg); }
 .tt-seg :deep(.code-block-bar) { display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: var(--dcdr-code-bar); border-bottom: 1px solid var(--dcdr-code-border); }
-.tt-seg :deep(.code-lang) { font-size: 11px; color: var(--dcdr-code-dim); font-family: var(--dcdr-font-mono); }
+.tt-seg :deep(.code-lang) { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-code-dim); font-family: var(--dcdr-font-mono); }
 .tt-seg :deep(.code-actions) { margin-left: auto; display: flex; gap: 6px; }
-.tt-seg :deep(.code-action) { border: 1px solid var(--dcdr-code-border); background: transparent; color: var(--dcdr-code-dim); font-size: 11px; padding: 2px 9px; border-radius: 6px; cursor: pointer; }
+.tt-seg :deep(.code-action) { border: 1px solid var(--dcdr-code-border); background: transparent; color: var(--dcdr-code-dim); font-size: var(--dcdr-fs-2xs); padding: 2px 9px; border-radius: 6px; cursor: pointer; }
 .tt-seg :deep(.code-action:hover) { border-color: var(--dcdr-accent); color: var(--dcdr-accent-soft); background: var(--dcdr-accent-wash); }
 .tt-seg :deep(.code-action.is-done) { border-color: var(--dcdr-success); color: var(--dcdr-code-ok); }
 </style>

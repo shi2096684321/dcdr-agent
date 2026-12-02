@@ -92,9 +92,9 @@ async function copy(text) {
 .ea-icon { flex: none; color: var(--dcdr-warning); padding-top: 1px; }
 .ea-icon svg { width: 16px; height: 16px; }
 .ea-head-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.ea-head-text b { font-size: 13px; color: var(--dcdr-text-1); }
-.ea-head-text span { font-size: 11px; line-height: 1.6; color: var(--dcdr-text-2); }
-.ea-head-text span b { font-size: 11px; color: var(--dcdr-warning); font-weight: 600; }
+.ea-head-text b { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); }
+.ea-head-text span { font-size: var(--dcdr-fs-2xs); line-height: 1.6; color: var(--dcdr-text-2); }
+.ea-head-text span b { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-warning); font-weight: 600; }
 
 .ea-list { margin: 10px 0 8px; display: flex; flex-direction: column; gap: 8px; }
 .ea-item {
@@ -103,24 +103,24 @@ async function copy(text) {
 }
 .ea-cmd-row { display: flex; align-items: flex-start; gap: 8px; }
 .ea-cmd {
-  flex: 1; min-width: 0; font-family: var(--dcdr-font-mono); font-size: 12px;
+  flex: 1; min-width: 0; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-xs);
   color: var(--dcdr-text-1); white-space: pre-wrap; word-break: break-all;
 }
 .ea-copy {
   flex: none; padding: 1px 7px; border-radius: 4px; cursor: pointer;
   border: 1px solid var(--dcdr-border); background: transparent;
-  font-size: 11px; color: var(--dcdr-text-3);
+  font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3);
 }
 .ea-copy:hover { color: var(--dcdr-text-1); border-color: var(--dcdr-border-strong); }
-.ea-meta { margin-top: 5px; display: flex; gap: 10px; font-size: 11px; color: var(--dcdr-text-3); }
+.ea-meta { margin-top: 5px; display: flex; gap: 10px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .ea-cwd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 460px; }
 .ea-timeout { flex: none; }
 
 .ea-foot { display: flex; align-items: center; gap: 8px; }
-.ea-hint { font-size: 11px; color: var(--dcdr-text-3); }
+.ea-hint { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .ea-spacer { flex: 1; }
 .ea-deny, .ea-allow {
-  height: 26px; padding: 0 12px; border-radius: 6px; font-size: 12px; cursor: pointer;
+  height: 26px; padding: 0 12px; border-radius: 6px; font-size: var(--dcdr-fs-xs); cursor: pointer;
 }
 .ea-deny {
   border: 1px solid var(--dcdr-border); background: transparent; color: var(--dcdr-text-2);

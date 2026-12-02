@@ -50,19 +50,19 @@ defineEmits(['select', 'go', 'detail'])
 <style scoped>
 .filmstrip { flex: none; padding: 14px 20px 18px; border-top: 1px solid var(--dcdr-border); }
 .film-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.film-title { font-size: 12px; font-weight: 600; color: var(--dcdr-text-2); }
-.film-count { font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-accent); font-variant-numeric: tabular-nums; }
+.film-title { font-size: var(--dcdr-fs-xs); font-weight: 600; color: var(--dcdr-text-2); }
+.film-count { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-accent); font-variant-numeric: tabular-nums; }
 .film-nav { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .hist-nav {
   width: 26px; height: 26px; flex-shrink: 0; border: 1px solid var(--dcdr-border);
   border-radius: 8px; background: var(--cv-surface); color: var(--dcdr-text-2);
-  cursor: pointer; font-size: 16px; line-height: 1;
+  cursor: pointer; font-size: var(--dcdr-fs-lg); line-height: 1;
   display: flex; align-items: center; justify-content: center;
   transition: 0.18s var(--cv-ease); transition-property: var(--dcdr-transition-props);
 }
 .hist-nav:hover:not(:disabled) { background: var(--cv-accent-glow); color: var(--dcdr-accent); border-color: var(--dcdr-accent); }
 .hist-nav:disabled { opacity: 0.3; cursor: not-allowed; }
-.hist-meta { font-size: 11px; color: var(--dcdr-text-3); font-variant-numeric: tabular-nums; }
+.hist-meta { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); font-variant-numeric: tabular-nums; }
 .film-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .film-cell {
   position: relative; aspect-ratio: 1 / 1; border-radius: 12px; overflow: hidden;
@@ -76,7 +76,7 @@ defineEmits(['select', 'go', 'detail'])
 .film-cell.failed { border-color: rgba(248, 113, 113, 0.35); }
 .film-cell .cell-label {
   position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 0; text-align: center;
-  font-size: 11px; color: #fff; background: rgba(0, 0, 0, 0.55); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  font-size: var(--dcdr-fs-2xs); color: #fff; background: rgba(0, 0, 0, 0.55); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
 }
 .film-cell.failed .cell-label { background: rgba(248, 113, 113, 0.85); }
 .film-cell .cell-shimmer {
@@ -93,7 +93,7 @@ defineEmits(['select', 'go', 'detail'])
 .film-cell .cell-detail {
   position: absolute; right: 5px; top: 5px; z-index: 2;
   width: 20px; height: 20px; border-radius: 50%; line-height: 18px; text-align: center;
-  background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 11px; border: none; cursor: pointer;
+  background: rgba(0, 0, 0, 0.6); color: #fff; font-size: var(--dcdr-fs-2xs); border: none; cursor: pointer;
   opacity: 0; transition: opacity 0.15s ease;
 }
 .film-cell:hover .cell-detail { opacity: 1; }

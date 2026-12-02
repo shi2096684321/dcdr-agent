@@ -487,14 +487,14 @@ onMounted(() => {
 <style scoped>
 /* flex:1 + overflow-y:auto: 根容器自行滚动(父级 .app-main 为 overflow:hidden, 不加则内容超高被裁剪无法下滑) */
 .memory-mode { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 18px 24px 20px; }
-.subtitle { margin: 0; font-size: 11px; color: var(--dcdr-text-3); line-height: 1.6; }
+.subtitle { margin: 0; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); line-height: 1.6; }
 /* 与知识库的选用指引: 常驻可见, 但只做一行小字, 不再用色块强调 —— 它解释的是边界, 不是告警 */
-.scope-tip { margin: 5px 0 0; padding: 0; font-size: 11px; color: var(--dcdr-text-3); background: none; line-height: 1.6; }
+.scope-tip { margin: 5px 0 0; padding: 0; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); background: none; line-height: 1.6; }
 .scope-tip b { color: var(--dcdr-text-2); font-weight: 500; }
 
 .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .tb-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.stat-block { margin-left: auto; display: flex; gap: 14px; font-size: 12px; color: var(--dcdr-text-3); }
+.stat-block { margin-left: auto; display: flex; gap: 14px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 .stat-item { white-space: nowrap; }
 /* 有"从未命中"的记忆时给个视觉提示 —— 它们是纯成本, 值得被注意到 */
 .stat-warn { color: var(--dcdr-warning); font-weight: 500; }
@@ -503,10 +503,10 @@ onMounted(() => {
 .auto-label { cursor: help; }
 /* 开启时用主色: 提示"这里的内容可能不再是全部手写的" */
 .auto-on { color: var(--dcdr-accent); font-weight: 500; }
-.auto-note { font-size: 12px; color: var(--dcdr-text-3); cursor: help; }
+.auto-note { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); cursor: help; }
 
 .retrieval-tip {
-  font-size: 12px; color: var(--dcdr-accent); background: var(--dcdr-bg-subtle);
+  font-size: var(--dcdr-fs-xs); color: var(--dcdr-accent); background: var(--dcdr-bg-subtle);
   border-radius: 6px; padding: 6px 10px; margin-bottom: 12px;
   line-height: 1.6;   /* 说明按实际参数生成, 会占两三行 */
 }
@@ -521,26 +521,26 @@ onMounted(() => {
   background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border);
   border-radius: var(--dcdr-radius-inner);
 }
-.ms-card-title { font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 1.2px; color: var(--dcdr-text-3); }
-.ms-text { font-size: 11px; line-height: 1.7; color: var(--dcdr-text-2); }
-.ms-stats { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 11px; color: var(--dcdr-text-2); }
-.ms-stats .stat-item { display: inline-flex; align-items: center; gap: 6px; font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-3); }
+.ms-card-title { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 1.2px; color: var(--dcdr-text-3); }
+.ms-text { font-size: var(--dcdr-fs-2xs); line-height: 1.7; color: var(--dcdr-text-2); }
+.ms-stats { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-2); }
+.ms-stats .stat-item { display: inline-flex; align-items: center; gap: 6px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .ms-stats .stat-warn { color: var(--dcdr-warning); }
 .ms-stats .auto-switch { display: inline-flex; align-items: center; gap: 6px; }
-.ms-stats .auto-label { font-size: 10px; color: var(--dcdr-text-2); }
+.ms-stats .auto-label { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-2); }
 .ms-stats .auto-label.auto-on { color: var(--dcdr-success); }
-.ms-stats .auto-note { font-size: 10px; color: var(--dcdr-text-3); }
+.ms-stats .auto-note { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .memory-card { background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); padding: 13px 14px; transition: border-color .18s, background .18s; }
 .memory-card:hover { border-color: var(--dcdr-accent-line); }
 
 .memory-card.inactive { opacity: 0.6; border-left: 3px solid #c0c4cc; }
 .mc-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
-.mc-agent { font-size: 12px; color: var(--dcdr-warning); }
-.mc-never-hit { font-size: 11px; color: var(--dcdr-text-3); }
-.mc-importance { font-size: 11px; color: var(--dcdr-text-3); }
-.mc-time { font-size: 11px; color: var(--dcdr-text-3); margin-left: auto; }
-.mc-content { font-size: 12px; color: var(--dcdr-text-1); line-height: 1.65; word-break: break-word; white-space: pre-wrap; }
-.mc-meta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 7px; font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.2px; color: var(--dcdr-text-3); }
+.mc-agent { font-size: var(--dcdr-fs-xs); color: var(--dcdr-warning); }
+.mc-never-hit { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
+.mc-importance { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
+.mc-time { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); margin-left: auto; }
+.mc-content { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-1); line-height: 1.65; word-break: break-word; white-space: pre-wrap; }
+.mc-meta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 7px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.2px; color: var(--dcdr-text-3); }
 .mc-meta b { color: var(--dcdr-text-2); font-weight: 500; }
 .mc-ops {
   display: flex; align-items: center; gap: 2px; margin-top: 9px; padding-top: 8px;
@@ -549,7 +549,7 @@ onMounted(() => {
 /* 全局把文字按钮压成了 0 内边距的纯文本, 卡片里需要一点点击热区, 但仍不抢正文注意力。
    颜色必须显式声明: is-text 按钮继承的是 EP 的 regular 文字色, 深色主题下会偏暗。 */
 .mc-ops :deep(.el-button.is-text) {
-  height: 24px; padding: 0 8px; border-radius: 6px; font-size: 11px; font-weight: 400;
+  height: 24px; padding: 0 8px; border-radius: 6px; font-size: var(--dcdr-fs-2xs); font-weight: 400;
   color: var(--dcdr-text-2);
 }
 .mc-ops :deep(.el-button.is-text:hover) { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
@@ -558,11 +558,11 @@ onMounted(() => {
 .mc-ops :deep(.el-button.is-text.el-button--danger) { color: var(--dcdr-danger); }
 
 /* 常驻标记: 等宽小字 + 左侧圆点, 替代原来的实心红块 */
-.mc-flag { display: inline-flex; align-items: center; gap: 4px; font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.4px; }
+.mc-flag { display: inline-flex; align-items: center; gap: 4px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.4px; }
 .mc-flag::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .mc-flag.pinned { color: var(--dcdr-accent-soft); }
 
-.empty-tip { text-align: center; color: var(--dcdr-text-3); padding: 60px 20px; font-size: 13px; line-height: 1.8; }
-.opt-note { float: right; color: var(--dcdr-text-3); font-size: 12px; margin-left: 16px; }
-.form-note { margin-left: 12px; font-size: 12px; color: var(--dcdr-text-3); }
+.empty-tip { text-align: center; color: var(--dcdr-text-3); padding: 60px 20px; font-size: var(--dcdr-fs-sm); line-height: 1.8; }
+.opt-note { float: right; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-xs); margin-left: 16px; }
+.form-note { margin-left: 12px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 </style>

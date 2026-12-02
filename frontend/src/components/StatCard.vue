@@ -55,9 +55,9 @@ defineProps({
 }
 
 .sc__label {
-  font-family: var(--dcdr-font-mono);
-  font-size: 10px;
-  letter-spacing: 0.8px;
+  font-size: var(--dcdr-fs-2xs);
+  font-weight: 400;
+  letter-spacing: 0.02em;
   color: var(--dcdr-text-3);
   white-space: nowrap;
   overflow: hidden;
@@ -69,7 +69,7 @@ defineProps({
   align-items: baseline;
   gap: 3px;
   font-family: var(--dcdr-font-mono);
-  font-size: 24px;
+  font-size: var(--dcdr-fs-4xl);
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.5px;
@@ -79,7 +79,7 @@ defineProps({
 }
 
 .sc__unit {
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   font-weight: 500;
   font-style: normal;
   letter-spacing: 0;
@@ -87,7 +87,7 @@ defineProps({
 }
 
 .sc__hint {
-  font-size: 11px;
+  font-size: var(--dcdr-fs-2xs);
   color: var(--dcdr-text-3);
   white-space: nowrap;
   overflow: hidden;
@@ -100,7 +100,7 @@ defineProps({
 }
 
 .sc.is-dense .sc__value {
-  font-size: 20px;
+  font-size: var(--dcdr-fs-3xl);
   font-weight: 600;
   letter-spacing: 0;
 }

@@ -126,18 +126,18 @@ const paths = computed(() => ICONS[props.icon] || ICONS.inbox)
 }
 
 .es-title {
-  font-size: 13px;
+  font-size: var(--dcdr-fs-sm);
   font-weight: 600;
   color: var(--dcdr-text-2);
 }
 
 .is-sm .es-title {
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   font-weight: 500;
 }
 
 .is-lg .es-title {
-  font-size: 16px;
+  font-size: var(--dcdr-fs-xl);
   font-weight: 600;
   color: var(--dcdr-text-1);
 }
@@ -146,17 +146,17 @@ const paths = computed(() => ICONS[props.icon] || ICONS.inbox)
 .es-hint {
   margin: 0;
   max-width: 420px;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   line-height: 1.7;
   color: var(--dcdr-text-3);
 }
 
 .is-sm .es-hint {
-  font-size: 11px;
+  font-size: var(--dcdr-fs-2xs);
 }
 
 .is-lg .es-hint {
-  font-size: 13px;
+  font-size: var(--dcdr-fs-sm);
   max-width: 460px;
 }
 

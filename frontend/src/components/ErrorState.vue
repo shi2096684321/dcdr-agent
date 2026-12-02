@@ -59,12 +59,12 @@ defineEmits(['retry'])
   background: color-mix(in srgb, var(--dcdr-danger) 10%, transparent);
 }
 .es-icon svg { width: 22px; height: 22px; }
-.es-title { font-size: 14px; font-weight: 600; color: var(--dcdr-text-1); }
+.es-title { font-size: var(--dcdr-fs-sm); font-weight: 600; color: var(--dcdr-text-1); }
 /* 后端的 message 可能带堆栈或很长: 限两行, 鼠标悬停看完整 */
 .es-message {
   margin: 0;
   max-width: 420px;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   line-height: 1.6;
   color: var(--dcdr-text-3);
   word-break: break-all;

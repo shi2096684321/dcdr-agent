@@ -5,7 +5,7 @@
  * 所以配色只在这里定义，两边都 <style scoped src="@/styles/step-badge.css"> 引入。
  */
 
-.step-badge { font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.4px; border-radius: 4px; padding: 1px 6px; }
+.step-badge { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 0.4px; border-radius: 4px; padding: 1px 6px; }
 .step-llm { color: var(--dcdr-accent-soft); background: var(--dcdr-accent-wash); }
 .step-route { color: var(--dcdr-text-2); background: var(--dcdr-hover); }
 .step-tool { color: var(--dcdr-success); background: color-mix(in srgb, var(--dcdr-success) 14%, transparent); }

@@ -255,18 +255,18 @@ watch(days, () => {
 
 /* KPI 卡片: 与 MonitorView 的统计卡片保持同一视觉语言 */
 .rh-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-.delta { margin-left: 6px; font-size: 11px; }
+.delta { margin-left: 6px; font-size: var(--dcdr-fs-2xs); }
 .delta.up { color: var(--dcdr-success); }
 .delta.down { color: var(--dcdr-danger); }
 
 .rh-prev {
-  font-size: 12px; color: var(--dcdr-text-3);
+  font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3);
   background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 8px; padding: 10px 14px;
 }
 
 .rh-card { border-radius: 10px; }
 .card-title { font-weight: 600; color: var(--dcdr-text-1); }
-.card-hint { margin-left: 12px; font-size: 12px; color: var(--dcdr-text-3); }
+.card-hint { margin-left: 12px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 .rh-chart { height: 300px; }
 .rh-empty { text-align: center; color: var(--dcdr-text-3); padding: 40px 0; }
 .cell-warn { color: var(--dcdr-danger); font-weight: 500; }

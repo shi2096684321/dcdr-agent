@@ -232,18 +232,18 @@ async function withdraw() {
 .fb-btn:hover:not(:disabled) { border-color: var(--dcdr-accent); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 .fb-btn.active { border-color: transparent; color: var(--dcdr-accent-soft); background: var(--dcdr-accent-wash); box-shadow: inset 0 0 0 1px var(--dcdr-accent-line); }
 .fb-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.fb-state { font-size: 12px; color: var(--dcdr-text-3); }
-.fb-undo { border: none; background: none; color: var(--dcdr-accent); cursor: pointer; font-size: 12px; padding: 0 2px; }
+.fb-state { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
+.fb-undo { border: none; background: none; color: var(--dcdr-accent); cursor: pointer; font-size: var(--dcdr-fs-xs); padding: 0 2px; }
 .fb-undo:hover { text-decoration: underline; }
 .fb-picker { margin-top: 8px; padding: 12px 14px; border: 1px solid var(--dcdr-border); border-radius: 12px; background: var(--dcdr-bg-subtle); box-shadow: var(--dcdr-shadow-xs); animation: fadeInUp 0.2s ease; }
 .fb-picker-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
-.fb-picker-title { font-size: 13px; font-weight: 600; color: var(--dcdr-text-1); }
-.fb-picker-tip { font-size: 11px; color: var(--dcdr-text-3); }
+.fb-picker-title { font-size: var(--dcdr-fs-sm); font-weight: 600; color: var(--dcdr-text-1); }
+.fb-picker-tip { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .fb-tags { display: flex; flex-wrap: wrap; gap: 8px; }
-.fb-tag { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: 12px; padding: 5px 12px; border-radius: 16px; cursor: pointer; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
+.fb-tag { border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: var(--dcdr-fs-xs); padding: 5px 12px; border-radius: 16px; cursor: pointer; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .fb-tag:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); }
 .fb-tag.on { border-color: transparent; background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); color: #fff; }
-.fb-comment { width: 100%; margin-top: 10px; resize: vertical; border: 1px solid var(--dcdr-border); border-radius: 8px; background: var(--dcdr-surface); color: var(--dcdr-text-1); padding: 8px 10px; font-size: 13px; line-height: 1.6; outline: none; font-family: inherit; box-sizing: border-box; }
+.fb-comment { width: 100%; margin-top: 10px; resize: vertical; border: 1px solid var(--dcdr-border); border-radius: 8px; background: var(--dcdr-surface); color: var(--dcdr-text-1); padding: 8px 10px; font-size: var(--dcdr-fs-sm); line-height: 1.6; outline: none; font-family: inherit; box-sizing: border-box; }
 .fb-comment:focus { border-color: var(--dcdr-accent); }
 .fb-picker-actions { margin-top: 10px; display: flex; justify-content: flex-end; gap: 8px; }
 /* fadeInUp 在 bubble.css 的同名 keyframes 之外再声明一次: scoped 组件的动画名不会被改写, 但

@@ -147,7 +147,7 @@ onUnmounted(() => { if (closeTimer) clearTimeout(closeTimer) })
   border-left: 1px solid var(--dcdr-border);
   background: transparent;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   line-height: 1.5;
   color: var(--dcdr-text-3);
   white-space: nowrap;

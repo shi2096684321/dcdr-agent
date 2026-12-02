@@ -15,12 +15,12 @@ body {
   font-family: var(--dcdr-font-sans);
   background: var(--dcdr-bg);
   color: var(--dcdr-text-1);
-  /* 基准字号 14px（2026-11-29 由 13px 上调）。
+  /* 基准字号 14px（2026-11-29 由 13px 上调；2026-12-02 改走 --dcdr-fs-sm 令牌）。
      影响的是**没有显式设字号**的元素：消息正文、段落、表单项、列表等整体放大一档。
-     10–13px 的显式小字保持不动 —— 那些是层级设计（角色名、辅助说明、侧栏紧凑控件、
-     密集表格），跟着基准一起长会让窄侧栏和表格变形。
+     组件里的显式字号已全部收敛到 --dcdr-fs-* 令牌（最小 12px），不再写死 10/11/12px；
+     这样换字号只改 theme.css，不会再有几百处散落的 px。
      行高 1.55 保持：14px × 1.55 ≈ 21.7px，正文段落不散。 */
-  font-size: 14px;
+  font-size: var(--dcdr-fs-sm);
   line-height: 1.55;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;

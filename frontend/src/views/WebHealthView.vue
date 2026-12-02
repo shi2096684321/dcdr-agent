@@ -442,8 +442,8 @@ watch(days, () => {
 .web-health { flex: 1; overflow-y: auto; padding: 20px 24px; background: var(--dcdr-bg-subtle); }
 .wh-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .wh-title { display: flex; align-items: center; gap: 10px; }
-.wh-h1 { font-size: 18px; font-weight: 600; color: var(--dcdr-text-1); }
-.wh-sub { font-size: 12px; color: var(--dcdr-text-3); }
+.wh-h1 { font-size: var(--dcdr-fs-xl); font-weight: 600; color: var(--dcdr-text-1); }
+.wh-sub { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 .wh-actions { display: flex; align-items: center; gap: 12px; }
 .wh-body { display: flex; flex-direction: column; gap: 16px; }
 
@@ -454,34 +454,34 @@ watch(days, () => {
   padding: 16px; text-align: center; transition: border-color 0.2s;
 }
 .stat-card.warn { border-color: var(--dcdr-danger); background: var(--dcdr-bg-subtle); }
-.stat-card .s-value { font-size: 24px; font-weight: 600; color: var(--dcdr-text-1); }
+.stat-card .s-value { font-size: var(--dcdr-fs-4xl); font-weight: 600; color: var(--dcdr-text-1); }
 .stat-card.warn .s-value { color: var(--dcdr-danger); }
-.stat-card .s-label { font-size: 12px; color: var(--dcdr-text-3); margin-top: 6px; }
-.stat-card .s-sub { display: block; font-size: 11px; color: var(--dcdr-text-3); margin-top: 2px; }
-.delta { margin-left: 6px; font-size: 11px; }
+.stat-card .s-label { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin-top: 6px; }
+.stat-card .s-sub { display: block; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); margin-top: 2px; }
+.delta { margin-left: 6px; font-size: var(--dcdr-fs-2xs); }
 .delta.up { color: var(--dcdr-success); }
 .delta.down { color: var(--dcdr-danger); }
 
 .wh-prev {
-  font-size: 12px; color: var(--dcdr-text-3);
+  font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3);
   background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 8px; padding: 10px 14px;
 }
 
 .wh-card { border-radius: 10px; }
 .card-title { font-weight: 600; color: var(--dcdr-text-1); }
-.card-hint { margin-left: 12px; font-size: 12px; color: var(--dcdr-text-3); }
+.card-hint { margin-left: 12px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 .ub-block { margin: 6px 0 18px; padding: 14px 16px; border: 1px solid var(--dcdr-border);
   border-radius: 8px; background: var(--dcdr-bg-subtle); }
 .ub-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-.ub-title { font-size: 12px; font-weight: 600; color: var(--dcdr-text-1); }
-.ub-sub { font-size: 11px; color: var(--dcdr-text-3); }
+.ub-title { font-size: var(--dcdr-fs-xs); font-weight: 600; color: var(--dcdr-text-1); }
+.ub-sub { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .ub-cards { display: flex; gap: 10px; margin-bottom: 12px; }
-.ub-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ub-table { width: 100%; border-collapse: collapse; font-size: var(--dcdr-fs-xs); }
 .ub-table th, .ub-table td { padding: 6px 10px; border-bottom: 1px solid var(--dcdr-border); text-align: left; }
-.ub-table th { font-size: 11px; font-weight: 500; color: var(--dcdr-text-3); }
+.ub-table th { font-size: var(--dcdr-fs-2xs); font-weight: 500; color: var(--dcdr-text-3); }
 .ub-table td { color: var(--dcdr-text-1); font-family: var(--dcdr-font-mono); }
 .ub-table .ta-r { text-align: right; }
-.ub-empty { font-size: 11px; color: var(--dcdr-text-3); padding: 4px 0; }
+.ub-empty { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); padding: 4px 0; }
 /* 每日花费单独一块, 与"按源汇总"用虚线上分隔 */
 .ub-daily { margin-top: 16px; }
 .ub-daily-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px;
@@ -493,6 +493,6 @@ watch(days, () => {
 .wh-empty { text-align: center; color: var(--dcdr-text-3); padding: 40px 0; }
 .cell-warn { color: var(--dcdr-danger); font-weight: 500; }
 .cell-code {
-  margin-left: 8px; font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-text-3);
+  margin-left: 8px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3);
 }
 </style>

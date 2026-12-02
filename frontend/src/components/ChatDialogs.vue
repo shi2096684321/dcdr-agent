@@ -183,17 +183,17 @@ defineExpose({ openSummaryEditor, openCompactions, onClearSummary })
 .cmp-item { padding: 10px 0 10px 12px; margin-left: 3px; border-left: 2px solid var(--dcdr-border); }
 .cmp-top { display: flex; align-items: center; gap: 8px; }
 .cmp-evt {
-  font-size: 11px; padding: 1px 7px; border-radius: 999px;
+  font-size: var(--dcdr-fs-2xs); padding: 1px 7px; border-radius: 999px;
   border: 1px solid var(--dcdr-border); color: var(--dcdr-text-2);
 }
 .cmp-evt.evt-compacted { color: var(--dcdr-accent-soft); border-color: var(--dcdr-accent-line); }
 .cmp-evt.evt-degraded { color: var(--dcdr-warning); border-color: var(--dcdr-warning); }
 .cmp-evt.evt-invalidated { color: var(--dcdr-danger); border-color: var(--dcdr-danger); }
-.cmp-time { font-size: 11px; color: var(--dcdr-text-3); }
+.cmp-time { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .cmp-meta {
   display: flex; flex-wrap: wrap; gap: 10px; margin-top: 5px;
-  font-size: 11px; color: var(--dcdr-text-2);
+  font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-2);
 }
-.cmp-reason { margin: 5px 0 0; font-size: 11px; line-height: 1.6; color: var(--dcdr-text-3); }
-.cmp-empty { padding: 40px 0; text-align: center; font-size: 12px; line-height: 2; color: var(--dcdr-text-3); }
+.cmp-reason { margin: 5px 0 0; font-size: var(--dcdr-fs-2xs); line-height: 1.6; color: var(--dcdr-text-3); }
+.cmp-empty { padding: 40px 0; text-align: center; font-size: var(--dcdr-fs-xs); line-height: 2; color: var(--dcdr-text-3); }
 </style>

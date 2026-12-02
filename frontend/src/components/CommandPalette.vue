@@ -218,7 +218,7 @@ watch(flatItems, (list) => {
 .cmdk-input {
   flex: 1;
   height: 100%;
-  font-size: 13px;
+  font-size: var(--dcdr-fs-sm);
   color: var(--dcdr-text-1);
 }
 
@@ -229,7 +229,7 @@ watch(flatItems, (list) => {
 .cmdk-kbd,
 .cmdk-foot kbd {
   font-family: var(--dcdr-font-mono);
-  font-size: 10px;
+  font-size: var(--dcdr-fs-2xs);
   line-height: 1;
   padding: 4px 6px;
   border-radius: 5px;
@@ -246,9 +246,9 @@ watch(flatItems, (list) => {
 
 .cmdk-group {
   padding: 8px 10px 4px;
-  font-family: var(--dcdr-font-mono);
-  font-size: 10px;
-  letter-spacing: 1px;
+  font-size: var(--dcdr-fs-xs);
+  font-weight: 400;
+  letter-spacing: 0.02em;
   color: var(--dcdr-text-3);
 }
 
@@ -266,23 +266,22 @@ watch(flatItems, (list) => {
 
 .cmdk-item.is-active {
   background: var(--dcdr-accent-wash);
-  box-shadow: inset 0 0 0 1px rgba(46, 167, 255, 0.32);
+  box-shadow: inset 0 0 0 1px var(--dcdr-accent-line);
 }
 
 .cmdk-item-label {
-  font-size: 13px;
+  font-size: var(--dcdr-fs-sm);
 }
 
 .cmdk-item-hint {
-  font-family: var(--dcdr-font-mono);
-  font-size: 10px;
+  font-size: var(--dcdr-fs-xs);
   color: var(--dcdr-text-3);
 }
 
 .cmdk-empty {
   padding: 26px 0;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-sm);
   color: var(--dcdr-text-3);
 }
 
@@ -291,7 +290,7 @@ watch(flatItems, (list) => {
   gap: 16px;
   padding: 8px 14px;
   border-top: 1px solid var(--dcdr-border);
-  font-size: 11px;
+  font-size: var(--dcdr-fs-xs);
   color: var(--dcdr-text-3);
 }
 

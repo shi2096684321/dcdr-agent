@@ -486,7 +486,7 @@ defineExpose({ refresh: load })
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
   border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-pill);
   background: var(--dcdr-surface-faint);
-  color: var(--dcdr-text-2); font-size: 12px; font-weight: 500; cursor: pointer;
+  color: var(--dcdr-text-2); font-size: var(--dcdr-fs-xs); font-weight: 500; cursor: pointer;
   transition: color var(--dcdr-dur) var(--dcdr-ease), border-color var(--dcdr-dur) var(--dcdr-ease);
 }
 .wc-btn:hover { color: var(--dcdr-text-1); border-color: var(--dcdr-border-strong); background: var(--dcdr-hover); }
@@ -496,7 +496,7 @@ defineExpose({ refresh: load })
 .wc-count {
   min-width: 16px; padding: 0 5px; border-radius: var(--dcdr-radius-pill);
   background: var(--dcdr-accent); color: var(--dcdr-text-inverse);
-  font-size: 11px; font-weight: 600; text-align: center; line-height: 16px;
+  font-size: var(--dcdr-fs-2xs); font-weight: 600; text-align: center; line-height: 16px;
 }
 
 /* 遮罩 + 右侧抽屉：diff 是宽内容，横着比竖着更难受，所以面板给到 760 */
@@ -514,11 +514,11 @@ defineExpose({ refresh: load })
   padding: 16px 18px 12px; border-bottom: 1px solid var(--dcdr-border);
 }
 .wc-head-text { flex: 1; min-width: 0; }
-.wc-head h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--dcdr-text-1); }
-.wc-sub { margin: 4px 0 0; font-size: 12px; color: var(--dcdr-text-2); }
+.wc-head h3 { margin: 0; font-size: var(--dcdr-fs-md); font-weight: 600; color: var(--dcdr-text-1); }
+.wc-sub { margin: 4px 0 0; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); }
 .wc-close {
   border: none; background: transparent; color: var(--dcdr-text-3);
-  font-size: 20px; line-height: 1; cursor: pointer; padding: 0 2px;
+  font-size: var(--dcdr-fs-2xl); line-height: 1; cursor: pointer; padding: 0 2px;
 }
 .wc-close:hover { color: var(--dcdr-text-1); }
 
@@ -527,13 +527,13 @@ defineExpose({ refresh: load })
   padding: 10px 18px; border-bottom: 1px solid var(--dcdr-border);
 }
 .wc-spacer { flex: 1; }
-.wc-toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--dcdr-text-2); cursor: pointer; }
+.wc-toggle { display: inline-flex; align-items: center; gap: 5px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); cursor: pointer; }
 .wc-toggle input { accent-color: var(--dcdr-accent); }
 
 /* 内联 / 并排 分段开关 */
 .wc-seg { display: inline-flex; border: 1px solid var(--dcdr-border); border-radius: 6px; overflow: hidden; }
 .wc-seg button {
-  height: 24px; padding: 0 10px; border: none; cursor: pointer; font-size: 12px;
+  height: 24px; padding: 0 10px; border: none; cursor: pointer; font-size: var(--dcdr-fs-xs);
   background: transparent; color: var(--dcdr-text-2);
 }
 .wc-seg button + button { border-left: 1px solid var(--dcdr-border); }
@@ -541,7 +541,7 @@ defineExpose({ refresh: load })
 .wc-seg button:hover:not(.on) { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
 
 .wc-ghost, .wc-danger {
-  height: 26px; padding: 0 10px; border-radius: 6px; font-size: 12px; cursor: pointer;
+  height: 26px; padding: 0 10px; border-radius: 6px; font-size: var(--dcdr-fs-xs); cursor: pointer;
   background: transparent; border: 1px solid var(--dcdr-border); color: var(--dcdr-text-2);
 }
 .wc-ghost:hover:not(:disabled) { color: var(--dcdr-text-1); border-color: var(--dcdr-border-strong); background: var(--dcdr-hover); }
@@ -551,7 +551,7 @@ defineExpose({ refresh: load })
 
 /* 后端版本较旧时的提示：宁可明说，也不要让用户对着一片空白猜 */
 .wc-legacy {
-  padding: 8px 18px; font-size: 11px; line-height: 1.6;
+  padding: 8px 18px; font-size: var(--dcdr-fs-2xs); line-height: 1.6;
   color: var(--dcdr-warning);
   background: var(--dcdr-hover);
   border-bottom: 1px solid var(--dcdr-border);
@@ -565,10 +565,10 @@ defineExpose({ refresh: load })
   border-bottom: 1px dashed var(--dcdr-border);
 }
 .wc-group-title {
-  font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: .6px;
+  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: .6px;
   color: var(--dcdr-text-2); flex: none;
 }
-.wc-group-hint { font-size: 11px; color: var(--dcdr-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wc-group-hint { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wc-file { border-bottom: 1px solid var(--dcdr-border); }
 /* 已撤销的行压到 .72 而不是更低：再淡就看不清"已撤销"这个标记和文件名了，
    而这两样正是用户确认"刚才撤对了没"的依据 */
@@ -579,47 +579,47 @@ defineExpose({ refresh: load })
   padding: 8px 18px; cursor: pointer;
 }
 .wc-file-head:hover { background: var(--dcdr-hover); }
-.wc-chev { width: 10px; color: var(--dcdr-text-3); font-size: 10px; flex: none; }
+.wc-chev { width: 10px; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs); flex: none; }
 .wc-type {
   width: 16px; flex: none; text-align: center;
-  font-family: var(--dcdr-font-mono); font-size: 11px; font-weight: 700;
+  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); font-weight: 700;
   color: var(--dcdr-text-2);
 }
 .wc-type.t-added { color: var(--dcdr-success); }
 .wc-type.t-modified { color: var(--dcdr-accent); }
 .wc-type.t-deleted { color: var(--dcdr-danger); }
 .wc-path {
-  flex: 1; min-width: 0; font-size: 12px; color: var(--dcdr-text-1);
+  flex: 1; min-width: 0; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-1);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.wc-stat { display: inline-flex; gap: 6px; font-family: var(--dcdr-font-mono); font-size: 11px; flex: none; }
+.wc-stat { display: inline-flex; gap: 6px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); flex: none; }
 .wc-stat .plus { color: var(--dcdr-success); }
 .wc-stat .minus { color: var(--dcdr-danger); }
 .wc-undo {
   flex: none; height: 22px; padding: 0 8px; border-radius: 5px; cursor: pointer;
-  font-size: 11px; background: transparent;
+  font-size: var(--dcdr-fs-2xs); background: transparent;
   border: 1px solid var(--dcdr-border-strong); color: var(--dcdr-text-2);
 }
 .wc-undo:hover:not(:disabled) { color: var(--dcdr-accent); border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); }
 .wc-undo:disabled { opacity: .45; cursor: default; }
-.wc-badge { flex: none; font-size: 11px; color: var(--dcdr-text-3); }
+.wc-badge { flex: none; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .wc-file.done .wc-badge { color: var(--dcdr-text-2); }
 /* 「后来改过」：这个标记很重要 —— 它提醒用户下面看到的是历史版本，不是文件此刻的内容 */
 .wc-ext {
   flex: none; padding: 0 6px; border-radius: var(--dcdr-radius-pill);
-  font-size: 11px; line-height: 16px;
+  font-size: var(--dcdr-fs-2xs); line-height: 16px;
   color: var(--dcdr-warning); background: var(--dcdr-hover);
   border: 1px solid var(--dcdr-border);
 }
 
-.wc-note { margin: 0; padding: 0 18px 10px 44px; font-size: 11px; color: var(--dcdr-text-3); }
+.wc-note { margin: 0; padding: 0 18px 10px 44px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 /* 历史版本说明：撤销后 diff 仍有内容，不写这一句用户会把历史当成现状 */
 .wc-history {
-  margin: 0; padding: 6px 18px; font-size: 11px;
+  margin: 0; padding: 6px 18px; font-size: var(--dcdr-fs-2xs);
   color: var(--dcdr-warning); background: var(--dcdr-hover);
   border-top: 1px solid var(--dcdr-border);
 }
-.wc-empty { padding: 24px 18px; font-size: 12px; color: var(--dcdr-text-3); text-align: center; }
+.wc-empty { padding: 24px 18px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); text-align: center; }
 
 /* ===== diff 表 ===== */
 .wc-diff-wrap {
@@ -636,7 +636,7 @@ defineExpose({ refresh: load })
 }
 .wc-tbl {
   border-collapse: collapse; min-width: 100%;
-  font-family: var(--dcdr-font-mono); font-size: 11px; line-height: 1.6;
+  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); line-height: 1.6;
   color: var(--dcdr-code-fg);
 }
 .wc-tbl td { padding: 0 8px; white-space: pre; vertical-align: top; }
@@ -669,7 +669,7 @@ defineExpose({ refresh: load })
 .skip-cell {
   background: var(--dcdr-surface-2);
   color: var(--dcdr-text-3);
-  font-size: 11px; text-align: center; cursor: pointer;
+  font-size: var(--dcdr-fs-2xs); text-align: center; cursor: pointer;
   padding: 3px 8px !important;
   border-top: 1px solid var(--dcdr-code-border);
   border-bottom: 1px solid var(--dcdr-code-border);
@@ -680,7 +680,7 @@ defineExpose({ refresh: load })
 .hunk-cell {
   background: var(--dcdr-surface-2);
   color: var(--dcdr-code-dim);
-  font-size: 11px; text-align: center;
+  font-size: var(--dcdr-fs-2xs); text-align: center;
   padding: 2px 8px !important;
 }
 
@@ -689,17 +689,17 @@ defineExpose({ refresh: load })
   padding: 6px 14px; border-top: 1px solid var(--dcdr-code-border);
   background: var(--dcdr-surface-2);
 }
-.wc-warn { font-size: 11px; color: var(--dcdr-warning); }
+.wc-warn { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-warning); }
 .wc-link {
   border: none; background: transparent; cursor: pointer;
-  font-size: 11px; color: var(--dcdr-accent); padding: 0;
+  font-size: var(--dcdr-fs-2xs); color: var(--dcdr-accent); padding: 0;
 }
 .wc-link:hover:not(:disabled) { text-decoration: underline; }
 .wc-link:disabled { color: var(--dcdr-text-3); cursor: default; }
 
 .wc-foot {
   padding: 10px 18px; border-top: 1px solid var(--dcdr-border);
-  font-size: 11px; line-height: 1.6; color: var(--dcdr-text-3);
+  font-size: var(--dcdr-fs-2xs); line-height: 1.6; color: var(--dcdr-text-3);
 }
 
 .mono { font-family: var(--dcdr-font-mono); }

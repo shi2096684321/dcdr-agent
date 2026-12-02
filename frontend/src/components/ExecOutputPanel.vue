@@ -156,14 +156,14 @@ defineExpose({ refresh: load })
   display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px;
   border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-pill);
   background: var(--dcdr-surface-faint); color: var(--dcdr-text-2);
-  font-size: 12px; cursor: pointer;
+  font-size: var(--dcdr-fs-xs); cursor: pointer;
 }
 .eo-btn:hover { color: var(--dcdr-text-1); border-color: var(--dcdr-border-strong); background: var(--dcdr-hover); }
 .eo-btn.active { color: var(--dcdr-text-1); border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); }
 .eo-btn svg { width: 14px; height: 14px; }
 .eo-count {
   min-width: 16px; padding: 0 4px; border-radius: 8px; text-align: center;
-  font-family: var(--dcdr-font-mono); font-size: 10px;
+  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs);
   color: var(--dcdr-text-1); background: var(--dcdr-hover);
 }
 
@@ -174,9 +174,9 @@ defineExpose({ refresh: load })
   box-shadow: var(--dcdr-shadow-pop);
 }
 .eo-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 16px 18px 10px; }
-.eo-head-text h3 { margin: 0 0 4px; font-size: 14px; color: var(--dcdr-text-1); }
-.eo-sub { margin: 0; font-size: 11px; color: var(--dcdr-text-3); }
-.eo-close { border: none; background: transparent; font-size: 18px; cursor: pointer; color: var(--dcdr-text-3); line-height: 1; }
+.eo-head-text h3 { margin: 0 0 4px; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); }
+.eo-sub { margin: 0; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
+.eo-close { border: none; background: transparent; font-size: var(--dcdr-fs-xl); cursor: pointer; color: var(--dcdr-text-3); line-height: 1; }
 .eo-close:hover { color: var(--dcdr-text-1); }
 
 .eo-actions { display: flex; gap: 8px; padding: 0 18px 10px; }
@@ -184,9 +184,9 @@ defineExpose({ refresh: load })
   flex: 1; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px;
   border: 1px solid var(--dcdr-border); border-radius: 6px; background: var(--dcdr-surface-2);
 }
-.eo-search input { flex: 1; min-width: 0; border: none; background: transparent; outline: none; color: var(--dcdr-text-1); font-size: 12px; }
-.eo-clear { border: none; background: transparent; cursor: pointer; color: var(--dcdr-text-3); font-size: 12px; }
-.eo-ghost { height: 28px; padding: 0 12px; border-radius: 6px; font-size: 12px; cursor: pointer; border: 1px solid var(--dcdr-border); background: transparent; color: var(--dcdr-text-2); }
+.eo-search input { flex: 1; min-width: 0; border: none; background: transparent; outline: none; color: var(--dcdr-text-1); font-size: var(--dcdr-fs-xs); }
+.eo-clear { border: none; background: transparent; cursor: pointer; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-xs); }
+.eo-ghost { height: 28px; padding: 0 12px; border-radius: 6px; font-size: var(--dcdr-fs-xs); cursor: pointer; border: 1px solid var(--dcdr-border); background: transparent; color: var(--dcdr-text-2); }
 .eo-ghost:hover:not(:disabled) { color: var(--dcdr-text-1); border-color: var(--dcdr-border-strong); }
 
 .eo-list { flex: 1; overflow: auto; padding: 0 12px 12px; }
@@ -197,29 +197,29 @@ defineExpose({ refresh: load })
 }
 .eo-item:hover { border-color: var(--dcdr-border-strong); background: var(--dcdr-hover); }
 .eo-item-top { display: flex; align-items: center; gap: 8px; }
-.eo-exit { flex: none; font-size: 11px; padding: 0 5px; border-radius: 4px; background: var(--dcdr-bg-subtle); }
+.eo-exit { flex: none; font-size: var(--dcdr-fs-2xs); padding: 0 5px; border-radius: 4px; background: var(--dcdr-bg-subtle); }
 .eo-exit.ok { color: var(--dcdr-success); }
 .eo-exit.bad { color: var(--dcdr-danger); }
-.eo-cmd { flex: 1; min-width: 0; font-size: 12px; color: var(--dcdr-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.eo-time { flex: none; font-size: 11px; color: var(--dcdr-text-3); }
+.eo-cmd { flex: 1; min-width: 0; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eo-time { flex: none; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .eo-preview {
-  margin-top: 5px; font-size: 11px; color: var(--dcdr-text-3); line-height: 1.5;
+  margin-top: 5px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); line-height: 1.5;
   max-height: 32px; overflow: hidden; white-space: pre-wrap; word-break: break-all;
 }
-.eo-empty { padding: 28px 10px; text-align: center; font-size: 11px; color: var(--dcdr-text-3); }
+.eo-empty { padding: 28px 10px; text-align: center; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 
 .eo-detail { flex: 1; overflow: auto; padding: 0 18px 12px; }
-.eo-back { border: none; background: transparent; color: var(--dcdr-accent); font-size: 12px; cursor: pointer; padding: 0 0 8px; }
-.eo-detail-cmd { font-size: 12px; color: var(--dcdr-text-1); word-break: break-all; }
-.eo-detail-meta { display: flex; gap: 10px; margin: 6px 0 8px; font-size: 11px; color: var(--dcdr-text-3); }
+.eo-back { border: none; background: transparent; color: var(--dcdr-accent); font-size: var(--dcdr-fs-xs); cursor: pointer; padding: 0 0 8px; }
+.eo-detail-cmd { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-1); word-break: break-all; }
+.eo-detail-meta { display: flex; gap: 10px; margin: 6px 0 8px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 .eo-detail-meta .bad { color: var(--dcdr-danger); }
 .eo-detail-meta .ok { color: var(--dcdr-success); }
-.eo-trunc { margin: 0 0 8px; font-size: 11px; color: var(--dcdr-warning); }
+.eo-trunc { margin: 0 0 8px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-warning); }
 .eo-pre {
   margin: 0; padding: 10px; border-radius: var(--dcdr-radius-inner);
   border: 1px solid var(--dcdr-border); background: var(--dcdr-surface-2);
-  font-family: var(--dcdr-font-mono); font-size: 11px; line-height: 1.6;
+  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); line-height: 1.6;
   color: var(--dcdr-text-2); white-space: pre-wrap; word-break: break-all;
 }
-.eo-foot { padding: 10px 18px 14px; border-top: 1px solid var(--dcdr-border); font-size: 11px; color: var(--dcdr-text-3); line-height: 1.6; }
+.eo-foot { padding: 10px 18px 14px; border-top: 1px solid var(--dcdr-border); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); line-height: 1.6; }
 </style>

@@ -44,6 +44,16 @@ export const NAV_ITEMS = [
 ]
 
 /**
+ * 左侧菜单的分组（仅视觉分段，不影响入口顺序与快捷键）。
+ * IconRail 按 values 取 items；未列出的入口会落到「其他」组，避免以后加页面时被漏掉。
+ */
+export const NAV_GROUPS = [
+  { label: '工作台', values: ['chat', 'space', 'creative'] },
+  { label: '知识与专家', values: ['knowledge', 'expert', 'memory'] },
+  { label: '自动化与运维', values: ['auto', 'ops'] }
+]
+
+/**
  * 快捷键 修饰键+1..8 到 mode 的映射，App 里注册。
  * <p>V4.0 插入「空间」后, 原来的 ⌘2…⌘7 整体后移一位 —— 这是有意接受的代价:
  * "对话 / 空间"相邻才有"两种模式"的观感, 发布说明里要写一句, 别让用户以为是 bug。

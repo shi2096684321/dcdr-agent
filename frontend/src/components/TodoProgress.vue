@@ -53,11 +53,11 @@ const mark = (status) => (status === 'done' ? '✓' : status === 'in_progress' ?
 .td-head {
   width: 100%; display: flex; align-items: center; gap: 8px;
   padding: 6px 10px; border: none; background: transparent; cursor: pointer;
-  font-size: 11px; color: var(--dcdr-text-2); text-align: left;
+  font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-2); text-align: left;
 }
 .td-head:hover { background: var(--dcdr-hover); }
 .td-label { flex: none; color: var(--dcdr-text-3); }
-.td-count { flex: none; color: var(--dcdr-text-2); font-size: 11px; }
+.td-count { flex: none; color: var(--dcdr-text-2); font-size: var(--dcdr-fs-2xs); }
 .td-bar { flex: none; width: 76px; height: 4px; border-radius: 2px; background: var(--dcdr-hover); overflow: hidden; }
 .td-bar i { display: block; height: 100%; background-image: var(--dcdr-accent-grad); transition: width .25s ease; }
 .td-current {
@@ -68,7 +68,7 @@ const mark = (status) => (status === 'done' ? '✓' : status === 'in_progress' ?
 .td-chev.flipped { transform: rotate(180deg); }
 
 .td-list { border-top: 1px solid var(--dcdr-border); padding: 4px 10px 7px; max-height: 168px; overflow: auto; }
-.td-item { display: flex; gap: 7px; padding: 2px 0; font-size: 11px; color: var(--dcdr-text-2); line-height: 1.6; }
+.td-item { display: flex; gap: 7px; padding: 2px 0; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-2); line-height: 1.6; }
 .td-item.done .td-text { color: var(--dcdr-text-3); text-decoration: line-through; }
 .td-item.in_progress .td-text { color: var(--dcdr-text-1); }
 .td-mark { flex: none; width: 10px; color: var(--dcdr-text-3); }

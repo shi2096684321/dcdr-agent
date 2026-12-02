@@ -231,30 +231,30 @@ watch(() => props.visible, (v) => {
   padding: 20px;
 }
 .ws-dialog-head { display: flex; align-items: center; justify-content: space-between; }
-.ws-dialog-head h3 { margin: 0; font-size: 15px; color: var(--dcdr-text-1); }
+.ws-dialog-head h3 { margin: 0; font-size: var(--dcdr-fs-md); color: var(--dcdr-text-1); }
 .ws-close {
-  border: none; background: transparent; font-size: 18px; cursor: pointer;
+  border: none; background: transparent; font-size: var(--dcdr-fs-xl); cursor: pointer;
   color: var(--dcdr-text-3); line-height: 1;
 }
 .ws-close:hover { color: var(--dcdr-text-1); }
 
-.ws-tip { margin: 8px 0 14px; font-size: 12px; color: var(--dcdr-text-2); line-height: 1.6; }
+.ws-tip { margin: 8px 0 14px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); line-height: 1.6; }
 .ws-tip b { color: var(--dcdr-text-1); }
 
 .ws-form { display: flex; gap: 8px; }
 .ws-form-second { margin-top: 8px; }
 .ws-input {
   flex: 1; height: 30px; border: 1px solid var(--dcdr-border); border-radius: 6px; padding: 0 8px;
-  font-size: 12px; background: var(--dcdr-surface-2); color: var(--dcdr-text-1);
+  font-size: var(--dcdr-fs-xs); background: var(--dcdr-surface-2); color: var(--dcdr-text-1);
 }
 .ws-input::placeholder { color: var(--dcdr-text-3); }
 .ws-input:focus { border-color: var(--dcdr-accent-line); outline: none; }
 .ws-select {
   height: 30px; border: 1px solid var(--dcdr-border); border-radius: 6px; padding: 0 6px;
-  font-size: 12px; background: var(--dcdr-surface-2); color: var(--dcdr-text-1);
+  font-size: var(--dcdr-fs-xs); background: var(--dcdr-surface-2); color: var(--dcdr-text-1);
 }
 .ws-browse {
-  height: 30px; padding: 0 10px; border-radius: 6px; font-size: 12px; cursor: pointer;
+  height: 30px; padding: 0 10px; border-radius: 6px; font-size: var(--dcdr-fs-xs); cursor: pointer;
   border: 1px solid var(--dcdr-border); background: var(--dcdr-surface-2);
   color: var(--dcdr-text-2); white-space: nowrap;
 }
@@ -264,31 +264,31 @@ watch(() => props.visible, (v) => {
 .ws-primary {
   height: 30px; padding: 0 14px; border-radius: 6px; border: none;
   background-image: var(--dcdr-accent-grad); color: var(--dcdr-text-inverse);
-  font-size: 12px; font-weight: 600; cursor: pointer;
+  font-size: var(--dcdr-fs-xs); font-weight: 600; cursor: pointer;
 }
 .ws-primary:disabled { opacity: .6; cursor: default; }
 .ws-ghost {
-  height: 30px; padding: 0 12px; border-radius: 6px; font-size: 12px; cursor: pointer;
+  height: 30px; padding: 0 12px; border-radius: 6px; font-size: var(--dcdr-fs-xs); cursor: pointer;
   border: 1px solid var(--dcdr-border); background: var(--dcdr-surface-2); color: var(--dcdr-text-2);
 }
-.ws-hint { margin: 10px 0 0; font-size: 12px; color: var(--dcdr-text-3); line-height: 1.6; }
+.ws-hint { margin: 10px 0 0; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); line-height: 1.6; }
 .ws-hint b { color: var(--dcdr-text-2); }
 
 /* ===== 目录浏览面板 ===== */
 .ws-picker { width: 640px; display: flex; flex-direction: column; gap: 10px; }
 .ws-roots { display: flex; flex-wrap: wrap; gap: 6px; }
 .ws-root {
-  padding: 3px 10px; border-radius: var(--dcdr-radius-pill); font-size: 12px; cursor: pointer;
+  padding: 3px 10px; border-radius: var(--dcdr-radius-pill); font-size: var(--dcdr-fs-xs); cursor: pointer;
   border: 1px solid var(--dcdr-border); background: var(--dcdr-surface-2); color: var(--dcdr-text-2);
 }
 .ws-root:hover { border-color: var(--dcdr-border-strong); color: var(--dcdr-text-1); }
 .ws-root.active {
   border-color: var(--dcdr-accent-line); color: var(--dcdr-accent); background: var(--dcdr-accent-wash);
 }
-.ws-crumbs { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; font-size: 12px; }
+.ws-crumbs { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; font-size: var(--dcdr-fs-xs); }
 .ws-crumb, .ws-crumb-up {
   border: none; background: transparent; cursor: pointer; color: var(--dcdr-text-2);
-  font-size: 12px; padding: 2px 4px; border-radius: 4px;
+  font-size: var(--dcdr-fs-xs); padding: 2px 4px; border-radius: 4px;
 }
 .ws-crumb:hover, .ws-crumb-up:hover:not(:disabled) { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
 .ws-crumb-up:disabled { opacity: .4; cursor: default; }
@@ -297,15 +297,15 @@ watch(() => props.visible, (v) => {
 .ws-dir {
   display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px;
   border: none; background: transparent; cursor: pointer; color: var(--dcdr-text-2);
-  font-size: 12px; text-align: left;
+  font-size: var(--dcdr-fs-xs); text-align: left;
 }
 .ws-dir:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
 .ws-dir svg { width: 14px; height: 14px; color: var(--dcdr-text-3); flex: none; }
 .ws-dir-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-picker-foot { display: flex; align-items: center; gap: 8px; }
 .ws-picker-path {
-  flex: 1; min-width: 0; font-size: 12px; color: var(--dcdr-text-3);
+  flex: 1; min-width: 0; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.ws-empty { font-size: 12px; color: var(--dcdr-text-3); padding: 6px 2px; }
+.ws-empty { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); padding: 6px 2px; }
 </style>

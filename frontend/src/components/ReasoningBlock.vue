@@ -80,13 +80,13 @@ watch(() => props.live, (v) => {
   border: none;
   text-align: left;
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   color: var(--dcdr-text-3);
 }
 .rb-title { color: var(--dcdr-text-2); font-weight: 500; transition: color var(--dcdr-dur) var(--dcdr-ease); }
 .rb-head:hover .rb-title { color: var(--dcdr-text-1); }
 .rb.is-live .rb-title { color: var(--dcdr-accent); }
-.rb-ord { font-size: 11px; color: var(--dcdr-text-3); font-variant-numeric: tabular-nums; }
+.rb-ord { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); font-variant-numeric: tabular-nums; }
 
 .rb-chevron {
   width: 12px;
@@ -109,7 +109,7 @@ watch(() => props.live, (v) => {
   margin: 4px 0 8px;
   padding-left: 12px;
   border-left: 2px solid var(--dcdr-border);
-  font-size: 13.5px;
+  font-size: var(--dcdr-fs-sm);
   line-height: 1.8;
   color: var(--dcdr-text-2);
   word-break: break-word;

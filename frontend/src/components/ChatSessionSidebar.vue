@@ -311,31 +311,31 @@ function exportSession(s, format) {
 .sidebar > * { min-width: 240px; }
 .sidebar.collapsed { width: 0; min-width: 0; border-right: none; overflow: hidden; }
 .sidebar-header { display: flex; align-items: center; gap: 8px; padding: 14px 12px 6px; }
-.sidebar-title { font-size: 13px; font-weight: 500; color: var(--dcdr-text-1); letter-spacing: 0.2px; }
+.sidebar-title { font-size: var(--dcdr-fs-sm); font-weight: 500; color: var(--dcdr-text-1); letter-spacing: 0.2px; }
 /* 会话数: 只在有会话时出现, 用小圆角 pill —— 它是"这里还有多少东西"的量感, 不是标题的一部分 */
-.sidebar-count { font-family: var(--dcdr-font-mono); font-size: 10px; line-height: 16px; padding: 0 6px; border-radius: 8px; color: var(--dcdr-text-3); background: var(--dcdr-hover); }
+.sidebar-count { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-xs); line-height: 18px; padding: 0 6px; border-radius: 9px; color: var(--dcdr-text-3); background: var(--dcdr-hover); }
 .sidebar-header .collapse-btn { margin-left: auto; }
 /* 导航区: 新建 + 搜索。与下面的列表用一条分隔线切开, 滚动时标题与入口不会跟着走 */
 .sidebar-nav { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 10px; border-bottom: 1px solid var(--dcdr-border); }
-.collapse-btn { flex: none; width: 26px; height: 26px; border: none; border-radius: 6px; background: transparent; color: var(--dcdr-text-3); cursor: pointer; font-size: 15px; line-height: 1; transition: 0.15s; transition-property: var(--dcdr-transition-props); }
+.collapse-btn { flex: none; width: 26px; height: 26px; border: none; border-radius: 6px; background: transparent; color: var(--dcdr-text-3); cursor: pointer; font-size: var(--dcdr-fs-md); line-height: 1; transition: 0.15s; transition-property: var(--dcdr-transition-props); }
 .collapse-btn:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
 /* 折叠后露出的宽度只有 26px，绝对定位挂在 .chat-mode 上（父级 position: relative） */
-.sidebar-expand { position: absolute; left: 0; top: 14px; z-index: 50; width: 26px; height: 36px; border: none; border-radius: 0 8px 8px 0; background: var(--dcdr-accent); color: #fff; cursor: pointer; font-size: 16px; box-shadow: 2px 0 8px rgba(0,0,0,0.15); }
+.sidebar-expand { position: absolute; left: 0; top: 14px; z-index: 50; width: 26px; height: 36px; border: none; border-radius: 0 8px 8px 0; background: var(--dcdr-accent); color: #fff; cursor: pointer; font-size: var(--dcdr-fs-lg); box-shadow: 2px 0 8px rgba(0,0,0,0.15); }
 .sidebar-expand:hover { filter: brightness(1.08); }
 
-.new-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 36px; color: var(--dcdr-accent-soft); font-size: 12px; font-weight: 500; cursor: pointer; border-radius: var(--dcdr-radius-inner); border: 1px solid var(--dcdr-accent-line); background: var(--dcdr-accent-wash); transition: background 0.2s ease, border-color 0.2s ease; }
+.new-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 36px; color: var(--dcdr-accent-soft); font-size: var(--dcdr-fs-sm); font-weight: 500; cursor: pointer; border-radius: var(--dcdr-radius-inner); border: 1px solid var(--dcdr-accent-line); background: var(--dcdr-accent-wash); transition: background 0.2s ease, border-color 0.2s ease; }
 .new-btn:hover { background: var(--dcdr-active); border-color: var(--dcdr-accent); }
 .new-icon { width: 14px; height: 14px; flex: none; }
 /* 搜索框: label 包 input, 点图标也能聚焦; focus-within 才亮边框, 平时保持安静 */
 .session-search { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: 8px; background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border); transition: border-color 0.15s ease, background 0.15s ease; }
 .session-search:focus-within { border-color: var(--dcdr-accent-line); background: var(--dcdr-surface); }
 .search-icon { width: 13px; height: 13px; flex: none; color: var(--dcdr-text-3); }
-.session-search input { flex: 1; min-width: 0; border: none; background: transparent; outline: none; color: var(--dcdr-text-1); font-size: 12px; font-family: inherit; }
+.session-search input { flex: 1; min-width: 0; border: none; background: transparent; outline: none; color: var(--dcdr-text-1); font-size: var(--dcdr-fs-sm); font-family: inherit; }
 .session-search input::placeholder { color: var(--dcdr-text-3); }
-.search-clear { flex: none; width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; cursor: pointer; color: var(--dcdr-text-2); background: var(--dcdr-hover); }
+.search-clear { flex: none; width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--dcdr-fs-xs); line-height: 1; cursor: pointer; color: var(--dcdr-text-2); background: var(--dcdr-hover); }
 .search-clear:hover { color: var(--dcdr-text-1); }
-/* 分组标签: 等宽小字, 与标题形成层级; 首个分组不留上边距, 否则列表顶部会空一块 */
-.session-group { padding: 8px 6px 4px; font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.6px; color: var(--dcdr-text-3); }
+/* 分组标签: 不用等宽字体 —— 中文走等宽会混排, 小字看着不齐 */
+.session-group { padding: 8px 6px 4px; font-size: var(--dcdr-fs-xs); font-weight: 400; letter-spacing: 0.02em; color: var(--dcdr-text-3); }
 .session-group:first-child { padding-top: 2px; }
 
 /* ===== 空间组头（agent）=====
@@ -350,7 +350,7 @@ function exportSession(s, format) {
 .ws-group-toggle {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px;
   border: none; background: transparent; cursor: pointer; padding: 0;
-  color: var(--dcdr-text-2); font-size: 13px; font-weight: 600; line-height: 1.4; text-align: left;
+  color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); font-weight: 600; line-height: 1.4; text-align: left;
 }
 .ws-group-toggle:hover { color: var(--dcdr-text-1); }
 .ws-caret { width: 12px; height: 12px; flex: none; color: var(--dcdr-text-3); transition: transform 0.15s ease; }
@@ -364,12 +364,12 @@ function exportSession(s, format) {
 .ws-group-head:hover .ws-group-acts .ws-group-act { pointer-events: auto; }
 .ws-group-act {
   width: 20px; height: 20px; border: none; background: transparent; cursor: pointer;
-  color: var(--dcdr-text-3); border-radius: 4px; font-size: 14px; line-height: 1;
+  color: var(--dcdr-text-3); border-radius: 4px; font-size: var(--dcdr-fs-sm); line-height: 1;
   display: inline-flex; align-items: center; justify-content: center; padding: 0;
 }
 .ws-group-act:hover { color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
-.ws-group-empty { padding: 2px 6px 8px 22px; font-size: 12px; line-height: 1.6; color: var(--dcdr-text-3); }
-.session-empty { padding: 18px 10px; text-align: center; font-size: 11px; line-height: 1.7; color: var(--dcdr-text-3); }
+.ws-group-empty { padding: 2px 6px 8px 22px; font-size: var(--dcdr-fs-sm); line-height: 1.6; color: var(--dcdr-text-3); }
+.session-empty { padding: 18px 10px; text-align: center; font-size: var(--dcdr-fs-xs); line-height: 1.7; color: var(--dcdr-text-3); }
 .session-list { flex: 1; overflow-y: auto; padding: 12px 10px; }
 .session-list::-webkit-scrollbar { width: 4px; }
 .session-list::-webkit-scrollbar-thumb { background: var(--dcdr-bg); border-radius: 4px; }
@@ -378,7 +378,7 @@ function exportSession(s, format) {
 .session-item.active { background: var(--dcdr-accent-wash); color: var(--dcdr-text-1); font-weight: 500; border: 1px solid var(--dcdr-accent-line); }
 /* 标题最多两行：侧边栏只有 ~150px，操作按钮若在正常流里会固定吃掉 ~120px，
    长标题（如"生产级回归-会话A（改名）"）就会退化成"生产级回..."。 */
-.session-title { font-size: 13px; flex: 1; min-width: 0; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+.session-title { font-size: var(--dcdr-fs-sm); flex: 1; min-width: 0; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
 /* 操作按钮：悬停才浮出，绝对定位不参与布局（见模板注释）。
    注意 pointer-events 的用法：容器**始终**不吃事件，只有悬停时按钮本身吃事件，
    否则浮层会盖住标题右半边，点标题切会话就会点不动（实测 Playwright 报 intercepts pointer events）。 */
@@ -393,7 +393,7 @@ function exportSession(s, format) {
 .export-btn:hover { color: var(--dcdr-success); background: rgba(103,194,58,0.1); }
 .delete-btn:hover { color: var(--dcdr-danger); background: rgba(245,108,108,0.1); }
 .export-dropdown { flex-shrink: 0; }
-.rename-input { flex: 1; font-size: 13px; border: 2px solid var(--dcdr-accent); border-radius: 8px; padding: 6px 10px; outline: none; min-width: 0; }
+.rename-input { flex: 1; font-size: var(--dcdr-fs-sm); border: 2px solid var(--dcdr-accent); border-radius: 8px; padding: 6px 10px; outline: none; min-width: 0; }
 
 /* 窄屏(≤768px): 侧栏改浮层抽屉(见 docs/frontend-optimization.md 第 8 项) ——
    视觉位置由这里给, 折叠/自动收回由父组件管 */

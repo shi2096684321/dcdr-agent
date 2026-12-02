@@ -321,7 +321,7 @@ function onBubbleClick(e) {
 .msg-item { display: flex; gap: 14px; margin-bottom: 28px; max-width: 900px; margin-left: auto; margin-right: auto; width: 100%; animation: fadeInUp 0.3s ease; }
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 .msg-content { flex: 1; min-width: 0; }
-.msg-role { font-size: 13px; color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: 500; }
+.msg-role { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: 500; }
 
 /* 用户消息靠右: 气泡贴右边缘、换成强调色浅底, 不带头像与角色名 ——
    头像一旦出现(尤其 row-reverse 到右边), 那 40px + 14px 间距就从内容列里吃掉一截,
@@ -338,18 +338,18 @@ function onBubbleClick(e) {
 .msg-user .edit-box { width: 100%; }
 
 /* 图片消息 */
-.image-name { font-size: 11px; color: var(--dcdr-text-3); text-align: center; margin-top: 4px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.image-name { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); text-align: center; margin-top: 4px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 视频消息 */
 .msg-videos { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
 .msg-video-wrapper { position: relative; }
 .msg-video { max-width: 400px; max-height: 300px; border-radius: 12px; background: #000; }
-.video-name { font-size: 11px; color: var(--dcdr-text-3); text-align: center; margin-top: 4px; max-width: 400px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.video-name { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); text-align: center; margin-top: 4px; max-width: 400px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 思考: 已统一由 ThinkingTrace 承载(思考文本 + 工具步骤同一条时间线), 本组件不再自带样式 */
 
 /* 联网搜索汇总行(正文上方) */
-.search-summary { display: flex; align-items: center; gap: 8px; padding: 6px 14px 8px 0; font-size: 13px; color: var(--dcdr-text-2); }
+.search-summary { display: flex; align-items: center; gap: 8px; padding: 6px 14px 8px 0; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2); }
 .search-icon { width: 14px; height: 14px; flex: none; }
 .search-text { font-weight: 500; }
 .favicon-stack { display: flex; }
@@ -357,13 +357,13 @@ function onBubbleClick(e) {
 .favicon-stack .favicon-img:first-child { margin-left: 0; }
 
 /* 消息气泡 */
-.msg-bubble { padding: 14px 18px; border-radius: 14px; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); font-size: 14px; line-height: 1.8; box-shadow: var(--dcdr-shadow-xs); word-break: break-word; }
+.msg-bubble { padding: 14px 18px; border-radius: 14px; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); font-size: var(--dcdr-fs-md); line-height: 1.8; box-shadow: var(--dcdr-shadow-xs); word-break: break-word; }
 /* 代码块内的 <code> 不能沿用行内代码样式: 语法高亮已经接管配色, 否则整段代码会被画成
    一格一格的浅底小块, 高亮主题的背景色也会盖住气泡的深色代码底 */
 /* 数学公式: KaTeX 自带 .katex 样式, 这里只管块级布局、横向滚动与加载失败降级 */
 .msg-bubble :deep(.math-block) { margin: 12px 0; overflow-x: auto; text-align: center; }
 .msg-bubble :deep(.math-block.is-rendered) { padding: 4px 0; }
-.msg-bubble :deep(.math-fallback) { font-family: var(--dcdr-font-mono, Consolas, Monaco, monospace); font-size: 13px; background: var(--dcdr-bg-subtle); color: var(--dcdr-text-2); padding: 2px 6px; border-radius: 5px; word-break: break-all; }
+.msg-bubble :deep(.math-fallback) { font-family: var(--dcdr-font-mono, Consolas, Monaco, monospace); font-size: var(--dcdr-fs-sm); background: var(--dcdr-bg-subtle); color: var(--dcdr-text-2); padding: 2px 6px; border-radius: 5px; word-break: break-all; }
 /* 代码块: 语言标签 + 复制 / 运行预览 工具条(正文与思考共用) */
 /* mermaid 图表: 工具条(图表/代码 + 复制/下载/全屏) + 图区 + 源码区, 对齐 DeepSeek 的图表块。
    图区底色跟着主题走: useMermaid 按 <html data-theme> 在 default / dark 两套主题间切换,
@@ -371,10 +371,10 @@ function onBubbleClick(e) {
 .msg-bubble :deep(.mermaid-block) { margin: 12px 0; border-radius: 11px; overflow: hidden; border: 1px solid var(--dcdr-mermaid-border); background: var(--dcdr-mermaid-bg); }
 .msg-bubble :deep(.mmd-bar) { display: flex; align-items: center; gap: 8px; padding: 5px 8px; background: var(--dcdr-code-bar); border-bottom: 1px solid var(--dcdr-code-border); }
 .msg-bubble :deep(.mmd-tabs) { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(255,255,255,0.06); }
-.msg-bubble :deep(.mmd-tab) { border: none; background: transparent; color: var(--dcdr-code-dim); font-size: 12px; line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: 0.15s ease; transition-property: var(--dcdr-transition-props); }
+.msg-bubble :deep(.mmd-tab) { border: none; background: transparent; color: var(--dcdr-code-dim); font-size: var(--dcdr-fs-sm); line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: 0.15s ease; transition-property: var(--dcdr-transition-props); }
 .msg-bubble :deep(.mmd-tab.is-active) { background: rgba(255,255,255,0.14); color: #eaf2ff; }
 .msg-bubble :deep(.mmd-actions) { margin-left: auto; display: flex; gap: 6px; }
-.msg-bubble :deep(.mmd-btn) { border: 1px solid var(--dcdr-code-border); background: transparent; color: var(--dcdr-code-dim); font-size: 11px; line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: 0.15s ease; transition-property: var(--dcdr-transition-props); }
+.msg-bubble :deep(.mmd-btn) { border: 1px solid var(--dcdr-code-border); background: transparent; color: var(--dcdr-code-dim); font-size: var(--dcdr-fs-xs); line-height: 1.6; padding: 2px 10px; border-radius: 6px; cursor: pointer; transition: 0.15s ease; transition-property: var(--dcdr-transition-props); }
 .msg-bubble :deep(.mmd-btn:hover) { border-color: var(--dcdr-accent); color: #eaf2ff; background: rgba(46,167,255,0.18); }
 .msg-bubble :deep(.mmd-btn.is-done) { border-color: var(--dcdr-success); color: var(--dcdr-code-ok); }
 /* 工具条是纯文本按钮, 不给焦点环的话键盘用户看不出停在哪 */
@@ -386,20 +386,20 @@ function onBubbleClick(e) {
 .msg-bubble :deep(.mmd-chart.is-panzoom.is-panning) { cursor: grabbing; }
 /* 源码页: 首次切到「代码」时由 JS 填入, 默认不占位。
    <code> 必须清掉正文行内代码的浅底/蓝字, 否则整段源码会被拆成一串小色块 */
-.msg-bubble :deep(.mmd-code) { display: none; margin: 0; border-radius: 0; background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 14px 16px; overflow-x: auto; text-align: left; font-size: 12px; }
+.msg-bubble :deep(.mmd-code) { display: none; margin: 0; border-radius: 0; background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 14px 16px; overflow-x: auto; text-align: left; font-size: var(--dcdr-fs-sm); }
 .msg-bubble :deep(.mmd-code code) { background: transparent; padding: 0; border-radius: 0; color: inherit; font-size: inherit; font-family: var(--dcdr-font-mono, Consolas, Monaco, monospace); white-space: pre; }
 .msg-bubble :deep(.mermaid-block.is-code .mmd-code) { display: block; }
 .msg-bubble :deep(.mermaid-block.is-code .mmd-chart) { display: none; }
 /* 失败降级里的源码同理 */
 .msg-bubble :deep(.mermaid-source code) { background: transparent; padding: 0; color: inherit; }
 /* loading/失败提示放在白底图区里, 不能用应用主题的浅灰文字 */
-.msg-bubble :deep(.mermaid-loading) { font-size: 12px; color: #8a94a6; padding: 8px 0; }
+.msg-bubble :deep(.mermaid-loading) { font-size: var(--dcdr-fs-sm); color: #8a94a6; padding: 8px 0; }
 /* 渲染失败: 保留源码, 用户至少能自己看懂内容或复制去别处画 */
-.msg-bubble :deep(.mermaid-error-tip) { font-size: 12px; color: var(--dcdr-danger, #e5534b); margin-bottom: 8px; text-align: left; }
-.msg-bubble :deep(.mermaid-source) { margin: 0; text-align: left; font-size: 12px; }
-.msg-bubble :deep(h1) { font-size: 20px; font-weight: 700; margin: 16px 0 10px; color: var(--dcdr-text-1); border-bottom: 2px solid var(--dcdr-border); padding-bottom: 6px; }
-.msg-bubble :deep(h2) { font-size: 16px; font-weight: 700; margin: 14px 0 8px; color: var(--dcdr-text-1); }
-.msg-bubble :deep(h3) { font-size: 15px; font-weight: 600; margin: 12px 0 6px; color: var(--dcdr-text-1); }
+.msg-bubble :deep(.mermaid-error-tip) { font-size: var(--dcdr-fs-sm); color: var(--dcdr-danger, #e5534b); margin-bottom: 8px; text-align: left; }
+.msg-bubble :deep(.mermaid-source) { margin: 0; text-align: left; font-size: var(--dcdr-fs-sm); }
+.msg-bubble :deep(h1) { font-size: var(--dcdr-fs-3xl); font-weight: 700; margin: 16px 0 10px; color: var(--dcdr-text-1); border-bottom: 2px solid var(--dcdr-border); padding-bottom: 6px; }
+.msg-bubble :deep(h2) { font-size: var(--dcdr-fs-xl); font-weight: 700; margin: 14px 0 8px; color: var(--dcdr-text-1); }
+.msg-bubble :deep(h3) { font-size: var(--dcdr-fs-lg); font-weight: 600; margin: 12px 0 6px; color: var(--dcdr-text-1); }
 .msg-bubble :deep(ul), .msg-bubble :deep(ol) { margin: 8px 0; padding-left: 22px; }
 .msg-bubble :deep(li) { margin: 4px 0; }
 .msg-bubble :deep(blockquote) { border-left: 3px solid var(--dcdr-border); background: var(--dcdr-surface); margin: 10px 0; padding: 8px 14px; color: var(--dcdr-text-2); border-radius: 0 8px 8px 0; }
@@ -409,16 +409,16 @@ function onBubbleClick(e) {
 .msg-bubble :deep(th) { background: var(--dcdr-bg-subtle); font-weight: 600; }
 
 /* 引用角标: 圆形数字(deepseek 风格)。底色用纯强调蓝, 不再走蓝→紫渐变 */
-.msg-bubble :deep(.cite) { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; min-width: 18px; border-radius: 50%; background: var(--dcdr-accent); color: #fff; font-size: 11px; font-weight: 600; text-decoration: none; margin: 0 2px; vertical-align: super; line-height: 1; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; box-shadow: 0 1px 3px var(--dcdr-accent-line); position: relative; top: -1px; }
+.msg-bubble :deep(.cite) { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; min-width: 18px; border-radius: 50%; background: var(--dcdr-accent); color: #fff; font-size: var(--dcdr-fs-xs); font-weight: 600; text-decoration: none; margin: 0 2px; vertical-align: super; line-height: 1; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; box-shadow: 0 1px 3px var(--dcdr-accent-line); position: relative; top: -1px; }
 .msg-bubble :deep(.cite:hover) { transform: scale(1.15); box-shadow: 0 2px 8px var(--dcdr-accent-line); }
 .msg-bubble :deep(.cite .cite-num) { pointer-events: none; }
 
 /* 下方汇总行与来源卡片的样式已随组件搬进 MessageSources.vue */
-.msg-interrupted { margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dcdr-warning); background: color-mix(in srgb, var(--dcdr-warning) 10%, transparent); border: 1px solid color-mix(in srgb, var(--dcdr-warning) 32%, transparent); border-radius: 8px; padding: 4px 10px; }
+.msg-interrupted { margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: var(--dcdr-fs-sm); color: var(--dcdr-warning); background: color-mix(in srgb, var(--dcdr-warning) 10%, transparent); border: 1px solid color-mix(in srgb, var(--dcdr-warning) 32%, transparent); border-radius: 8px; padding: 4px 10px; }
 .msg-interrupted svg { width: 13px; height: 13px; flex: none; }
 
 /* V4.0 批 5: 插话标签与可视化组件 */
-.msg-interject-tag { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 6px; font-size: 11px; color: var(--dcdr-text-3); background: var(--dcdr-bg-subtle); border: 1px dashed var(--dcdr-border); border-radius: 8px; padding: 2px 8px; }
+.msg-interject-tag { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 6px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); background: var(--dcdr-bg-subtle); border: 1px dashed var(--dcdr-border); border-radius: 8px; padding: 2px 8px; }
 .msg-interject-tag svg { width: 12px; height: 12px; flex: none; }
 .msg-widgets { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 
@@ -431,11 +431,11 @@ function onBubbleClick(e) {
 
 /* 编辑历史消息 */
 .edit-box { background: var(--dcdr-surface); border: 1px solid var(--dcdr-accent-wash); border-radius: 14px; padding: 10px; box-shadow: 0 2px 8px var(--dcdr-accent-wash); }
-.edit-textarea { width: 100%; min-height: 84px; resize: vertical; border: 1px solid var(--dcdr-border); border-radius: 8px; background: var(--dcdr-bg-subtle); color: var(--dcdr-text-1); padding: 10px 12px; font-size: 14px; line-height: 1.6; outline: none; font-family: inherit; box-sizing: border-box; }
+.edit-textarea { width: 100%; min-height: 84px; resize: vertical; border: 1px solid var(--dcdr-border); border-radius: 8px; background: var(--dcdr-bg-subtle); color: var(--dcdr-text-1); padding: 10px 12px; font-size: var(--dcdr-fs-md); line-height: 1.6; outline: none; font-family: inherit; box-sizing: border-box; }
 .edit-textarea:focus { border-color: var(--dcdr-accent); background: var(--dcdr-surface); }
 
 /* 元信息 */
-.msg-meta { margin-top: 8px; display: flex; gap: 10px; font-size: 12px; color: var(--dcdr-text-3); }
+.msg-meta { margin-top: 8px; display: flex; gap: 10px; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); }
 .msg-meta span { background: var(--dcdr-bg-subtle); border: 1px solid var(--dcdr-border); border-radius: 8px; padding: 3px 10px; }
 
 /* 反馈区的样式随组件搬进 MessageActions.vue */

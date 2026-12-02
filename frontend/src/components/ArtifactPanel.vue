@@ -270,7 +270,7 @@ defineExpose({
   border-radius: 7px;
   background: transparent;
   color: var(--dcdr-text-2);
-  font-size: 18px;
+  font-size: var(--dcdr-fs-xl);
   line-height: 1;
   cursor: pointer;
 }

@@ -173,7 +173,7 @@ function toggleSkill(name) {
 .badge {
   position: absolute; top: -2px; right: -2px; min-width: 15px; height: 15px; padding: 0 4px;
   border-radius: 999px; background: var(--dcdr-accent); color: #fff;
-  font-size: 10px; line-height: 15px; text-align: center; font-family: var(--dcdr-font-mono);
+  font-size: var(--dcdr-fs-2xs); line-height: 15px; text-align: center; font-family: var(--dcdr-font-mono);
 }
 
 /* 面板: 向上展开、向左生长(加号在输入行最左, 往右展开会顶到发送键) */
@@ -183,10 +183,10 @@ function toggleSkill(name) {
   background: var(--dcdr-surface); border: 1px solid var(--dcdr-border-strong);
   box-shadow: var(--dcdr-shadow-pop);
   color: var(--dcdr-text-1); font-family: var(--dcdr-font-sans);
-  font-size: 12px; line-height: 1.5; text-align: left;
+  font-size: var(--dcdr-fs-xs); line-height: 1.5; text-align: left;
 }
 .pop-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.pop-title { flex: 1; font-size: 12px; line-height: 20px; color: var(--dcdr-text-1); }
+.pop-title { flex: 1; font-size: var(--dcdr-fs-xs); line-height: 20px; color: var(--dcdr-text-1); }
 .pop-close {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
   width: 16px; height: 16px; padding: 0; border: none; border-radius: 4px;
@@ -196,27 +196,27 @@ function toggleSkill(name) {
 
 .pop-sec { margin-bottom: 10px; }
 .sec-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 4px; }
-.sec-title { font-size: 11px; letter-spacing: 0.3px; color: var(--dcdr-text-3); }
-.sec-hint { font-size: 10px; color: var(--dcdr-text-3); opacity: 0.75; }
+.sec-title { font-size: var(--dcdr-fs-2xs); letter-spacing: 0.3px; color: var(--dcdr-text-3); }
+.sec-hint { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); opacity: 0.75; }
 /* 三个分组各有上限: 技能动辄十几个, 不限高会把面板顶出屏幕 */
 .sec-list { display: flex; flex-direction: column; gap: 1px; max-height: 148px; overflow-y: auto; }
-.sec-empty { padding: 6px 8px; font-size: 11px; color: var(--dcdr-text-3); }
+.sec-empty { padding: 6px 8px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 
 .opt {
   display: flex; align-items: center; gap: 8px; width: 100%;
   padding: 5px 8px; border: none; border-radius: 7px; cursor: pointer;
-  background: transparent; color: var(--dcdr-text-1); font-size: 12px;
+  background: transparent; color: var(--dcdr-text-1); font-size: var(--dcdr-fs-xs);
   font-family: inherit; text-align: left; transition: background 0.15s ease;
 }
 .opt:hover { background: var(--dcdr-hover); }
 .opt.on { background: var(--dcdr-accent-wash); color: var(--dcdr-accent-soft); }
 .opt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.opt-check { flex: none; font-size: 11px; color: var(--dcdr-accent); }
+.opt-check { flex: none; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-accent); }
 
 .pop-empty {
-  padding: 10px 12px; border-radius: 10px; font-size: 11px; line-height: 1.6;
+  padding: 10px 12px; border-radius: 10px; font-size: var(--dcdr-fs-2xs); line-height: 1.6;
   color: var(--dcdr-text-3); background: var(--dcdr-surface-faint); border: 1px dashed var(--dcdr-border);
 }
 .pop-foot { padding-top: 8px; border-top: 1px solid var(--dcdr-border); }
-.pop-tip { font-size: 11px; line-height: 1.5; color: var(--dcdr-text-3); }
+.pop-tip { font-size: var(--dcdr-fs-2xs); line-height: 1.5; color: var(--dcdr-text-3); }
 </style>

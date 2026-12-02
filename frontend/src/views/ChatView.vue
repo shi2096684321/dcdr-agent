@@ -1027,8 +1027,8 @@ async function onChangesReverted() {
 
 /**
  * 侧栏删掉了一个会话(确认框与接口都在 ChatSessionSidebar 里)。
- * <p>这里只清"当前正在看的就是它"那份状态: 消息、上下文警告一起清,
- * 否则界面会停在一条已经不存在的会话上, 下一轮发送直接 404。
+ * <p>这里只清"当前正在看的就是它"那份状态: 消息、上下文警告、任务清单、占用与摘要一起清,
+ * 否则界面会停在一条已经不存在的会话上 —— 要么下一轮发送直接 404, 要么空态里还挂着它的进度条。
  */
 function onSessionRemoved(id) {
   sessions.value = sessions.value.filter(x => x.id !== id)
@@ -1036,6 +1036,11 @@ function onSessionRemoved(id) {
     currentSessionId.value = null
     messages.value = []
     contextWarning.value = null
+    // 会话级派生状态必须一起清: 清单/占用/摘要都不是全局的。
+    // 漏掉清单时, 删掉最后一个对话后空态页面仍挂着上一个会话的任务进度条
+    resetTodos()
+    contextUsage.value = null
+    summaryView.value = null
   }
 }
 
@@ -1609,8 +1614,8 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 /* 欢迎页 */
 .welcome { text-align: center; padding-top: 84px; max-width: 620px; margin: 0 auto; }
 .welcome-icon { width: 64px; height: 64px; border-radius: 18px; object-fit: cover; margin-bottom: 18px; box-shadow: var(--dcdr-shadow-card), 0 0 0 1px var(--dcdr-border); }
-.welcome h2 { font-size: 24px; color: var(--dcdr-text-1); margin-bottom: 8px; font-weight: 700; letter-spacing: -0.2px; }
-.welcome p { color: var(--dcdr-text-2); font-size: 13px; margin-bottom: 28px; }
+.welcome h2 { font-size: var(--dcdr-fs-4xl); color: var(--dcdr-text-1); margin-bottom: 8px; font-weight: 700; letter-spacing: -0.2px; }
+.welcome p { color: var(--dcdr-text-2); font-size: var(--dcdr-fs-sm); margin-bottom: 28px; }
 
 /* 快捷入口：线性图形 + 双行文案，不用 emoji —— emoji 在深色底上自带彩色描边，
    和整套 1.7px 线性图标不是一套语言，且各平台字形差异大。 */
@@ -1624,9 +1629,9 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .quick-card:hover { border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); transform: translateY(-1px); }
 .quick-icon { width: 18px; height: 18px; flex: none; color: var(--dcdr-accent); }
 .quick-text { display: flex; flex-direction: column; gap: 2px; }
-.quick-text b { font-size: 12px; font-weight: 500; color: var(--dcdr-text-1); }
-.quick-text i { font-size: 11px; font-style: normal; color: var(--dcdr-text-3); }
-.welcome-hint { margin-top: 22px; font-family: var(--dcdr-font-mono); font-size: 10px; letter-spacing: 0.2px; color: var(--dcdr-text-3); }
+.quick-text b { font-size: var(--dcdr-fs-sm); font-weight: 500; color: var(--dcdr-text-1); }
+.quick-text i { font-size: var(--dcdr-fs-xs); font-style: normal; color: var(--dcdr-text-3); }
+.welcome-hint { margin-top: 22px; font-size: var(--dcdr-fs-xs); letter-spacing: 0.02em; color: var(--dcdr-text-3); }
 
 /* 提问卡片: 已并入消息正文列(由 MessageBubble 的插槽渲染), 只负责与上下文的间距 */
 .ask-slot { margin: 4px 0 12px; }
@@ -1644,32 +1649,32 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .msg-item { display: flex; gap: 14px; margin-bottom: 28px; max-width: 900px; margin-left: auto; margin-right: auto; width: 100%; animation: fadeInUp 0.3s ease; }
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 .msg-content { flex: 1; min-width: 0; }
-.msg-role { font-size: 13px; color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: 500; }
+.msg-role { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: 500; }
 /* V4.0 批 5: 可视化组件容器(组件本体是 WidgetFrame 里的 sandbox iframe) */
 .msg-widgets { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
 /* 思考: 由 ThinkingTrace 承载(思考文本 + 工具步骤同一条时间线) */
-.msg-bubble { padding: 14px 18px; border-radius: 14px; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); font-size: 14px; line-height: 1.8; box-shadow: var(--dcdr-shadow-xs); word-break: break-word; }
+.msg-bubble { padding: 14px 18px; border-radius: 14px; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); font-size: var(--dcdr-fs-md); line-height: 1.8; box-shadow: var(--dcdr-shadow-xs); word-break: break-word; }
 /* 代码块内的 <code> 让位给语法高亮(与 MessageBubble 一致) */
 /* 宽表格横向滚动容器(与 MessageBubble 一致) */
 /* 代码块: 语言标签 + 复制 / 运行预览 工具条(与 MessageBubble 内的历史消息保持一致) */
-.msg-status { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 12px; background: var(--dcdr-accent-wash); color: var(--dcdr-accent); font-size: 14px; }
+.msg-status { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 12px; background: var(--dcdr-accent-wash); color: var(--dcdr-accent); font-size: var(--dcdr-fs-md); }
 .msg-status .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dcdr-accent); animation: statusPulse 1s ease-in-out infinite; }
 @keyframes statusPulse { 0%, 100% { opacity: 0.3; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.2); } }
 /* 联网搜索三步流水线面板 */
 .search-pipeline { background: linear-gradient(135deg, var(--dcdr-surface) 0%, var(--dcdr-bg-subtle) 100%); border: 1px solid var(--dcdr-border); border-radius: 14px; padding: 14px 16px; margin-bottom: 4px; }
 .pipeline-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .pipeline-icon { width: 16px; height: 16px; flex: none; }
-.pipeline-title { font-weight: 700; color: var(--dcdr-text-1); font-size: 14px; }
-.pipeline-done { margin-left: auto; font-size: 11px; color: var(--dcdr-success); background: #2e9e6b1a; padding: 2px 10px; border-radius: 20px; font-weight: 600; }
+.pipeline-title { font-weight: 700; color: var(--dcdr-text-1); font-size: var(--dcdr-fs-md); }
+.pipeline-done { margin-left: auto; font-size: var(--dcdr-fs-xs); color: var(--dcdr-success); background: #2e9e6b1a; padding: 2px 10px; border-radius: 20px; font-weight: 600; }
 .pipeline-steps { display: flex; flex-direction: column; gap: 10px; }
 .pstep { display: flex; gap: 12px; align-items: flex-start; opacity: 0.45; transition: 0.3s ease; transition-property: var(--dcdr-transition-props); }
 .pstep.active, .pstep.done { opacity: 1; }
-.pstep-no { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--dcdr-surface-2); color: var(--dcdr-text-1); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; transition: 0.3s; transition-property: var(--dcdr-transition-props); }
+.pstep-no { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--dcdr-surface-2); color: var(--dcdr-text-1); font-size: var(--dcdr-fs-sm); font-weight: 700; display: flex; align-items: center; justify-content: center; transition: 0.3s; transition-property: var(--dcdr-transition-props); }
 .pstep.active .pstep-no { background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); box-shadow: 0 0 0 4px var(--dcdr-accent-wash); }
 .pstep.done .pstep-no { background: linear-gradient(135deg, var(--dcdr-success) 0%, color-mix(in srgb, var(--dcdr-success) 70%, #000) 100%); }
 .pstep-text { display: flex; flex-direction: column; line-height: 1.35; }
-.pstep-text b { font-size: 13px; color: var(--dcdr-text-1); }
-.pstep-text i { font-size: 11px; color: var(--dcdr-text-3); font-style: normal; }
+.pstep-text b { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); }
+.pstep-text i { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); font-style: normal; }
 /* 思考中动画: 等待首个内容块期间显示(替代原先的单个闪烁光标)。
    三个圆点依次弹跳 + 文字渐变扫光, 让"模型正在工作"这件事在长时间准备阶段(记忆召回/检索/路由)可见 */
 .msg-thinking { display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 12px; background: var(--dcdr-accent-wash); border: 1px solid var(--dcdr-accent-wash); }
@@ -1681,7 +1686,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
   0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
   30% { transform: translateY(-5px); opacity: 1; }
 }
-.think-label { font-size: 13px; background: linear-gradient(90deg, #9aa7c2 0%, var(--dcdr-accent) 50%, #9aa7c2 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: thinkShimmer 2s linear infinite; }
+.think-label { font-size: var(--dcdr-fs-sm); background: linear-gradient(90deg, #9aa7c2 0%, var(--dcdr-accent) 50%, #9aa7c2 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: thinkShimmer 2s linear infinite; }
 @keyframes thinkShimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
@@ -1689,10 +1694,10 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 
 
 /* 上下文警告 */
-.context-warning { max-width: 900px; margin: 12px auto 0; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: linear-gradient(135deg, var(--dcdr-surface) 0%, var(--dcdr-surface) 100%); border: 1px solid var(--dcdr-border); border-radius: 12px; font-size: 13px; color: var(--dcdr-warning); animation: fadeInUp 0.3s ease; }
+.context-warning { max-width: 900px; margin: 12px auto 0; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: linear-gradient(135deg, var(--dcdr-surface) 0%, var(--dcdr-surface) 100%); border: 1px solid var(--dcdr-border); border-radius: 12px; font-size: var(--dcdr-fs-sm); color: var(--dcdr-warning); animation: fadeInUp 0.3s ease; }
 .context-warning .cw-icon { width: 15px; height: 15px; flex: none; }
 .context-warning .cw-text { flex: 1; line-height: 1.5; }
-.context-warning .cw-new { border: none; background: linear-gradient(135deg, var(--dcdr-warning) 0%, color-mix(in srgb, var(--dcdr-warning) 78%, #fff) 100%); color: #fff; padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; flex-shrink: 0; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
+.context-warning .cw-new { border: none; background: linear-gradient(135deg, var(--dcdr-warning) 0%, color-mix(in srgb, var(--dcdr-warning) 78%, #fff) 100%); color: #fff; padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: var(--dcdr-fs-sm); font-weight: 500; flex-shrink: 0; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .context-warning .cw-new:hover { box-shadow: 0 3px 10px rgba(250,140,22,0.35); }
 .context-warning .cw-close { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: none; background: transparent; color: var(--dcdr-warning); cursor: pointer; padding: 0; border-radius: 6px; flex-shrink: 0; transition: 0.2s; transition-property: var(--dcdr-transition-props); }
 .context-warning .cw-close svg { width: 13px; height: 13px; }

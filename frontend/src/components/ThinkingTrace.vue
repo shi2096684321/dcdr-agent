@@ -226,7 +226,7 @@ watch(tail, () => {
   border: none;
   cursor: pointer;
   text-align: left;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-sm);
   color: var(--dcdr-text-2);
 }
 .tt-head:hover { background: var(--dcdr-hover); }
@@ -236,7 +236,7 @@ watch(tail, () => {
 .tt-title { font-weight: 600; color: var(--dcdr-text-1); }
 .is-live .tt-title { color: var(--dcdr-accent); }
 /* 秒数每秒跳一次, 等宽数字避免宽度抖动把后面的"个工具"推来推去 */
-.tt-meta { font-size: 11px; color: var(--dcdr-text-3); font-variant-numeric: tabular-nums; }
+.tt-meta { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); font-variant-numeric: tabular-nums; }
 .tt-meta + .tt-meta::before { content: '·'; margin-right: 6px; }
 .tt-chevron { width: 14px; height: 14px; margin-left: auto; color: var(--dcdr-text-3); transition: transform 0.2s var(--dcdr-ease); }
 .tt.is-open .tt-chevron { transform: rotate(180deg); }
@@ -255,7 +255,7 @@ watch(tail, () => {
 /* 单轮思考的排版与折叠在 ReasoningBlock 里(标题行 + 左侧竖线 + 段内 markdown 交给 ThinkingReason);
    这里只管时间线的容器与工具行, 不重复定义思考样式 —— 两边各一份, 改一处必漏一处。
    状态提示没有竖线, 左缩进与思考正文对齐，读起来是同一列内容 */
-.tt-note { font-size: 12px; color: var(--dcdr-text-3); padding: 4px 0 4px 12px; margin: 6px 0; }
+.tt-note { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); padding: 4px 0 4px 12px; margin: 6px 0; }
 
 /* 工具步骤行: 与思考正文刻意两套语言 —— 三角形是"元数据行", 思考是"自然语言正文"。
    间距放大到 8px, 让相邻两条工具步骤不粘成一块 */
@@ -272,7 +272,7 @@ watch(tail, () => {
   border-radius: 8px;
   cursor: pointer;
   text-align: left;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-sm);
   color: var(--dcdr-text-2);
 }
 .tt-tool-row:hover { background: var(--dcdr-hover); }
@@ -282,7 +282,7 @@ watch(tail, () => {
 .tt-tool-label { font-weight: 600; color: var(--dcdr-text-1); flex: none; min-width: 4em; }
 .tt-tool-target {
   font-family: var(--dcdr-font-mono);
-  font-size: 11px;
+  font-size: var(--dcdr-fs-xs);
   color: var(--dcdr-text-2);
   background: var(--dcdr-bg-subtle);
   border-radius: 5px;
@@ -297,7 +297,7 @@ watch(tail, () => {
 .tt-tool-locator {
   flex: none;
   font-family: var(--dcdr-font-mono);
-  font-size: 11px;
+  font-size: var(--dcdr-fs-xs);
   font-variant-numeric: tabular-nums;
   color: var(--dcdr-text-3);
   white-space: nowrap;
@@ -305,19 +305,19 @@ watch(tail, () => {
 /* 命令步骤的退出码小标: 等宽小字, 成功用次级色、失败用警示色 —— 它是"能不能信这轮结果"的第一眼信息 */
 .tt-exec {
   flex: none; padding: 0 5px; border-radius: 4px;
-  font-family: var(--dcdr-font-mono); font-size: 11px;
+  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-xs);
   color: var(--dcdr-text-2); background: var(--dcdr-bg-subtle);
 }
 .tt-exec.bad { color: var(--dcdr-danger); }
 .tt-tool-right { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex: none; }
-.tt-tool-cost { font-size: 11px; color: var(--dcdr-text-3); }
+.tt-tool-cost { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 .tt-state { width: 12px; height: 12px; }
 .tt-state.ok { color: var(--dcdr-success); }
 .tt-state.fail { color: var(--dcdr-danger); }
 
 /* 展开后的参数 / 结果 */
 .tt-tool-detail { padding: 2px 10px 9px 30px; }
-.tt-detail-label { font-size: 11px; color: var(--dcdr-text-3); margin: 6px 0 3px; }
+.tt-detail-label { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin: 6px 0 3px; }
 .tt-pre {
   margin: 0;
   padding: 7px 9px;
@@ -325,7 +325,7 @@ watch(tail, () => {
   border: 1px solid var(--dcdr-border);
   border-radius: 6px;
   font-family: var(--dcdr-font-mono);
-  font-size: 11px;
+  font-size: var(--dcdr-fs-xs);
   line-height: 1.55;
   color: var(--dcdr-text-2);
   white-space: pre-wrap;
@@ -335,7 +335,7 @@ watch(tail, () => {
 }
 .tt-undo {
   margin-top: 8px;
-  font-size: 11px;
+  font-size: var(--dcdr-fs-xs);
   color: var(--dcdr-text-2);
   background: var(--dcdr-surface);
   border: 1px solid var(--dcdr-border);
@@ -346,7 +346,7 @@ watch(tail, () => {
 .tt-undo:hover { color: var(--dcdr-accent); border-color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
 
 /* 实时提示 */
-.tt-live { display: flex; align-items: center; gap: 7px; padding: 6px 0 2px 2px; font-size: 12px; color: var(--dcdr-text-2); }
+.tt-live { display: flex; align-items: center; gap: 7px; padding: 6px 0 2px 2px; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2); }
 
 /* 旋转圈：思考中与"正在执行"共用 */
 .tt-spin {

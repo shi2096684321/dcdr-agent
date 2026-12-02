@@ -105,11 +105,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 @keyframes cpFade { from { opacity: 0; } to { opacity: 1; } }
 .cp-panel { width: min(1100px, 100%); height: min(760px, 100%); background: var(--dcdr-surface); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 72px rgba(0, 0, 0, 0.4); }
 .cp-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-surface); }
-.cp-icon { color: var(--dcdr-success); font-size: 12px; }
-.cp-title { font-size: 14px; font-weight: 600; color: var(--dcdr-text-1); }
-.cp-lang { font-size: 11px; color: var(--dcdr-accent); background: var(--dcdr-accent-wash); border-radius: 6px; padding: 2px 8px; font-family: monospace; }
+.cp-icon { color: var(--dcdr-success); font-size: var(--dcdr-fs-xs); }
+.cp-title { font-size: var(--dcdr-fs-sm); font-weight: 600; color: var(--dcdr-text-1); }
+.cp-lang { font-size: var(--dcdr-fs-2xs); color: var(--dcdr-accent); background: var(--dcdr-accent-wash); border-radius: 6px; padding: 2px 8px; font-family: monospace; }
 .cp-actions { margin-left: auto; display: flex; gap: 8px; }
-.cp-btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: 12px; padding: 5px 12px; border-radius: 8px; cursor: pointer; transition: 0.15s ease; transition-property: var(--dcdr-transition-props); }
+.cp-btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--dcdr-border); background: var(--dcdr-surface); color: var(--dcdr-text-2); font-size: var(--dcdr-fs-xs); padding: 5px 12px; border-radius: 8px; cursor: pointer; transition: 0.15s ease; transition-property: var(--dcdr-transition-props); }
 .cp-btn svg { width: 12px; height: 12px; }
 .cp-btn:hover { border-color: var(--dcdr-accent); color: var(--dcdr-accent); }
 .cp-close:hover { border-color: var(--dcdr-danger); color: var(--dcdr-danger); }

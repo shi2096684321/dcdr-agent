@@ -14,7 +14,7 @@
   height: 34px;
   padding: 0 15px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: var(--dcdr-fs-sm);
   transition:
     color 0.18s var(--dcdr-ease),
     background-color 0.18s var(--dcdr-ease),
@@ -30,14 +30,14 @@
 .el-button--small {
   height: 28px;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-sm);
   border-radius: 7px;
 }
 
 .el-button--large {
   height: 40px;
   padding: 0 20px;
-  font-size: 14px;
+  font-size: var(--dcdr-fs-md);
   border-radius: 9px;
 }
 
@@ -166,7 +166,7 @@
   height: auto;
   padding: 0 2px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-sm);
 }
 
 .el-button.is-text:not(.is-disabled):hover {
@@ -204,7 +204,7 @@
   line-height: 26px;
   margin: 8px 0;
   padding: 0 12px !important;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-sm);
   color: var(--dcdr-text-3);
   border-radius: 999px;
   transition:
@@ -238,7 +238,7 @@
 .el-tag--small {
   height: 22px;
   padding: 0 8px;
-  font-size: 11px;
+  font-size: var(--dcdr-fs-xs);
 }
 
 /* 标签默认的浅色底在深色主题下几乎看不见，统一走 surface 底 + 描边 */
@@ -267,7 +267,7 @@
 
 /* ---------- 分页：等宽数字，弱化到"页脚"层级 ---------- */
 .el-pagination {
-  --el-pagination-font-size: 12px;
+  --el-pagination-font-size: var(--dcdr-fs-sm);
   font-family: var(--dcdr-font-mono);
 }
 
@@ -308,7 +308,7 @@
   margin-right: 0;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--dcdr-border);
-  font-size: 14px;
+  font-size: var(--dcdr-fs-md);
   font-weight: 600;
 }
 

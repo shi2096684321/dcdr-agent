@@ -208,7 +208,7 @@ async function remove(c) {
 
 <style scoped>
 .nc-tip {
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   line-height: 1.7;
   color: var(--dcdr-text-2);
   background: var(--dcdr-bg-subtle);
@@ -232,20 +232,20 @@ async function remove(c) {
 
 /* 输入框空着时的"沿用已保存"提示, 避免被理解成"没有回显" */
 .nc-keep {
-  font-size: 11px;
+  font-size: var(--dcdr-fs-2xs);
   color: var(--dcdr-text-3);
   white-space: nowrap;
 }
 
 .nc-saved {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   line-height: 1.7;
   color: var(--dcdr-text-2);
 }
 .nc-saved code {
   font-family: var(--dcdr-font-mono);
-  font-size: 11px;
+  font-size: var(--dcdr-fs-2xs);
   color: var(--dcdr-accent-soft, var(--dcdr-text-1));
   word-break: break-all;
 }
@@ -259,7 +259,7 @@ async function remove(c) {
 }
 
 .nc-hint {
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   color: var(--dcdr-text-3);
 }
 
@@ -277,7 +277,7 @@ async function remove(c) {
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px dashed var(--dcdr-border);
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   line-height: 1.6;
   color: var(--dcdr-text-3);
 }

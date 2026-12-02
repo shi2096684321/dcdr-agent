@@ -305,11 +305,11 @@ defineExpose({
   border: 1px solid var(--dcdr-border); border-left: 2px solid var(--dcdr-warning);
   border-radius: var(--dcdr-radius-inner); background: var(--dcdr-surface-faint);
 }
-.plan-tag { flex: none; font-size: 11px; font-weight: 600; color: var(--dcdr-warning); }
-.plan-text { flex: 1; min-width: 180px; font-size: 11px; line-height: 1.5; color: var(--dcdr-text-2); }
+.plan-tag { flex: none; font-size: var(--dcdr-fs-xs); font-weight: 600; color: var(--dcdr-warning); }
+.plan-text { flex: 1; min-width: 180px; font-size: var(--dcdr-fs-xs); line-height: 1.5; color: var(--dcdr-text-2); }
 .plan-approve {
-  flex: none; height: 26px; padding: 0 12px; border-radius: 6px; border: none; cursor: pointer;
-  background-image: var(--dcdr-accent-grad); color: var(--dcdr-text-inverse); font-size: 12px; font-weight: 600;
+  flex: none; height: 28px; padding: 0 12px; border-radius: 6px; border: none; cursor: pointer;
+  background-image: var(--dcdr-accent-grad); color: var(--dcdr-text-inverse); font-size: var(--dcdr-fs-sm); font-weight: 600;
 }
 .plan-approve:disabled { opacity: .55; cursor: default; }
 .plan-new-btn { margin-top: 6px; }
@@ -320,7 +320,7 @@ defineExpose({
   margin: 0 0 8px; padding: 6px 12px;
   border: 1px solid var(--dcdr-border); border-left: 2px solid var(--dcdr-warning);
   border-radius: 8px; background: var(--dcdr-surface-faint);
-  font-size: 11px; line-height: 1.6; color: var(--dcdr-text-2);
+  font-size: var(--dcdr-fs-xs); line-height: 1.6; color: var(--dcdr-text-2);
 }
 
 /* 右侧多留出消息区滚动条的宽度(由 ChatView 实测写到 --chat-scrollbar-w):
@@ -337,7 +337,7 @@ defineExpose({
 .remove-file { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border-radius: 50%; border: none; background: rgba(0,0,0,0.5); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
 .remove-file svg { width: 9px; height: 9px; }
 .remove-file:hover { background: var(--dcdr-danger); }
-.file-name { font-size: 10px; color: var(--dcdr-text-3); max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.file-name { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
 
 /* 输入框: 宽度由 .input-col 决定(它与气泡列同宽), 这里不再自己收窄 */
 .input-box { width: 100%; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-card); padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--dcdr-shadow-card); transition: border-color 0.2s ease, box-shadow 0.2s ease; box-sizing: border-box; }
@@ -346,7 +346,7 @@ defineExpose({
 .input-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 /* 子组件根元素会带上本组件的 scope 属性, 这条能直接命中 .ctx-usage */
 .ctx-usage { margin-left: auto; }
-.action-btn { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; cursor: pointer; font-size: 18px; transition: 0.2s; transition-property: var(--dcdr-transition-props); color: var(--dcdr-text-2); background: var(--dcdr-bg-subtle); border: none; }
+.action-btn { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; cursor: pointer; font-size: var(--dcdr-fs-xl); transition: 0.2s; transition-property: var(--dcdr-transition-props); color: var(--dcdr-text-2); background: var(--dcdr-bg-subtle); border: none; }
 .action-btn:hover { background: var(--dcdr-accent-wash); color: var(--dcdr-accent); }
 .action-btn .ic { width: 17px; height: 17px; }
 .send-btn .ic-send { width: 15px; height: 15px; }
@@ -357,29 +357,29 @@ defineExpose({
 .pchip {
   display: inline-flex; align-items: center; gap: 4px; max-width: 220px;
   padding: 3px 4px 3px 8px; border-radius: 999px;
-  font-size: 11px; color: var(--dcdr-text-1);
+  font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-1);
   background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border);
 }
 .pchip.expert { border-color: var(--dcdr-accent-line); background: var(--dcdr-accent-wash); }
-.pchip-k { flex: none; font-size: 10px; letter-spacing: 0.3px; color: var(--dcdr-text-3); }
+.pchip-k { flex: none; font-size: var(--dcdr-fs-xs); letter-spacing: 0.02em; color: var(--dcdr-text-3); }
 .pchip-x {
   flex: none; width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%;
-  background: transparent; color: var(--dcdr-text-3); cursor: pointer; font-size: 12px; line-height: 1;
+  background: transparent; color: var(--dcdr-text-3); cursor: pointer; font-size: var(--dcdr-fs-xs); line-height: 1;
   display: inline-flex; align-items: center; justify-content: center; transition: 0.15s ease; transition-property: var(--dcdr-transition-props);
 }
 .pchip-x:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
-/* 字号跟基准（14px）对齐：输入的内容与上方消息正文必须一样大，
+/* 字号跟正文对齐：输入的内容与上方消息正文必须一样大，
    否则"我打的字"和"它显示的字"看起来像两个尺寸 */
-.input-box textarea { flex: none; width: 100%; border: none; outline: none; resize: none; font-size: 14px; line-height: 1.65; max-height: 240px; font-family: inherit; padding: 2px 2px 0; background: transparent; color: var(--dcdr-text-1); }
+.input-box textarea { flex: none; width: 100%; border: none; outline: none; resize: none; font-size: var(--dcdr-fs-md); line-height: 1.65; max-height: 240px; font-family: inherit; padding: 2px 2px 0; background: transparent; color: var(--dcdr-text-1); }
 /* 有附件预览时收窄上限: 预览区 + 超长输入框会把消息区挤没 */
 .input-box textarea.has-files { max-height: 120px; }
-.send-btn { flex: none; width: 34px; height: 34px; border: none; border-radius: var(--dcdr-radius-pill); color: #fff; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; transition: 0.25s ease; transition-property: var(--dcdr-transition-props); background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); box-shadow: var(--dcdr-glow-accent); }
+.send-btn { flex: none; width: 34px; height: 34px; border: none; border-radius: var(--dcdr-radius-pill); color: #fff; cursor: pointer; font-size: var(--dcdr-fs-lg); display: flex; align-items: center; justify-content: center; transition: 0.25s ease; transition-property: var(--dcdr-transition-props); background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); box-shadow: var(--dcdr-glow-accent); }
 .send-btn:hover:not(:disabled) { filter: brightness(1.08); }
 .send-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 /* V4.0 批 5: 流式期间的「插话」是继续, 「停止」是终止 —— 两个动作必须一眼分得开:
    插话保留强调色 + 文字, 停止用中性方框(不带发光、不带渐变) */
 .send-btn.with-label { width: auto; padding: 0 13px; gap: 5px; }
-.send-label { font-size: 12px; font-weight: 600; letter-spacing: 0.5px; }
+.send-label { font-size: var(--dcdr-fs-sm); font-weight: 600; letter-spacing: 0.5px; }
 .stop-btn {
   flex: none; width: 34px; height: 34px; border: 1px solid var(--dcdr-border);
   border-radius: var(--dcdr-radius-pill); background: var(--dcdr-bg-subtle);
@@ -389,7 +389,7 @@ defineExpose({
 .stop-btn svg { width: 13px; height: 13px; }
 .stop-btn:hover { border-color: var(--dcdr-warning); color: var(--dcdr-warning); background: color-mix(in srgb, var(--dcdr-warning) 12%, transparent); }
 
-.input-hint { text-align: center; font-size: 12px; color: var(--dcdr-text-3); margin-top: 8px; }
+.input-hint { text-align: center; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-top: 8px; }
 
 @media (max-width: 768px) {
   /* 左右内边距与 .messages 一致(14), 否则输入列会跟着整体偏移 */

@@ -353,10 +353,10 @@ onMounted(() => {
 @media (max-width: 1280px) {
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.cell-role { font-family: var(--dcdr-font-mono); font-size: 10px; color: var(--dcdr-text-2); }
+.cell-role { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-2); }
 .cell-role.admin { color: var(--dcdr-danger); }
-.cell-status { font-family: var(--dcdr-font-mono); font-size: 10px; }
+.cell-status { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); }
 .cell-status.on { color: var(--dcdr-success); }
 .cell-status.off { color: var(--dcdr-warning); }
-.cell-mono { font-family: var(--dcdr-font-mono); font-size: 11px; color: var(--dcdr-text-3); }
+.cell-mono { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 </style>

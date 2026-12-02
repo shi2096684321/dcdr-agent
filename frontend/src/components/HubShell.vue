@@ -65,7 +65,7 @@ async function select(key) {
 }
 .hub-tab {
   padding: 6px 13px;
-  font-size: 12px;
+  font-size: var(--dcdr-fs-xs);
   color: var(--dcdr-text-3);
   background: transparent;
   border: 1px solid transparent;

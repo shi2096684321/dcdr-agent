@@ -95,12 +95,12 @@ const currentIcon = computed(() => {
 }
 
 .dcdr-theme-popper .theme-opt-label {
-  font-size: 13px;
+  font-size: var(--dcdr-fs-sm);
   color: var(--dcdr-text-1);
 }
 
 .dcdr-theme-popper .theme-opt-hint {
-  font-size: 11px;
+  font-size: var(--dcdr-fs-2xs);
   color: var(--dcdr-text-3);
 }
 
