@@ -11,6 +11,9 @@
 .msg-image { max-width: 280px; max-height: 240px; border-radius: 12px; object-fit: cover; cursor: pointer; transition: 0.25s ease; transition-property: var(--dcdr-transition-props); box-shadow: var(--dcdr-shadow-sm); border: 1px solid var(--dcdr-border); }
 .msg-image:hover { transform: scale(1.02); box-shadow: var(--dcdr-shadow-sm-hover); }
 .msg-bubble.streaming { border-color: var(--dcdr-accent-wash); }
+/* UI Demo：助手正文不套卡片，用角色行 + 排版与用户气泡区分；
+   用户气泡仍是 .msg-user 下的浅蓝卡片，两边不会看成同一种消息 */
+.msg-assistant .msg-bubble { padding: 2px 0; border: 1px solid transparent; border-radius: 0; background: transparent; box-shadow: none; }
 .msg-bubble :deep(pre) { background: var(--dcdr-code-bg); color: var(--dcdr-code-fg); padding: 16px; border-radius: 10px; overflow-x: auto; margin: 10px 0; }
 /* 行内代码用正文色: 原先的 --dcdr-accent-2 是品牌第二色(紫), 与蓝色主题不搭;
    区分靠淡底 + 等宽字体, 不再靠色相, 也避免和链接色撞在一起 */

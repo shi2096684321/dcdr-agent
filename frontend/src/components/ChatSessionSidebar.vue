@@ -73,7 +73,10 @@
                  @click.stop @keyup.enter="saveRename(s.id)" @keyup.esc="cancelRename" @blur="saveRename(s.id)" />
         </template>
         <template v-else>
-          <span class="session-title" :title="s.title">{{ s.title }}</span>
+          <div class="session-main">
+            <span class="session-title" :title="s.title">{{ s.title }}</span>
+            <span class="session-time">{{ sessionTime(s.updatedAt || s.createdAt) }}</span>
+          </div>
           <!-- 操作按钮收进绝对定位的浮层：它们在正常流里会固定吃掉 ~80px 宽度，
                侧边栏只有 150px 左右，标题因此被压成"生产级回..."。悬停才浮出，
                不参与布局，标题可以占到整行宽度。 -->
@@ -180,6 +183,21 @@ function dayBucket(iso) {
   if (d.getTime() >= startOfToday) return 'today'
   if (d.getTime() >= startOfYesterday.getTime()) return 'yesterday'
   return 'earlier'
+}
+
+/** 会话项的短时间：今天显示 HH:mm，昨天显示「昨天」，更早显示 M-D */
+function sessionTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const now = new Date()
+  if (d.toDateString() === now.toDateString()) {
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  }
+  const yesterday = new Date(now)
+  yesterday.setDate(now.getDate() - 1)
+  if (d.toDateString() === yesterday.toDateString()) return '昨天'
+  return `${d.getMonth() + 1}-${d.getDate()}`
 }
 
 /** 组头折叠状态（key = workspaceId 或 'unbound'） */
@@ -306,9 +324,9 @@ function exportSession(s, format) {
 </script>
 
 <style scoped>
-.sidebar { width: 240px; flex: none; contain: layout; background: var(--dcdr-surface-glass); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-right: 1px solid var(--dcdr-border); display: flex; flex-direction: column; transition: width 0.25s ease; }
-/* 侧栏内容固定 240px 宽: 折叠过程中只裁切, 不再每帧把会话标题重新折行 */
-.sidebar > * { min-width: 240px; }
+.sidebar { width: 264px; flex: none; contain: layout; background: var(--dcdr-surface-glass); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-right: 1px solid var(--dcdr-border); display: flex; flex-direction: column; transition: width 0.25s ease; }
+/* 侧栏内容固定宽度: 折叠过程中只裁切, 不再每帧把会话标题重新折行 */
+.sidebar > * { min-width: 264px; }
 .sidebar.collapsed { width: 0; min-width: 0; border-right: none; overflow: hidden; }
 .sidebar-header { display: flex; align-items: center; gap: 8px; padding: 14px 12px 6px; }
 .sidebar-title { font-size: var(--dcdr-fs-sm); font-weight: 500; color: var(--dcdr-text-1); letter-spacing: 0.2px; }
@@ -378,7 +396,10 @@ function exportSession(s, format) {
 .session-item.active { background: var(--dcdr-accent-wash); color: var(--dcdr-text-1); font-weight: 500; border: 1px solid var(--dcdr-accent-line); }
 /* 标题最多两行：侧边栏只有 ~150px，操作按钮若在正常流里会固定吃掉 ~120px，
    长标题（如"生产级回归-会话A（改名）"）就会退化成"生产级回..."。 */
-.session-title { font-size: var(--dcdr-fs-sm); flex: 1; min-width: 0; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+.session-title { font-size: var(--dcdr-fs-sm); width: 100%; min-width: 0; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+/* 标题下方的时间：让"最近说过什么"和"什么时候说的"在同一组里，扫视时不用回到分组标题 */
+.session-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.session-time { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs); font-weight: 400; font-variant-numeric: tabular-nums; }
 /* 操作按钮：悬停才浮出，绝对定位不参与布局（见模板注释）。
    注意 pointer-events 的用法：容器**始终**不吃事件，只有悬停时按钮本身吃事件，
    否则浮层会盖住标题右半边，点标题切会话就会点不动（实测 Playwright 报 intercepts pointer events）。 */

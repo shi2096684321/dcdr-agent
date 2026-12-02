@@ -47,6 +47,32 @@
     />
 
     <div class="chat-area" :style="{ '--chat-scrollbar-w': scrollbarW + 'px' }">
+      <!-- 会话头（UI Demo）：标题 / 状态 / 模型 / 上下文开关。
+           空会话不占这一行，欢迎页仍然是整屏的；发出第一条消息后才出现 -->
+      <div v-if="currentSessionId || messages.length" class="chead">
+        <div class="chead-main">
+          <h2 class="chead-title">{{ chatTitle }}</h2>
+          <span class="chead-state" :class="{ 'is-live': streaming }">{{ streaming ? '生成中' : '就绪' }}</span>
+          <span v-if="selectedKbIds.length" class="chead-tag">知识库 {{ selectedKbIds.length }}</span>
+        </div>
+        <div class="chead-acts">
+          <span class="chead-model">{{ chatModelLabel }}</span>
+          <button
+            class="chead-icon"
+            type="button"
+            :aria-label="panelOpen ? '收起上下文' : '展开上下文'"
+            :aria-pressed="panelOpen"
+            :title="panelOpen ? '收起上下文' : '展开上下文'"
+            @click="panelOpen = !panelOpen"
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="3.6" y="4.4" width="16.8" height="15.2" rx="2.4" stroke="currentColor" stroke-width="1.7" />
+              <path d="M14.6 4.6v14.8" stroke="currentColor" stroke-width="1.7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
       <!-- 上下文警告 -->
       <div v-if="contextWarning" class="context-warning">
         <svg class="cw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5l8.2 14.5H3.8L12 4.5z"/><path d="M12 10v4M12 17h.01"/></svg>
@@ -517,6 +543,14 @@ const thinkingEffort = computed(() => {
 const sessions = ref([])
 const currentSessionId = ref(null)
 const messages = ref([])
+
+/** 会话头（UI Demo）：标题 / 状态 / 模型 / 上下文开关 —— 这些数据原本分散在侧栏与输入区 */
+const currentSession = computed(() => sessions.value.find((s) => s.id === currentSessionId.value) || null)
+const chatTitle = computed(() => currentSession.value?.title || '新对话')
+const chatModelLabel = computed(() => {
+  const m = (props.models || []).find((x) => x.name === props.currentModel)
+  return m?.label || props.currentModel || '未选择模型'
+})
 /**
  * 草稿(输入框内容)由 ChatInputBox 持有(第 15 项): 它一变化就要重渲染整棵消息列表,
  * 放在本组件里等于把拆分的收益又还回去。这里只留三个取用口。
@@ -1586,6 +1620,108 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 
 /* 聊天区域 */
 .chat-area { flex: 1; display: flex; flex-direction: column; background: transparent; position: relative; overflow: hidden; }
+
+/* 会话头（UI Demo）：比侧栏标题更靠前的一层上下文，滚动消息时不跟着走 */
+.chead {
+  flex: none;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--dcdr-border);
+  background: color-mix(in srgb, var(--dcdr-surface) 72%, transparent);
+}
+.chead-main { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.chead-title {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  font-size: var(--dcdr-fs-lg);
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--dcdr-text-1);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chead-state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid var(--dcdr-border);
+  border-radius: var(--dcdr-radius-pill);
+  background: var(--dcdr-surface-faint);
+  color: var(--dcdr-text-3);
+  font-size: var(--dcdr-fs-2xs);
+  white-space: nowrap;
+}
+.chead-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--dcdr-text-3); }
+.chead-state.is-live {
+  color: var(--dcdr-accent-soft);
+  border-color: var(--dcdr-accent-line);
+  background: var(--dcdr-accent-wash);
+}
+.chead-state.is-live::before { background: var(--dcdr-accent); box-shadow: 0 0 0 3px var(--dcdr-accent-wash); }
+.chead-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid var(--dcdr-border);
+  border-radius: var(--dcdr-radius-pill);
+  color: var(--dcdr-text-2);
+  font-size: var(--dcdr-fs-2xs);
+  white-space: nowrap;
+}
+.chead-acts { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.chead-model {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--dcdr-border);
+  border-radius: var(--dcdr-radius-pill);
+  background: var(--dcdr-bg-subtle);
+  color: var(--dcdr-text-3);
+  font-family: var(--dcdr-font-mono);
+  font-size: var(--dcdr-fs-2xs);
+  white-space: nowrap;
+}
+.chead-icon {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dcdr-text-3);
+  cursor: pointer;
+  transition: background var(--dcdr-dur) var(--dcdr-ease), color var(--dcdr-dur) var(--dcdr-ease);
+}
+.chead-icon:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
+.chead-icon svg { width: 16px; height: 16px; }
+
+@media (max-width: 1240px) {
+  /* 右侧面板在这个断点以下整体隐藏，头部的开关留着只会点了没反应 */
+  .chead-icon { display: none; }
+}
+
+@media (max-width: 1100px) {
+  .chead-model { display: none; }
+}
+
+@media (max-width: 768px) {
+  .chead { padding: 0 14px; gap: 8px; }
+  .chead-tag { display: none; }
+  .chead-title { max-width: 52vw; }
+}
 /* min-height: 0 让消息区能在 flex 布局里真正收缩: 输入框长高时该被压缩的是消息区(它自己会滚动),
    而不是输入区 —— 否则长输入会被父容器的 overflow:hidden 直接裁掉 */
 .messages-wrap { position: relative; flex: 1 1 0; min-height: 0; display: flex; }
