@@ -1709,7 +1709,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
   max-width: none;
   font-size: var(--dcdr-fs-lg);
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.3;
   color: var(--dcdr-text-1);
   overflow: hidden;
   white-space: nowrap;

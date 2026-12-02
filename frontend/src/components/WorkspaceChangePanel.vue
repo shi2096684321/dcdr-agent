@@ -514,7 +514,7 @@ defineExpose({ refresh: load })
   padding: 16px 18px 12px; border-bottom: 1px solid var(--dcdr-border);
 }
 .wc-head-text { flex: 1; min-width: 0; }
-.wc-head h3 { margin: 0; font-size: var(--dcdr-fs-md); font-weight: 600; color: var(--dcdr-text-1); }
+.wc-head h3 { margin: 0; font-size: var(--dcdr-fs-lg); font-weight: 600; line-height: 1.3; color: var(--dcdr-text-1); }
 .wc-sub { margin: 4px 0 0; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); }
 .wc-close {
   border: none; background: transparent; color: var(--dcdr-text-3);

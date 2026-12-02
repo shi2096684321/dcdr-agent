@@ -486,7 +486,7 @@ onMounted(() => {
 
 <style scoped>
 /* flex:1 + overflow-y:auto: 根容器自行滚动(父级 .app-main 为 overflow:hidden, 不加则内容超高被裁剪无法下滑) */
-.memory-mode { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 18px 24px 20px; }
+.memory-mode { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: var(--dcdr-space-6) var(--dcdr-space-8) var(--dcdr-space-7); }
 .subtitle { margin: 0; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); line-height: 1.6; }
 /* 与知识库的选用指引: 常驻可见, 但只做一行小字, 不再用色块强调 —— 它解释的是边界, 不是告警 */
 .scope-tip { margin: 5px 0 0; padding: 0; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); background: none; line-height: 1.6; }

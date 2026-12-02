@@ -921,11 +921,11 @@ usePolling(() => { if (hasRunning.value) return refreshWhileRunning() }, 3000, {
 .next-run { }
 .empty-tip { text-align: center; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); padding: 40px 12px; line-height: 1.8; }
 
-.task-main { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--dcdr-surface); padding: 12px 20px 20px; }
-.task-toolbar { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid var(--dcdr-border); }
-.task-toolbar-left { display: flex; align-items: center; gap: 8px; }
-.task-toolbar-left h2 { margin: 0; font-size: var(--dcdr-fs-md); font-weight: 600; }
-.task-toolbar-right { display: flex; gap: 8px; }
+.task-main { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--dcdr-surface); padding: var(--dcdr-space-4) var(--dcdr-space-7) var(--dcdr-space-7); }
+.task-toolbar { display: flex; align-items: center; justify-content: space-between; padding-bottom: var(--dcdr-space-4); border-bottom: 1px solid var(--dcdr-border); }
+.task-toolbar-left { display: flex; align-items: center; gap: var(--dcdr-space-2); }
+.task-toolbar-left h2 { margin: 0; font-size: var(--dcdr-fs-lg); font-weight: 600; line-height: 1.3; }
+.task-toolbar-right { display: flex; gap: var(--dcdr-space-2); }
 
 .task-detail { padding: 16px 0; }
 .detail-row { display: flex; padding: 10px 0; border-bottom: 1px dashed var(--dcdr-border); }

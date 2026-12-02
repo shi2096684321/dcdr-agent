@@ -6,7 +6,7 @@
   <!-- show-after 300ms: 鼠标划过模型列表时不要一路弹卡片, 停一下才展开;
        hide-after 160ms 留一点容错, 从模型名移到卡片上时不会闪断。 -->
   <el-popover trigger="hover" placement="left" :width="272" :show-after="300" :hide-after="160"
-              :teleported="true" popper-class="model-detail-popper"
+              :disabled="disabled" :teleported="true" popper-class="model-detail-popper"
               :fallback-placements="['right', 'top', 'bottom']">
     <template #reference>
       <slot />
@@ -69,7 +69,13 @@ import { contextLadder, formatWindow, modelIntro } from '@/utils/modelMeta'
 
 const props = defineProps({
   /** /api/models 返回的单个模型项（含 reasoningEfforts / maxInputTokens / capabilities） */
-  model: { type: Object, required: true }
+  model: { type: Object, required: true },
+  /**
+   * 禁用悬浮卡片（= 立刻关闭，不只是不再响应悬停）。
+   * <p>由 ModelPicker 在下拉收起时置 true：那时参照元素已被隐藏、尺寸归零，卡片若还开着
+   * 会被定位到视口左上角并停到 hide-after 到点，看着就是"切换模型时左上角闪一下"。
+   */
+  disabled: { type: Boolean, default: false }
 })
 
 // 厂商档位 → 中文；不认识的取值原样显示（新厂商加档位不需要改这里）

@@ -346,7 +346,7 @@ onMounted(() => {
 /* 页签的胶囊样式已在 styles/element.css 统一收口，这里只留页面自己的内外边距 */
 .admin-tabs :deep(.el-tabs__header) { margin: 0; padding: 0 24px; }
 .admin-tabs :deep(.el-tabs__item) { margin: 10px 0; }
-.admin-tabs :deep(.el-tabs__content) { padding: 18px 24px 24px; }
+.admin-tabs :deep(.el-tabs__content) { padding: var(--dcdr-space-6) var(--dcdr-space-8) var(--dcdr-space-8); }
 .toolbar { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
 .stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 

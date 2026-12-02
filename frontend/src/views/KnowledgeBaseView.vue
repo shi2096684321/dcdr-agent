@@ -885,7 +885,7 @@ onMounted(() => {
 /* 概览条（UI Demo）：夹在标题与文档表之间，扫一眼就知道这个库现在什么状态 */
 .kb-stats { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 14px 24px 0; }
 .kb-toolbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.kb-title { font-size: var(--dcdr-fs-xl); font-weight: 600; color: var(--dcdr-text-1); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }
+.kb-title { font-size: var(--dcdr-fs-lg); font-weight: 600; line-height: 1.3; color: var(--dcdr-text-1); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }
 .kb-desc-full { flex: 1; min-width: 0; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upload-btn .ic { width: 15px; height: 15px; }
 .upload-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 16px; border-radius: var(--dcdr-radius-inner); color: #fff; font-size: var(--dcdr-fs-sm); cursor: pointer; user-select: none; transition: 0.25s; transition-property: var(--dcdr-transition-props); box-shadow: 0 3px 10px var(--dcdr-accent-line); }

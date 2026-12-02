@@ -1,6 +1,6 @@
 <template>
   <div class="monitor-mode">
-    <PageHeader block title="监控与成本"
+    <PageHeader title="监控与成本"
                 subtitle="工作流执行监控 / LLM token 成本统计 / 配额使用情况 / 回答反馈" />
 
     <div class="toolbar">
@@ -138,7 +138,7 @@
         <StatCard label="失败总数" :tone="(llm?.totalErrors || 0) > 0 ? 'danger' : 'default'">{{ llm ? llm.totalErrors : '-' }}</StatCard>
         <StatCard label="总体失败率" :tone="(llm?.overallErrorRate || 0) > 0.05 ? 'danger' : 'default'">{{ llm ? (llm.overallErrorRate * 100).toFixed(1) + '%' : '-' }}</StatCard>
       </div>
-      <el-table :data="llmRows" size="small" style="margin-top: 12px">
+      <el-table :data="llmRows" size="small" style="margin-top: var(--dcdr-space-4)">
         <el-table-column prop="provider" label="模型" min-width="150">
           <template #default="{ row }">
             <span :title="row.provider">{{ modelLabel(row.provider) }}</span>
@@ -326,7 +326,7 @@
         <StatCard label="好评率" :tone="stats && stats.total > 0 && stats.satisfaction < 0.8 ? 'warn' : 'default'">{{ stats ? (stats.satisfaction * 100).toFixed(1) + '%' : '-' }}</StatCard>
       </div>
 
-      <div class="charts" style="margin-top: 16px">
+      <div class="charts" style="margin-top: var(--dcdr-space-6)">
         <!-- 按天反馈趋势 (绿=点赞 / 红=点踩) -->
         <div>
           <div class="c-sub">按天反馈趋势</div>
@@ -359,7 +359,7 @@
         </div>
       </div>
 
-      <div class="c-sub" style="margin-top: 16px">按模型好评率</div>
+      <div class="c-sub" style="margin-top: var(--dcdr-space-6)">按模型好评率</div>
       <el-table :data="stats?.modelStats || []" size="small">
         <el-table-column prop="model" label="模型" min-width="170">
           <template #default="{ row }">{{ modelLabel(row.model) }}</template>
@@ -434,7 +434,7 @@
       <el-pagination v-if="(fbList?.totalElements || 0) > 0" small background
                      layout="prev, pager, next, total" :total="fbList.totalElements"
                      :page-size="fbPageSize" :current-page="fbPage + 1" @current-change="onFbPage"
-                     style="margin-top: 12px; justify-content: center" />
+                     style="margin-top: var(--dcdr-space-4); justify-content: center" />
     </div>
     </template>
       </el-tab-pane>
@@ -685,19 +685,18 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.monitor-mode { flex: 1; overflow-y: auto; padding: 24px 28px; background: var(--dcdr-bg-subtle); display: flex; flex-direction: column; gap: 16px; }
-.subtitle { margin: 0; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); line-height: 1.6; }
-/* 本页用 gap 排版，页头不再自带下边距，否则叠成 30px */
+.monitor-mode { flex: 1; overflow-y: auto; padding: var(--dcdr-space-7) var(--dcdr-space-8); background: var(--dcdr-bg-subtle); display: flex; flex-direction: column; gap: var(--dcdr-space-5); }
+/* 本页用 gap 排版，页头不再自带下边距，否则与 flex gap 叠加成双倍间距 */
 .monitor-mode > .ph { margin-bottom: 0; }
-.toolbar { display: flex; align-items: center; gap: 10px; }
+.toolbar { display: flex; align-items: center; gap: var(--dcdr-space-3); }
 
-.quota-card { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px; padding: 16px 20px; }
-.quota-title { font-weight: 600; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
-.quota-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-.q-label { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2); margin-bottom: 4px; }
-.q-text { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin-top: 4px; }
+.quota-card { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px; padding: var(--dcdr-space-6) var(--dcdr-space-7); }
+.quota-title { font-weight: 600; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); margin-bottom: var(--dcdr-space-4); display: flex; align-items: center; gap: var(--dcdr-space-2); }
+.quota-bars { display: grid; grid-template-columns: 1fr 1fr; gap: var(--dcdr-space-8); }
+.q-label { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-2); margin-bottom: var(--dcdr-space-1); }
+.q-text { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); margin-top: var(--dcdr-space-1); }
 
-.stat-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.stat-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--dcdr-space-5); }
 
 /* 窄屏：统计卡 4 → 2 列，图表上下堆叠；否则数字被压到换行 */
 @media (max-width: 1280px) {
@@ -705,17 +704,17 @@ onMounted(() => {
 }
 /* 卡片外观在 StatCard 里，这里只管排布 */
 
-.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--dcdr-space-6); }
 
 @media (max-width: 1280px) {
   .charts { grid-template-columns: 1fr; }
 }
-.chart-card { background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); padding: 16px 18px; }
-.c-title { font-weight: 600; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); margin-bottom: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.c-sub { font-size: var(--dcdr-fs-sm); font-weight: 600; color: var(--dcdr-text-2); margin-bottom: 10px; }
+.chart-card { background: var(--dcdr-surface-faint); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); padding: var(--dcdr-space-6); }
+.c-title { font-weight: 600; font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); margin-bottom: var(--dcdr-space-4); display: flex; align-items: center; gap: var(--dcdr-space-3); flex-wrap: wrap; }
+.c-sub { font-size: var(--dcdr-fs-sm); font-weight: 600; color: var(--dcdr-text-2); margin-bottom: var(--dcdr-space-3); }
 .c-hint { font-weight: 400; font-size: var(--dcdr-fs-xs); color: #a0a6b5; }
-.bar-chart { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; }
-.bar-row { display: flex; align-items: center; gap: 8px; }
+.bar-chart { display: flex; flex-direction: column; gap: var(--dcdr-space-2); max-height: 280px; overflow-y: auto; }
+.bar-row { display: flex; align-items: center; gap: var(--dcdr-space-2); }
 .bar-date { width: 52px; font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); text-align: right; flex-shrink: 0; }
 .bar-date.model { width: 140px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-track { flex: 1; display: flex; height: 8px; background: var(--dcdr-bg-subtle); border-radius: 6px; overflow: hidden; }
@@ -727,31 +726,31 @@ onMounted(() => {
 /* ===== V3.1 F-48 回答反馈看板 ===== */
 .bar-fill.up { background: linear-gradient(90deg, var(--dcdr-success), #95d475); border-radius: 6px 0 0 6px; }
 .bar-fill.down { background: linear-gradient(90deg, var(--dcdr-danger), #f89898); border-radius: 0 6px 6px 0; }
-.reason-list { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; }
-.reason-row { display: flex; align-items: center; gap: 8px; }
+.reason-list { display: flex; flex-direction: column; gap: var(--dcdr-space-2); max-height: 280px; overflow-y: auto; }
+.reason-row { display: flex; align-items: center; gap: var(--dcdr-space-2); }
 .reason-label { width: 96px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); text-align: right; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reason-track { flex: 1; height: 12px; background: var(--dcdr-bg-subtle); border-radius: 6px; overflow: hidden; }
 .reason-fill { height: 100%; background: linear-gradient(90deg, var(--dcdr-warning), #f3b45f); border-radius: 6px; }
 .reason-count { width: 40px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); flex-shrink: 0; }
 .fb-bad { color: var(--dcdr-danger); font-weight: 600; }
-.fb-tag { margin-right: 4px; margin-bottom: 2px; }
+.fb-tag { margin-right: var(--dcdr-space-1); margin-bottom: 2px; }
 .fb-comment { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-2); word-break: break-word; }
 .fb-dim { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 
 /* ===== V3.1 F-44.2 成本分析页签 ===== */
 /* 胶囊页签已在 styles/element.css 全站收口，这里只调本页的间距 */
-.monitor-tabs { margin-top: 4px; }
+.monitor-tabs { margin-top: var(--dcdr-space-1); }
 /* 首屏骨架: 与真实内容同列宽, 上下留出与 .charts 一致的间距 */
-.monitor-tabs :deep(.skeleton) { margin-bottom: 14px; }
-.sk-chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.monitor-tabs :deep(.skeleton) { margin-bottom: var(--dcdr-space-5); }
+.sk-chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--dcdr-space-6); }
 /* 骨架里的「卡片容器」: 与 .quota-card / .chart-card 同一形, 表格不裸露在页面底色上 */
-.sk-panel { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px; padding: 16px 18px; }
+.sk-panel { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px; padding: var(--dcdr-space-6); }
 .monitor-tabs :deep(.el-tabs__header) { margin: 0; }
 .monitor-tabs :deep(.el-tabs__item) { margin: 6px 0; }
-.monitor-tabs :deep(.el-tabs__content) { padding-top: 14px; }
+.monitor-tabs :deep(.el-tabs__content) { padding-top: var(--dcdr-space-5); }
 .cost-hint { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 /* el-date-picker 的根节点自带 flex:1, 放在 flex 工具栏里会无视 style="width:250px" 拉满整行 */
 .monitor-tabs :deep(.el-range-editor.el-input__wrapper) { flex: 0 0 250px; }
-.cost-alert { margin-top: 4px; }
+.cost-alert { margin-top: var(--dcdr-space-1); }
 .bar-money { width: 92px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); text-align: right; flex-shrink: 0; }
 </style>

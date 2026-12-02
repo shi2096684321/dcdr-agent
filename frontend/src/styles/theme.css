@@ -45,6 +45,19 @@
   --dcdr-fs-3xl: 22px;   /* 紧凑指标数字、markdown h1 */
   --dcdr-fs-4xl: 26px;   /* 统计卡大数、页面主标题 */
 
+  /* 间距阶梯：与字号阶梯同一口径，全站留白只用这 9 档。
+     收敛前三个 Hub 的 tab 页各写各的根 padding（18/20/24/28px 混用），切换页签时内容会横向跳动；
+     令牌只约束"留白"，不约束布局结构 —— 两栏工作区与列表页的滚动仍需各自处理。 */
+  --dcdr-space-1: 4px;   /* 徽标内边距、紧凑元素 */
+  --dcdr-space-2: 8px;   /* 按钮组内部 gap */
+  --dcdr-space-3: 10px;  /* 筛选 toolbar 内 gap */
+  --dcdr-space-4: 12px;  /* 分区之间、紧凑容器上下 */
+  --dcdr-space-5: 14px;  /* 页头/分区标题与内容之间 */
+  --dcdr-space-6: 16px;  /* 卡片内边距、常规分区 */
+  --dcdr-space-7: 20px;  /* Hub 内容区水平内边距（两栏页） */
+  --dcdr-space-8: 24px;  /* Hub 内容区水平内边距（列表页） */
+  --dcdr-space-9: 28px;  /* 宽松内边距（少用，宽屏弹层） */
+
   --dcdr-header-h: 64px;
   --dcdr-rail-w: 64px;
 

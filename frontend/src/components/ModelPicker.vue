@@ -7,7 +7,7 @@
     <!-- fit-input-width=false: 触发区只有 172px, 而模型名常带日期后缀 + 类型徽章,
          下拉面板跟触发器同宽会把选项撑成省略号; 让面板按内容展开 -->
     <el-select :model-value="model" placeholder="选择模型" class="model-select"
-               :fit-input-width="false" @change="onModelChange">
+               :fit-input-width="false" @change="onModelChange" @visible-change="onDropdownVisible">
       <!-- 收起状态也带模型图标: 与下拉项一致, 一眼看出当前在跟哪个厂商的模型对话 -->
       <template #prefix>
         <span v-if="currentIcon" class="model-logo trigger-logo" aria-hidden="true" v-html="currentIcon" />
@@ -17,7 +17,7 @@
           <!-- 不再挂「对话」徽章: 分组标题已经写了「内置模型」, 徽章是重复信息, 还会和文字基线打架 -->
           <span class="model-opt-row">
             <!-- 悬停这一行看模型详情（简介 / 思考强度 / 上下文大小）；右侧不再挂三格强度图标 -->
-            <ModelDetailPopover :model="m">
+            <ModelDetailPopover :model="m" :disabled="!dropdownOpen">
               <span class="model-opt">
                 <span v-if="iconOf(m)" class="model-logo" aria-hidden="true" v-html="iconOf(m)" />
                 <span class="model-label">{{ m.label }}</span>
@@ -34,7 +34,7 @@
                分组标题已写明「我的自定义模型」, 不再挂「自定义」徽章。
                行内编辑图标已去掉: 编辑入口统一留在「管理自定义模型」弹窗, 行上只保留模型名作为悬浮点 -->
           <span class="model-opt-row">
-            <ModelDetailPopover :model="m">
+            <ModelDetailPopover :model="m" :disabled="!dropdownOpen">
               <span class="model-opt">
                 <span v-if="iconOf(m)" class="model-logo" aria-hidden="true" v-html="iconOf(m)" />
                 <span class="model-label">{{ m.label }}</span>
@@ -150,6 +150,17 @@ const MANAGE_MODELS = '__manage_models__'
 function onRootBlur(e) {
   const next = e.relatedTarget
   if (next instanceof Element && next.closest('.model-detail-popper')) e.stopPropagation()
+}
+
+/**
+ * 下拉是否展开。只用来给行的详情卡片做开关。
+ * <p>为什么需要：卡片是 teleport 到 body 的浮层，选择模型时下拉一收起，它的参照元素被
+ * display:none 掉、尺寸归零，浮动定位会把卡片重算到视口 (0,0)；而卡片本身要等 hide-after
+ * 160ms 才关 —— 表现就是"切换模型时左上角闪一下"。下关闭的同一帧把卡片禁用，这个中间态不存在。
+ */
+const dropdownOpen = ref(false)
+function onDropdownVisible(visible) {
+  dropdownOpen.value = visible
 }
 
 const isCustom = (m) => typeof m.name === 'string' && m.name.startsWith('custom:')

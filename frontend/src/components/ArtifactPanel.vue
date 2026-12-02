@@ -259,7 +259,7 @@ defineExpose({
   border-bottom: 1px solid var(--dcdr-border);
 }
 
-.ap-head h3 { margin: 0; font-size: var(--dcdr-fs-md); font-weight: 500; }
+.ap-head h3 { margin: 0; font-size: var(--dcdr-fs-lg); font-weight: 600; line-height: 1.3; }
 .ap-sub { margin: 2px 0 0; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
 
 .ap-x {

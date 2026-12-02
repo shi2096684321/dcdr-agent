@@ -1,13 +1,11 @@
 <template>
   <div class="web-health">
-    <!-- 工具栏 -->
-    <div class="wh-toolbar">
-      <div class="wh-title">
-        <span class="wh-h1">联网健康度</span>
+    <!-- 页头: 与运维台其他 tab 共用 PageHeader, 避免标题字号/行高各自为政 -->
+    <PageHeader title="联网健康度" subtitle="联网搜索与抓取的可观测性 —— 看真实流量是否在漂移">
+      <template #title-suffix>
         <el-tag size="small" type="info">仅管理员</el-tag>
-        <span class="wh-sub">联网搜索与抓取的可观测性 —— 看真实流量是否在漂移</span>
-      </div>
-      <div class="wh-actions">
+      </template>
+      <template #actions>
         <el-radio-group v-model="days" size="default" @change="load">
           <el-radio-button :value="7">近 7 天</el-radio-button>
           <el-radio-button :value="30">近 30 天</el-radio-button>
@@ -15,8 +13,8 @@
           <el-radio-button :value="180">近 180 天</el-radio-button>
         </el-radio-group>
         <el-button :loading="loading" @click="load">刷新</el-button>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
     <el-alert
       v-if="data?.truncated"
@@ -262,6 +260,7 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { getWebHealth, getWebUsage } from '@/api'
+import PageHeader from '@/components/PageHeader.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
@@ -439,16 +438,11 @@ watch(days, () => {
 </script>
 
 <style scoped>
-.web-health { flex: 1; overflow-y: auto; padding: 20px 24px; background: var(--dcdr-bg-subtle); }
-.wh-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-.wh-title { display: flex; align-items: center; gap: 10px; }
-.wh-h1 { font-size: var(--dcdr-fs-xl); font-weight: 600; color: var(--dcdr-text-1); }
-.wh-sub { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
-.wh-actions { display: flex; align-items: center; gap: 12px; }
-.wh-body { display: flex; flex-direction: column; gap: 16px; }
+.web-health { flex: 1; overflow-y: auto; padding: var(--dcdr-space-7) var(--dcdr-space-8); background: var(--dcdr-bg-subtle); }
+.wh-body { display: flex; flex-direction: column; gap: var(--dcdr-space-6); }
 
 /* KPI 卡片: 与检索健康度保持同一视觉语言 */
-.wh-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.wh-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--dcdr-space-4); }
 .stat-card {
   background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px;
   padding: 16px; text-align: center; transition: border-color 0.2s;

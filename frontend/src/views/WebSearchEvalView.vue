@@ -342,10 +342,10 @@ onBeforeUnmount(stopPoll)
 
 <style scoped>
 /* 两栏: 左固定宽度放历史, 右侧滚动看明细。只有右侧滚, 是因为左侧是"选哪份"的索引 */
-.wse { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 18px 24px 16px; }
+.wse { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: var(--dcdr-space-7) var(--dcdr-space-8); }
 
 
-.wse-body { flex: 1; display: flex; gap: 14px; min-height: 0; }
+.wse-body { flex: 1; display: flex; gap: var(--dcdr-space-5); min-height: 0; }
 
 .wse-side { width: 232px; flex: none; display: flex; flex-direction: column; overflow-y: auto;
   border: 1px solid var(--dcdr-border); border-radius: 8px; background: var(--dcdr-bg-subtle); }

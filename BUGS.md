@@ -1056,3 +1056,21 @@ SELECT session_id, seq, created_at FROM messages
   - 跨会话共享的 UI 状态，其 key 必须含会话维度 —— 否则"看起来是同一个文件"。产物 id 本身不含会话，
     所以状态不能只按 id 存。
   - "一轮"不等于"一条消息"：凡是按轮次聚合的东西，都要以"最后一条 user 之后的所有消息"为界。
+
+---
+
+### [前端] 切换模型时左上角闪一下浮层（2026-12-02）
+
+- **状态**：✅ 已修复（本轮提交）
+- **现象**：在输入区的模型下拉里点选一个模型，下拉收起的一瞬间，屏幕左上角会闪一下一块卡片状浮层。
+- **根因**：下拉项上的「模型详情」卡片是 `el-popover` + `teleported` 到 body 的浮层。选中模型时下拉被
+  `display:none`，卡片的参照元素跟着不可见 —— 参照矩形变成 `0×0`，`@floating-ui` 的 ResizeObserver
+  触发重算，把 272px 宽的卡片定位到视口 `(0,0)`；而卡片本身还要等 `hide-after` 160ms 才关
+  （`ModelDetailPopover.vue` 的 `:hide-after="160"`），这 160ms 就是"闪一下"。
+- **修复**：`ModelPicker` 监听 `el-select` 的 `visible-change`，下关的同一帧把 `:disabled` 传给卡片；
+  `el-tooltip` 对 `disabled` 的语义是"置 true 立即关闭"（`element-plus` 的 tooltip watch），
+  浮层不再出现"参照元素已隐藏但卡片仍可见"的中间态。
+- **防复发**：teleport 到 body 的浮层，不能指望 `mouseleave` + `hide-after` 自己收 —— 宿主容器一隐藏
+  （下拉收起、tab 切走、面板折叠）就要主动关闭。自查口径：**浮层会不会在参照元素不可见时仍处于打开态**。
+  这个问题只在"边悬停边点击"时复现，纯键盘选择看不到，所以容易漏。
+

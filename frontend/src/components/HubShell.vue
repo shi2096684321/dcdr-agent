@@ -78,9 +78,12 @@ function focusSibling(step) {
   border-bottom: 1px solid var(--dcdr-border);
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
+/* 字号与选中态都对齐 styles/element.css 的 .el-tabs__item:
+   运维区顶上是这排二级页签、页内还有一层 el-tabs, 两处字形不同肉眼很明显。
+   选中态只靠底色/文字色区分, 不再单独加粗, 否则切换时字宽会跳。 */
 .hub-tab {
   padding: 6px 13px;
-  font-size: var(--dcdr-fs-xs);
+  font-size: var(--dcdr-fs-sm);
   color: var(--dcdr-text-3);
   background: transparent;
   border: 1px solid transparent;
@@ -94,7 +97,6 @@ function focusSibling(step) {
   background: var(--dcdr-accent-wash);
   border-color: rgba(46, 167, 255, 0.45);
   color: var(--dcdr-accent-soft);
-  font-weight: 500;
 }
 
 /* 子页要在这里"填满并自己滚": overflow:hidden + min-height:0 缺一个, 长列表就会把外层撑开 */

@@ -1,17 +1,16 @@
 <template>
   <div class="mkt-view">
-    <div class="page-header">
-      <div class="ph-left">
-        <h2>技能市场</h2>
+    <PageHeader title="技能市场" block>
+      <template #subtitle>
         <p class="sub">
           来自 SkillHub 的公开技能库：可搜索、查看第三方安全扫描结论，并把技能连同它的
           <b>来源页</b>一起引入到本地 —— 正文从来源页复制即可。
         </p>
-      </div>
-      <div class="ph-actions">
+      </template>
+      <template #actions>
         <el-button @click="$emit('go-manage')">我的技能</el-button>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
     <!-- 未启用 / 上游异常 -->
     <template v-if="!statusLoading && !enabled">
@@ -292,6 +291,7 @@ import {
   getSkillMarketStatus, getSkillMarketCategories, getSkillMarketSorts, getSkillMarketSkills,
   searchSkillMarket, getSkillMarketDetail, installSkillFromMarket, extractMessage
 } from '@/api'
+import PageHeader from '@/components/PageHeader.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
@@ -486,11 +486,8 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.mkt-view { flex: 1; overflow-y: auto; padding: 20px 24px; background: var(--dcdr-bg-subtle); }
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
-.ph-left h2 { margin: 0 0 4px; font-size: var(--dcdr-fs-md); font-weight: 600; }
-.ph-left .sub { margin: 0; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); line-height: 1.6; max-width: 760px; }
-.ph-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.mkt-view { flex: 1; overflow-y: auto; padding: var(--dcdr-space-7) var(--dcdr-space-8); background: var(--dcdr-bg-subtle); }
+.sub { margin: 0; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); line-height: 1.6; max-width: 760px; }
 
 .cfg-card { background: var(--dcdr-surface); border-radius: 8px; padding: 16px 18px; margin-top: 12px; }
 .cfg-title { font-weight: 500; margin-bottom: 8px; }
@@ -501,10 +498,10 @@ onMounted(async () => {
 .card-src { display: block; margin-top: 8px; font-size: var(--dcdr-fs-xs); color: var(--dcdr-accent); text-decoration: none; }
 .card-src:hover { text-decoration: underline; }
 
-.usage-note { margin-bottom: 14px; }
+.usage-note { margin-bottom: var(--dcdr-space-5); }
 .un-list { margin: 6px 0 0; padding-left: 18px; line-height: 1.8; }
 
-.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+.toolbar { display: flex; align-items: center; gap: var(--dcdr-space-3); margin-bottom: var(--dcdr-space-5); flex-wrap: wrap; }
 .toolbar .count { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); margin-left: auto; }
 .sort-hint { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-xs); line-height: 1.6; margin: 0 0 14px; }
 

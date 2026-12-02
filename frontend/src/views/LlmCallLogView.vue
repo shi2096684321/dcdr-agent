@@ -249,12 +249,10 @@ onMounted(() => {
 <style scoped>
 /* 根容器改为"页头 + 指标条 + 列表 + 分页"四段竖排, 只有列表滚: 分页器因此始终贴在底部可见,
    不会因为列表有 20 行(或展开了几条)就要一直滚到最下面才找得到 */
-.llm-log-mode { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 18px 24px 16px; }
+.llm-log-mode { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: var(--dcdr-space-7) var(--dcdr-space-8); }
 
-/* ===== 页头 ===== */
-.log-toolbar { flex: none; display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
 /* ===== 指标条：卡片样式在 StatCard 里，这里只管排布 ===== */
-.metric-row { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.metric-row { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--dcdr-space-3); margin-bottom: var(--dcdr-space-5); }
 
 /* 窄屏：五个指标卡降成三列 / 两列，数字不至于被压成「1…」 */
 @media (max-width: 1320px) {

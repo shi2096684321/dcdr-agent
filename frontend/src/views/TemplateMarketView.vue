@@ -1,9 +1,10 @@
 <template>
   <div class="market-mode">
-    <div class="market-header">
-      <h2>专家市场</h2>
-      <p class="subtitle">发现并克隆他人分享的专家与工作流模板; 也可以把自己的模板分享给所有人 (V3.0-beta F-35)</p>
-    </div>
+    <PageHeader title="专家市场" block>
+      <template #subtitle>
+        <p class="sub">发现并克隆他人分享的专家与工作流模板; 也可以把自己的模板分享给所有人 (V3.0-beta F-35)</p>
+      </template>
+    </PageHeader>
 
     <div class="toolbar">
       <el-select v-model="filters.type" size="small" style="width:120px" @change="reload">
@@ -122,6 +123,7 @@ import {
   rateMarketTemplate, unshareMarketTemplate,
   getAgents, getWorkflows, extractMessage
 } from '@/api'
+import PageHeader from '@/components/PageHeader.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
@@ -242,11 +244,10 @@ onMounted(() => { load() })
 </script>
 
 <style scoped>
-.market-mode { flex: 1; overflow-y: auto; padding: 24px 28px; background: var(--dcdr-bg-subtle); }
-.market-header h2 { margin: 0 0 3px; font-size: var(--dcdr-fs-md); font-weight: 600; color: var(--dcdr-text-1); }
-.subtitle { margin: 0 0 14px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); line-height: 1.6; }
-.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
-.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; min-height: 200px; }
+.market-mode { flex: 1; overflow-y: auto; padding: var(--dcdr-space-7) var(--dcdr-space-8); background: var(--dcdr-bg-subtle); }
+.sub { margin: 0; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); line-height: 1.6; }
+.toolbar { display: flex; align-items: center; gap: var(--dcdr-space-3); margin-bottom: var(--dcdr-space-5); }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--dcdr-space-5); min-height: 200px; }
 .tpl-card { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 10px; padding: 14px 16px;
   display: flex; flex-direction: column; gap: 8px; transition: box-shadow 0.2s; }
 .tpl-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.08); }

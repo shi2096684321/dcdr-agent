@@ -197,11 +197,11 @@ function shortId(id) {
 
 <style scoped>
 /* 与调用链页同一布局: 页头 + 指标条 + 列表 + 分页四段竖排, 只有列表滚 */
-.cc-mode { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 18px 24px 16px; }
+.cc-mode { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: var(--dcdr-space-7) var(--dcdr-space-8); }
 
 /* 指标条：卡片本身由 StatCard 提供，这里只管排布 */
 .metric-row {
-  flex: none; display: flex; gap: 10px; margin-bottom: 12px;
+  flex: none; display: flex; gap: var(--dcdr-space-3); margin-bottom: var(--dcdr-space-5);
 }
 .metric-row > * { flex: 1; }
 

@@ -439,18 +439,18 @@ watch(() => props.initialSessionId, async (sid) => {
 
 .tc-main { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--dcdr-surface); min-width: 0; }
 .tc-toolbar {
-  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 12px 20px; border-bottom: 1px solid var(--dcdr-border);
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--dcdr-space-4);
+  padding: var(--dcdr-space-4) var(--dcdr-space-7); border-bottom: 1px solid var(--dcdr-border);
 }
-.tc-toolbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tc-toolbar-left { display: flex; align-items: center; gap: var(--dcdr-space-2); min-width: 0; }
 .tc-toolbar-left h2 {
-  font-size: var(--dcdr-fs-md); font-weight: 600; color: var(--dcdr-text-1); margin: 0;
+  font-size: var(--dcdr-fs-lg); font-weight: 600; line-height: 1.3; color: var(--dcdr-text-1); margin: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 460px;
 }
 .owner, .created { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); white-space: nowrap; }
-.tc-toolbar-right { display: flex; gap: 8px; flex-shrink: 0; }
+.tc-toolbar-right { display: flex; gap: var(--dcdr-space-2); flex-shrink: 0; }
 
-.tc-messages { flex: 1; overflow-y: auto; padding: 16px 20px 40px; min-height: 0; }
+.tc-messages { flex: 1; overflow-y: auto; padding: var(--dcdr-space-6) var(--dcdr-space-7) 40px; min-height: 0; }
 .msg-empty { text-align: center; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); padding: 40px 0; }
 
 /* 执行中占位: 尺寸与 MessageBubble 的气泡布局对齐(40px 头像 / 14px 间距 / 900px 居中),

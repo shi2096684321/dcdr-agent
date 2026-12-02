@@ -786,8 +786,8 @@ onMounted(() => {
 
 /* ===== 顶栏 ===== */
 .agent-topbar {
-  flex: none; display: flex; align-items: center; gap: 12px;
-  padding: 12px 20px; border-bottom: 1px solid var(--dcdr-border);
+  flex: none; display: flex; align-items: center; gap: var(--dcdr-space-4);
+  padding: var(--dcdr-space-4) var(--dcdr-space-7); border-bottom: 1px solid var(--dcdr-border);
   background: var(--dcdr-surface-faint);
 }
 .seg { display: flex; gap: 4px; padding: 3px; background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-pill); }
@@ -835,9 +835,9 @@ onMounted(() => {
 .new-btn:hover { background: var(--dcdr-active); border-color: var(--dcdr-accent); }
 
 /* ===== 主体: 网格 + 右栏 ===== */
-.agent-body { flex: 1; min-height: 0; display: flex; gap: 16px; padding: 16px 20px 0; }
+.agent-body { flex: 1; min-height: 0; display: flex; gap: var(--dcdr-space-6); padding: var(--dcdr-space-6) var(--dcdr-space-7) 0; }
 .agent-scroll { flex: 1; min-width: 0; overflow-y: auto; padding-bottom: 4px; }
-.agent-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-content: start; }
+.agent-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--dcdr-space-5); align-content: start; }
 @media (max-width: 1280px) { .agent-grid { grid-template-columns: 1fr; } }
 
 .agent-card {

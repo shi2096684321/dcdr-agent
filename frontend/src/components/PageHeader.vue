@@ -42,8 +42,8 @@ defineProps({
 .ph {
   display: flex;
   align-items: flex-start;
-  gap: 16px;
-  margin-bottom: 14px;
+  gap: var(--dcdr-space-6);
+  margin-bottom: var(--dcdr-space-5);
 }
 
 .ph__main {
@@ -53,7 +53,7 @@ defineProps({
 .ph__line {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: var(--dcdr-space-3);
   flex-wrap: wrap;
 }
 
@@ -77,7 +77,7 @@ defineProps({
 }
 
 .ph.is-block .ph__sub {
-  margin-top: 3px;
+  margin-top: var(--dcdr-space-1);
 }
 
 /* 右侧操作区不参与收缩，窄屏时按钮换行而不是把标题挤没 */
@@ -85,7 +85,7 @@ defineProps({
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--dcdr-space-2);
   flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -94,7 +94,7 @@ defineProps({
 @media (max-width: 860px) {
   .ph {
     flex-direction: column;
-    gap: 10px;
+    gap: var(--dcdr-space-3);
   }
 
   .ph__actions {

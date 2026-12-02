@@ -1,19 +1,18 @@
 <template>
   <div class="skill-view">
-    <div class="page-header">
-      <div class="ph-left">
-        <h2>技能</h2>
+    <PageHeader title="技能" block>
+      <template #subtitle>
         <p class="sub">
           按需加载的领域知识包：平时只把「简介」放进上下文，模型判断需要时才加载正文。
           技能是纯文本、不含任何可执行内容，需要执行能力请通过依赖工具引用。
         </p>
-      </div>
-      <div class="ph-actions">
+      </template>
+      <template #actions>
         <el-button @click="$emit('go-market')">技能市场</el-button>
         <el-button @click="openImportDialog">导入技能包</el-button>
         <el-button type="primary" @click="openCreateDialog">新建技能</el-button>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
     <div class="toolbar">
       <el-input v-model="keyword" placeholder="搜索标识 / 名称 / 简介" clearable style="width:260px" />
@@ -400,6 +399,7 @@ import {
   getSkills, getSkill, createSkill, updateSkill, deleteSkill, setSkillEnabled,
   importSkillPackage, exportSkillPackage, extractMessage
 } from '@/api'
+import PageHeader from '@/components/PageHeader.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
@@ -733,13 +733,10 @@ onMounted(load)
 </script>
 
 <style scoped>
-.skill-view { flex: 1; overflow-y: auto; padding: 20px 24px; background: var(--dcdr-bg-subtle); }
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
-.ph-left h2 { margin: 0 0 4px; font-size: var(--dcdr-fs-xl); font-weight: 600; }
-.ph-left .sub { margin: 0; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); line-height: 1.6; max-width: 720px; }
-.ph-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.skill-view { flex: 1; overflow-y: auto; padding: var(--dcdr-space-7) var(--dcdr-space-8); background: var(--dcdr-bg-subtle); }
+.sub { margin: 0; color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); line-height: 1.6; max-width: 720px; }
 
-.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.toolbar { display: flex; align-items: center; gap: var(--dcdr-space-3); margin-bottom: var(--dcdr-space-5); flex-wrap: wrap; }
 .pager { display: flex; justify-content: flex-end; padding-top: 12px; }
 .toolbar .count { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-sm); margin-left: auto; }
 

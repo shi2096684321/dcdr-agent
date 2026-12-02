@@ -44,7 +44,7 @@
         <button v-if="query" type="button" class="search-clear" title="清除" @click.prevent="query = ''" aria-label="清除">×</button>
       </label>
     </div>
-    <div class="session-list">
+    <div class="session-list" :class="{ 'is-agent': isAgent }">
       <template v-for="g in sessionGroups" :key="g.key">
         <!-- 空间组头（agent）：折叠 / 在此空间新建对话 / 空间设置。
              设置入口在这里而不在会话里 —— 空间是对话的容器，容器属性在容器上改；
@@ -330,7 +330,8 @@ function exportSession(s, format) {
 .sidebar > * { min-width: 264px; }
 .sidebar.collapsed { width: 0; min-width: 0; border-right: none; overflow: hidden; }
 .sidebar-header { display: flex; align-items: center; gap: 8px; padding: 14px 12px 6px; }
-.sidebar-title { font-size: var(--dcdr-fs-sm); font-weight: 500; color: var(--dcdr-text-1); letter-spacing: 0.2px; }
+/* 侧栏标题要压过列表: 比条目大一档, 字号与全站页头标准对齐 */
+.sidebar-title { font-size: var(--dcdr-fs-lg); font-weight: 600; line-height: 1.3; color: var(--dcdr-text-1); letter-spacing: 0.2px; }
 /* 会话数: 只在有会话时出现, 用小圆角 pill —— 它是"这里还有多少东西"的量感, 不是标题的一部分 */
 .sidebar-count { font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-xs); line-height: 18px; padding: 0 6px; border-radius: 9px; color: var(--dcdr-text-3); background: var(--dcdr-hover); }
 .sidebar-header .collapse-btn { margin-left: auto; }
@@ -353,8 +354,11 @@ function exportSession(s, format) {
 .session-search input::placeholder { color: var(--dcdr-text-3); }
 .search-clear { flex: none; width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--dcdr-fs-xs); line-height: 1; cursor: pointer; color: var(--dcdr-text-2); background: var(--dcdr-hover); }
 .search-clear:hover { color: var(--dcdr-text-1); }
-/* 分组标签: 不用等宽字体 —— 中文走等宽会混排, 小字看着不齐 */
-.session-group { padding: 8px 6px 4px; font-size: var(--dcdr-fs-xs); font-weight: 400; letter-spacing: 0.02em; color: var(--dcdr-text-3); }
+/* 分组标签: 不用等宽字体 —— 中文走等宽会混排, 小字看着不齐。
+   它是"容器层"的标签, 不是条目标题: 字号退到元信息档, 靠字重 500 + 字距撑出 label 感。
+   留白是三段递进关系 —— 上一条→标签 28px > 条目之间 22px > 标签→组内首条 16px,
+   标签因此紧贴自己那一组, 不会被读成前一组的尾巴。 */
+.session-group { padding: 16px 8px 6px; font-size: var(--dcdr-fs-2xs); font-weight: 500; letter-spacing: 0.06em; color: var(--dcdr-text-3); }
 .session-group:first-child { padding-top: 2px; }
 
 /* ===== 空间组头（agent）=====
@@ -362,9 +366,9 @@ function exportSession(s, format) {
    操作按钮绝对不参与布局 —— 侧栏只有 ~150px，两个常驻按钮会把空间名挤成"我的..." */
 .ws-group-head {
   position: relative; display: flex; align-items: center;
-  padding: 6px 4px 4px; border-radius: 6px;
+  margin-top: 10px; padding: 6px 4px 4px; border-radius: 6px;
 }
-.ws-group-head:first-child { padding-top: 2px; }
+.ws-group-head:first-child { margin-top: 0; padding-top: 2px; }
 .ws-group-head:hover { background: var(--dcdr-bg-subtle); }
 .ws-group-toggle {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px;
@@ -387,14 +391,19 @@ function exportSession(s, format) {
   display: inline-flex; align-items: center; justify-content: center; padding: 0;
 }
 .ws-group-act:hover { color: var(--dcdr-accent); background: var(--dcdr-accent-wash); }
-.ws-group-empty { padding: 2px 6px 8px 22px; font-size: var(--dcdr-fs-sm); line-height: 1.6; color: var(--dcdr-text-3); }
+/* 组内条目左缩进 10px: 组头是"容器名", 会话是容器里的东西 —— 零缩进时两者读起来是同级。
+   留白提示与条目文字起点对齐(10 + 12 = 22px 相对列表内容区, 再叠 10px 缩进) */
+.session-list.is-agent .session-item { margin-left: 10px; }
+.ws-group-empty { padding: 2px 6px 8px 32px; font-size: var(--dcdr-fs-sm); line-height: 1.6; color: var(--dcdr-text-3); }
 .session-empty { padding: 18px 10px; text-align: center; font-size: var(--dcdr-fs-xs); line-height: 1.7; color: var(--dcdr-text-3); }
 .session-list { flex: 1; overflow-y: auto; padding: 12px 10px; }
 .session-list::-webkit-scrollbar { width: 4px; }
 .session-list::-webkit-scrollbar-thumb { background: var(--dcdr-bg); border-radius: 4px; }
-.session-item { padding: 12px 14px; border-radius: 10px; cursor: pointer; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); position: relative; }
+/* 条目是"内容层": 组内密度高于组间留白, 一屏能多放一条。
+   border 常驻透明色: 选中时只换颜色, 不再因为多出 1px 边框把文字挤位移 */
+.session-item { padding: 10px 12px; border: 1px solid transparent; border-radius: 10px; cursor: pointer; margin-bottom: 2px; display: flex; align-items: center; gap: 8px; transition: 0.2s ease; transition-property: var(--dcdr-transition-props); position: relative; }
 .session-item:hover { background: var(--dcdr-bg-subtle); }
-.session-item.active { background: var(--dcdr-accent-wash); color: var(--dcdr-text-1); font-weight: 500; border: 1px solid var(--dcdr-accent-line); }
+.session-item.active { background: var(--dcdr-accent-wash); color: var(--dcdr-text-1); font-weight: 500; border-color: var(--dcdr-accent-line); }
 /* 标题最多两行：侧边栏只有 ~150px，操作按钮若在正常流里会固定吃掉 ~120px，
    长标题（如"生产级回归-会话A（改名）"）就会退化成"生产级回..."。 */
 .session-title { font-size: var(--dcdr-fs-sm); width: 100%; min-width: 0; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }

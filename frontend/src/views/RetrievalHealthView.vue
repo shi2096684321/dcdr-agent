@@ -248,13 +248,13 @@ watch(days, () => {
 </script>
 
 <style scoped>
-.retrieval-health { flex: 1; overflow-y: auto; padding: 20px 24px; background: var(--dcdr-bg-subtle); }
-.rh-body { display: flex; flex-direction: column; gap: 16px; }
+.retrieval-health { flex: 1; overflow-y: auto; padding: var(--dcdr-space-7) var(--dcdr-space-8); background: var(--dcdr-bg-subtle); }
+.rh-body { display: flex; flex-direction: column; gap: var(--dcdr-space-6); }
 /* 首屏骨架的表格容器: 与 el-card 同形, 表格不裸露在页面底色上 */
 .sk-panel { background: var(--dcdr-surface); border: 1px solid var(--dcdr-border); border-radius: 8px; padding: 16px 18px; }
 
 /* KPI 卡片: 与 MonitorView 的统计卡片保持同一视觉语言 */
-.rh-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.rh-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--dcdr-space-4); }
 .delta { margin-left: 6px; font-size: var(--dcdr-fs-2xs); }
 .delta.up { color: var(--dcdr-success); }
 .delta.down { color: var(--dcdr-danger); }

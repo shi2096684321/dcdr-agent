@@ -1,12 +1,8 @@
 <template>
   <div class="routing-mode">
     <!-- 页头: 一句话说明这页解决什么 —— 路由判断准不准、阈值该不该调 -->
-    <div class="rt-toolbar">
-      <div class="tb-title">
-        智能路由
-        <span class="tb-sub">每条消息的路由判断结果 · 用于分析准确率与调优置信度阈值</span>
-      </div>
-      <div class="tb-actions">
+    <PageHeader title="智能路由" subtitle="每条消息的路由判断结果 · 用于分析准确率与调优置信度阈值">
+      <template #actions>
         <el-select v-if="authStore.isAdmin" v-model="filterUserId" size="small" style="width:120px" @change="onFilterChange">
           <!-- 取值必须非空: 空串会被 el-select 当作"未选择", 输入框什么都不显示
                (与调用链页同一处修正 —— 两页原本是同一份代码, 不一起改会出现"一页显示、一页空白") -->
@@ -20,8 +16,8 @@
           <el-option label="普通对话" value="chat" />
         </el-select>
         <el-button size="small" @click="loadLogs" :loading="loading">刷新</el-button>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
     <!-- 指标条: 置信度是这一页唯一要盯的数, 放在最前 -->
     <div class="metric-row" v-if="logs.length">
@@ -195,6 +191,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { getRoutingLogs } from '@/api'
 import { useAuthStore } from '@/stores/auth'
+import PageHeader from '@/components/PageHeader.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import SkeletonState from '@/components/SkeletonState.vue'
 import { useLoadError } from '@/composables/useLoadError'
@@ -321,16 +318,10 @@ onMounted(() => {
 <style scoped>
 /* 根容器改为"页头 + 指标条 + 列表 + 分页"四段竖排, 只有列表滚: 分页器因此始终贴在底部可见,
    不会因为列表有 20 行(或展开了几条)就要一直滚到最下面才找得到 */
-.routing-mode { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 18px 24px 16px; }
-
-/* ===== 页头 ===== */
-.rt-toolbar { flex: none; display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
-.tb-title { display: flex; align-items: baseline; gap: 10px; font-size: var(--dcdr-fs-md); font-weight: 600; color: var(--dcdr-text-1); }
-.tb-sub { font-size: var(--dcdr-fs-2xs); font-weight: 400; color: var(--dcdr-text-3); }
-.tb-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.routing-mode { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: var(--dcdr-space-7) var(--dcdr-space-8); }
 
 /* ===== 指标条 ===== */
-.metric-row { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.metric-row { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--dcdr-space-3); margin-bottom: var(--dcdr-space-5); }
 .metric {
   display: flex; flex-direction: column-reverse; gap: 6px;
   padding: 11px 13px; background: var(--dcdr-surface-faint);
