@@ -31,6 +31,9 @@ const BY_PROVIDER = {
   qianfan: 'wenxin',
   hunyuan: 'hunyuan',
   minimax: 'minimax',
+  // 小米 → MiMo(小米大模型子品牌; 官方图标是 Xiaomi/MiMo 两行合排, 统一用 mimo 这一个 key)
+  xiaomi: 'mimo',
+  mimo: 'mimo',
   // 快手 → 可灵(视频模型)
   kuaishou: 'kling',
   // 通义万相属阿里通义系, 没有独立图标, 复用 qwen
@@ -63,6 +66,10 @@ const BY_KEYWORD = [
   ['hy3', 'hunyuan'],
   ['混元', 'hunyuan'],
   ['minimax', 'minimax'],
+  // 小米 MiMo: 自定义模型里常直接写型号 MiMo-V2-Flash / 厂商名 xiaomi / 中文名
+  ['mimo', 'mimo'],
+  ['xiaomi', 'mimo'],
+  ['小米', 'mimo'],
   ['doubao', 'doubao'],
   ['豆包', 'doubao'],
   ['bytedance', 'doubao'],

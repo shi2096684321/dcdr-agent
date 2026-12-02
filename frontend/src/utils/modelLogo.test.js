@@ -20,6 +20,7 @@ const MODELS = [
   { name: 'doubao-chat', provider: 'bytedance', model: 'doubao-seed-evolving', label: '豆包' },
   { name: 'ernie-chat', provider: 'qianfan', model: 'ernie-5.1', label: '文心一言' },
   { name: 'kling-video', provider: 'kuaishou', model: 'kling-v1', label: '可灵' },
+  { name: 'mimo-chat', provider: 'xiaomi', model: 'MiMo-V2-Flash', label: '小米 MiMo' },
   { name: 'wan-video', provider: 'wan', model: 'wan2.7-t2v-2026-06-12', label: '通义万相' }
 ]
 
@@ -42,6 +43,12 @@ test('2026-11 补齐的五家: 混元 / MiniMax / 豆包 / 文心 / 可灵', () 
   assert.equal(resolveModelBrand('wan-video', MODELS), 'qwen')
 })
 
+test('小米 MiMo: provider=xiaomi 与型号关键词都归到 mimo', () => {
+  assert.equal(resolveModelBrand('mimo-chat', MODELS), 'mimo')
+  // 清单没加载到 / 模型已删时，型号本身也要认得出
+  assert.equal(resolveModelBrand('MiMo-V2-Flash', []), 'mimo')
+})
+
 test('自定义模型靠真实模型名判定', () => {
   const custom = [
     { name: 'custom:1a2b3c4d', provider: 'openai-compatible', model: 'deepseek-ai/DeepSeek-V3' },
@@ -53,7 +60,8 @@ test('自定义模型靠真实模型名判定', () => {
     { name: 'custom:11112222', provider: 'openai-compatible', model: 'hy3-x' },
     { name: 'custom:33334444', provider: 'openai-compatible', model: 'MiniMax-M2.7' },
     { name: 'custom:55556666', provider: 'openai-compatible', model: 'doubao-seed-1.8' },
-    { name: 'custom:77778888', provider: 'openai-compatible', model: 'ernie-5.1' }
+    { name: 'custom:77778888', provider: 'openai-compatible', model: 'ernie-5.1' },
+    { name: 'custom:88889999', provider: 'openai-compatible', model: 'MiMo-V2-Flash' }
   ]
   assert.equal(resolveModelBrand('custom:1a2b3c4d', custom), 'deepseek')
   assert.equal(resolveModelBrand('custom:9f8e7d6c', custom), 'qwen')
@@ -66,6 +74,7 @@ test('自定义模型靠真实模型名判定', () => {
   assert.equal(resolveModelBrand('custom:33334444', custom), 'minimax')
   assert.equal(resolveModelBrand('custom:55556666', custom), 'doubao')
   assert.equal(resolveModelBrand('custom:77778888', custom), 'wenxin')
+  assert.equal(resolveModelBrand('custom:88889999', custom), 'mimo')
 })
 
 test('openai-compatible 本身不算厂商线索', () => {
