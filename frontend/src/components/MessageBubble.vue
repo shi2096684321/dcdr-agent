@@ -6,7 +6,14 @@
       <img :src="logoUrl" class="avatar-img" alt="DCDR" />
     </div>
     <div class="msg-content">
-      <div v-if="msg.role !== 'user'" class="msg-role">DCDR</div>
+      <div v-if="msg.role !== 'user'" class="msg-head">
+        <span class="msg-role">DCDR</span>
+        <span v-if="msgTime" class="msg-time">{{ msgTime }}</span>
+        <span v-if="!hideBody && (msg.durationMs != null || msg.tokenUsage != null)" class="msg-meta">
+          <span v-if="msg.durationMs != null" title="本轮耗时（含工具调用，不含准备阶段）">{{ (msg.durationMs / 1000).toFixed(1) }}s</span>
+          <span v-if="msg.tokenUsage != null">{{ formatTokens(msg.tokenUsage) }} token</span>
+        </span>
+      </div>
 
       <!-- 图片消息 -->
       <div v-if="msg.images && msg.images.length" class="msg-images">
@@ -88,12 +95,7 @@
           已中断，以下为已生成的内容
         </div>
 
-        <!-- 元信息 -->
-        <div v-if="!hideBody && msg.role === 'assistant' && (msg.tokenUsage != null || msg.durationMs != null)" class="msg-meta">
-          <span v-if="msg.durationMs != null" title="本轮耗时（含工具调用，不含准备阶段）">{{ (msg.durationMs / 1000).toFixed(1) }}s</span>
-          <span v-if="msg.tokenUsage != null">{{ formatTokens(msg.tokenUsage) }} token</span>
-        </div>
-
+        <!-- 元信息已并入角色行（UI Demo）：耗时 / token 与名字同排，不再压在正文下面 -->
         <!-- 操作区与反馈区(第 4 批拆到 MessageActions: 反馈面板的交互不再牵动正文渲染) -->
         <MessageActions
           :msg="msg"
@@ -218,6 +220,15 @@ const displayContent = computed(() => {
   return stripToolDump(content)
 })
 
+/** 角色行里的时间（UI Demo）：HH:mm；解析失败就不显示，绝不占位 */
+const msgTime = computed(() => {
+  const raw = props.msg?.createdAt
+  if (!raw) return ''
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+})
+
 /**
  * 本条消息里要渲染的可视化组件(V4.0 批 5)。
  * <p>流式刚落库的那条带 {@code widgets}(后端 widget 块); 刷新后从工具调用参数重建 ——
@@ -322,6 +333,11 @@ function onBubbleClick(e) {
 @keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 .msg-content { flex: 1; min-width: 0; }
 .msg-role { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-3); margin-bottom: 6px; font-weight: 500; }
+/* 角色行：DCDR + 时间 + 耗时/token 同排（UI Demo），正文下面只留操作区 */
+.msg-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.msg-head .msg-role { margin-bottom: 0; }
+.msg-time { color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs); font-variant-numeric: tabular-nums; }
+.msg-head .msg-meta { margin-top: 0; margin-left: auto; gap: 10px; font-size: var(--dcdr-fs-2xs); }
 
 /* 用户消息靠右: 气泡贴右边缘、换成强调色浅底, 不带头像与角色名 ——
    头像一旦出现(尤其 row-reverse 到右边), 那 40px + 14px 间距就从内容列里吃掉一截,
