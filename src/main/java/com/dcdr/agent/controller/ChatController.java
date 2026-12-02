@@ -68,6 +68,8 @@ public class ChatController {
     private final OwnershipGuard ownershipGuard;
     /** V3.4: 「总上下文大小」的用户级设置(占用百分比的分母) */
     private final ContextLimitPreference contextLimitPreference;
+    /** SSE 空转保活: 长思考期间没有字节输出时, 反代与前端看门狗会判连接已死(见 SseKeepAlive 类注释) */
+    private final com.dcdr.agent.common.util.SseKeepAlive sseKeepAlive;
 
     /** V4.0 批 5: 中途插话开关(部署级), 前端据此决定流式期间是否出现「插话」入口 */
     @org.springframework.beans.factory.annotation.Value("${agent.interject.enabled:false}")
@@ -121,20 +123,21 @@ public class ChatController {
 
         // 用户已显式选择 Agent / 无消息 → 跳过路由, 尊重显式选择
         if (shouldSkipRouting(request)) {
-            return orchestrator.chat(request, userId, trace)
+            return sseKeepAlive.wrap(orchestrator.chat(request, userId, trace)
                     .map(TO_SSE)
-                    .doFinally(sig -> Schedulers.boundedElastic().schedule(() -> trace.summary(sig.name())));
+                    .doFinally(sig -> Schedulers.boundedElastic().schedule(() -> trace.summary(sig.name()))));
         }
 
-        return Mono.fromCallable(() -> intentRouter.route(request.getMessage(), userId, request.getSessionId(), trace))
-                .subscribeOn(Schedulers.boundedElastic())
-                .flatMapMany(route -> applyRouteStream(route, request, userId, trace))
-                .map(TO_SSE)
-                .doFinally(sig -> Schedulers.boundedElastic().schedule(() -> trace.summary(sig.name())))
-                .onErrorResume(e -> {
-                    log.error("流式对话处理失败", e);
-                    return Flux.just(TO_SSE.apply(ChatChunk.error("对话处理失败: " + e.getMessage(), "CHAT_ERROR")));
-                });
+        return sseKeepAlive.wrap(
+                Mono.fromCallable(() -> intentRouter.route(request.getMessage(), userId, request.getSessionId(), trace))
+                        .subscribeOn(Schedulers.boundedElastic())
+                        .flatMapMany(route -> applyRouteStream(route, request, userId, trace))
+                        .map(TO_SSE)
+                        .doFinally(sig -> Schedulers.boundedElastic().schedule(() -> trace.summary(sig.name())))
+                        .onErrorResume(e -> {
+                            log.error("流式对话处理失败", e);
+                            return Flux.just(TO_SSE.apply(ChatChunk.error("对话处理失败: " + e.getMessage(), "CHAT_ERROR")));
+                        }));
     }
 
     /** 应用路由结果到流式对话 */
@@ -182,8 +185,8 @@ public class ChatController {
     public Flux<ServerSentEvent<ChatChunk>> chatImage(@RequestBody ChatImageRequest request,
                                                       ServerWebExchange exchange) {
         log.info("对话内文生图: session={}, prompt={}", request.getSessionId(), request.getPrompt());
-        return orchestrator.generateImageInChat(request, SecurityContext.getUserId(exchange))
-                .map(TO_SSE);
+        return sseKeepAlive.wrap(orchestrator.generateImageInChat(request, SecurityContext.getUserId(exchange))
+                .map(TO_SSE));
     }
 
     /**

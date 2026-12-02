@@ -55,6 +55,8 @@ public class SessionWorkspaceController {
     /** V4.0 批 3: 恢复后要接着生成, 走与对话相同的编排链路 */
     private final com.dcdr.agent.agent.AgentOrchestrator orchestrator;
     private final OwnershipGuard ownershipGuard;
+    /** SSE 空转保活: 恢复后立刻是长命令 + 长生成, 没有字节的时段会被反代/前端看门狗判为空闲 */
+    private final com.dcdr.agent.common.util.SseKeepAlive sseKeepAlive;
 
     /**
      * 把阻塞的业务调用切到 {@code boundedElastic} 后执行。
@@ -228,7 +230,7 @@ public class SessionWorkspaceController {
             @Parameter(description = "会话 ID", required = true) @PathVariable String id,
             @Parameter(description = "挂起请求 ID", required = true) @PathVariable Long approvalId,
             @RequestBody Map<String, String> body) {
-        return ownershipGuard.currentContext()
+        return sseKeepAlive.wrap(ownershipGuard.currentContext()
                 .flatMapMany(ctx -> {
                     String decision = body.get("decision");
                     // 恢复的第一件事是执行命令(可能几十秒, 最长 max-timeout 5 分钟)。若等它跑完才发首字节,
@@ -252,7 +254,7 @@ public class SessionWorkspaceController {
                         .<com.dcdr.agent.dto.ChatChunk>builder()
                         .data(com.dcdr.agent.dto.ChatChunk.error(
                                 e.getMessage() == null ? "恢复命令失败" : e.getMessage(), "EXEC_APPROVAL_RESUME"))
-                        .build()));
+                        .build())));
     }
 
     @Operation(summary = "查看本会话的文件变更",

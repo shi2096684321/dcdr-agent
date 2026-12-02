@@ -312,6 +312,55 @@ SELECT session_id, seq, created_at FROM messages
 - **防复发**：`docs/11-代码地图.md` 第 7 节那条改成当前口径；改动 `stream()` 的桥接方式时，
   必须保留"下游取消 → `handle.cancel()`"这条链，否则症状是静默的（只剩账单）。
 
+### [对话] 没人操作却"被取消"：长思考期间一个字节都没有, 被三层超时里最外层掐掉（2026-12-01）
+- **状态**：✅ 已修复
+- **现象**：用户什么都没点, 生成到一半停住; 后端日志只有
+  `会话 xxx 对话被中断: 原因=客户端断开 SSE(下游取消订阅)`, 该轮
+  `[llm-trace] ... tokens=-/- 241.9s [中断: 客户端断开 SSE(下游取消订阅)]`,
+  紧接着 `LangChain4jChatProvider ... 流式调用被中断: 原因=下游取消(用户停止/SSE 断开/新请求顶替)`。
+  界面不报错、发送按钮复位, 内容像是"自己没了", 用户无法判断是不是自己误触。
+- **根因**：一次长思考同时坐着三个"按无字节计时"的超时, 而且都是 120s:
+  ① 前端看门狗 `frontend/src/api/stream.js` 的 `STREAM_IDLE_TIMEOUT_MS`;
+  ② 后端 Provider 的 HTTP 读超时 `LangChain4jChatProvider.TIMEOUT`;
+  ③ 反代空闲超时(nginx `proxy_read_timeout` 默认 60s / Cloudflare 100s)。
+  本项目的 SSE **没有任何心跳**, 模型思考期间连接上真的一个字节都不流, 于是三方都判"连接已死"。
+  ① 是本地 abort, 永远先赢 —— 后端因此只可能记成"客户端断开", 真正的原因(上游静默)被这层盖掉。
+  而 ① 的 abort 又被当成"正常结束"(`onDone`)处理, 界面连一句提示都没有。
+- **修复**：
+  - 新增 `common/util/SseKeepAlive`：每 `agent.stream.sse-heartbeat-seconds`(默认 15s)下发一个
+    SSE 注释帧 `: keep-alive`, 只走传输层、不进任何 chunk 回调。用 `publish + takeUntilOther`
+    让心跳跟着业务流的终止信号一起停(直接 merge 会让流永不关闭, 按钮卡在"取消")。
+  - 四个长跑流式入口统一包一层：`/api/chat/stream`、`/api/chat/image`、
+    `/api/sessions/{id}/exec-approvals/{approvalId}/resume`、`/api/sessions/{id}/plan/approve`
+    (`/api/images/stream/{id}` 本身 1s 轮询, 不需要)。
+  - 前端看门狗 120s → 180s, **故意比后端读超时晚 60s**：让后端先以「模型调用失败 + 原因」
+    收尾, 这条只兜"连接真断了 / 标签页被冻结"。
+  - 空闲超时不再静默 `onDone`：新增可选回调 `onIdleTimeout`, 界面明确提示"连接长时间没有收到数据"
+    并标记 interrupted; 已生成内容照常落成一条消息, 不丢。
+- **防复发**：SSE 的"没有字节"不等价于"连接已死"。新增任何长跑流式接口都必须经过
+  `SseKeepAlive.wrap(...)`; 调整这几个超时时保持偏序
+  「心跳间隔 < 反代空闲阈值 < 后端读超时 < 前端看门狗」。
+
+---
+
+## 会话与任务清单
+
+### [会话/任务清单] 重新生成后进度条仍显示上一轮的清单（2026-12-01）
+- **状态**：✅ 已修复
+- **现象**：对最后一条回答点「重新生成」，新回答已经开始输出，输入区上方的清单进度条仍是上一轮的 x/y；
+  刷新页面、切走再切回来都一样。若新回答没有调用 `todo_write`，这条旧清单会永久留在界面上。
+- **根因**：清单只按 `session_id` 存（`TodoItemRepository.findBySessionIdOrderByItemOrderAsc`），
+  与消息/轮次没有绑定。重新生成与编辑重发走的是 `DELETE /api/sessions/{id}/messages?fromSeq=`，
+  该方法只清消息与反馈（`SessionController.deleteMessages` → `memory.deleteFrom` + `feedbackService.deleteFromSeq`）；
+  `SessionRewindService.rewind` / `rewindAll` 在 `scope=ALL` 时也只清消息与长期记忆。
+  前端在每轮收尾与 `todo_write` 结果后都会 `loadTodos()`，读到的是后端仍然完整的旧清单 —— 不是前端漏刷新。
+- **修复**：新增 `TodoService.clear(sessionId)`（整表删除），三条"历史被截断"的路径各调一次：
+  `deleteMessages` 在 `deleted > 0` 时、`rewind` / `rewindAll` 在 `scope=ALL` 且删到消息时。
+  前端 `ChatView` 的 `retry` / `saveEdit` 在删除成功后立刻 `resetTodos()`，不等下一轮 GET 才收起进度条。
+  语义依据：清单描述的是"被删掉那段对话正在做的事"，消息作废后还留着它只会给用户假信息。
+- **防复发**：`TodoWriteTest.clearRemovesAllRows`；`SessionRewindServiceTest` 的 `scope=ALL` 用例断言
+  `todoService.clear` 被调用、`scope=FILES` 用例断言不被调用。以后新增"截断历史"的入口，必须同步清清单。
+
 ---
 
 ## RAG 与检索

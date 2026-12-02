@@ -89,6 +89,8 @@ public class SessionController {
     private final com.dcdr.agent.agent.AgentOrchestrator orchestrator;
     /** V4.0: 创建时直接落到某个空间(墙内建对话), 需要校验空间归属 */
     private final com.dcdr.agent.workspace.WorkspaceService workspaceService;
+    /** SSE 空转保活: 计划确认后立刻是长生成, 无字节时段会被反代/前端看门狗判为空闲 */
+    private final com.dcdr.agent.common.util.SseKeepAlive sseKeepAlive;
 
     /** Plan 模式开关(部署级), 前端据此决定是否显示「新建计划」 */
     @org.springframework.beans.factory.annotation.Value("${agent.plan.enabled:false}")
@@ -187,7 +189,7 @@ public class SessionController {
             @Parameter(description = "会话 ID", required = true) @PathVariable String id,
             @RequestBody(required = false) Map<String, String> body) {
         String explicitPlan = body == null ? null : body.get("plan");
-        return ownershipGuard.currentContext().flatMapMany(ctx -> Mono.fromCallable(() -> {
+        return sseKeepAlive.wrap(ownershipGuard.currentContext().flatMapMany(ctx -> Mono.fromCallable(() -> {
             String planText = explicitPlan != null && !explicitPlan.isBlank()
                     ? explicitPlan : planTextFromTodos(id);
             if (!sessionManager.approvePlan(id, planText)) {
@@ -204,7 +206,7 @@ public class SessionController {
                         .<com.dcdr.agent.dto.ChatChunk>builder()
                         .data(com.dcdr.agent.dto.ChatChunk.error(
                                 e.getMessage() == null ? "确认计划失败" : e.getMessage(), "PLAN_APPROVE"))
-                        .build()));
+                        .build())));
     }
 
     /** 把当前清单拼成计划正文(用户没传 plan 时的兜底) */
@@ -408,6 +410,9 @@ public class SessionController {
             int deleted = memory.deleteFrom(id, fromSeq);
             // V3.1 F-48: 被截断的消息上的反馈一并清理 —— 否则重新生成后新消息复用同一 seq 会错误继承旧评价
             feedbackService.deleteFromSeq(id, fromSeq);
+            // V4.0: 清单同理。它只按 sessionId 存, 不跟消息走, 截断历史不会自动失效 ——
+            // 不清的话重新生成后进度条仍是上一轮的 x/y(刷新也还在), 因为前端读的是后端
+            if (deleted > 0) todoService.clear(id);
             Map<String, Object> detail = new LinkedHashMap<>();
             detail.put("fromSeq", fromSeq);
             detail.put("deleted", deleted);

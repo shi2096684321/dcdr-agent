@@ -390,6 +390,18 @@ export function useChatStream(ctx) {
     }
   }
 
+  /**
+   * 连接因空闲被本地看门狗中止(不是用户点停止)。
+   *
+   * <p>必须显式说一句: 后端那一刻只会记「客户端断开 SSE(下游取消订阅)」, 界面上再一声不吭,
+   * 用户看到的就是"我没动, 它自己停了" —— 有了这句才知道是"上游没数据", 而不是自己误触。
+   * 内容不丢: 走的是 onDone, 已生成的部分照常落成一条 interrupted 消息。
+   */
+  function onStreamIdle() {
+    interruptedRef.value = true
+    ElMessage.warning('连接长时间没有收到数据，已结束本轮生成（已生成的内容已保留）')
+  }
+
   // ===== 发送 =====
   async function send(opts = {}) {
     const overrideImages = opts.images || null
@@ -672,7 +684,8 @@ export function useChatStream(ctx) {
             .catch(() => {})
         }
       },
-      (e) => { streaming.value = false; streamFailed.value = true; streamSessionId.value = null; streamContent.value = ''; reasoningContent.value = ''; failRunningTools(); statusHint.value = ''; ElMessage.error('对话请求失败：' + (e?.message || '网络异常')) }
+      (e) => { streaming.value = false; streamFailed.value = true; streamSessionId.value = null; streamContent.value = ''; reasoningContent.value = ''; failRunningTools(); statusHint.value = ''; ElMessage.error('对话请求失败：' + (e?.message || '网络异常')) },
+      onStreamIdle
     )
   }
 
@@ -814,7 +827,8 @@ export function useChatStream(ctx) {
             .catch(() => {})
         }
       },
-      (e) => { streaming.value = false; streamFailed.value = true; streamSessionId.value = null; streamContent.value = ''; reasoningContent.value = ''; streamImages.value = []; failRunningTools(); statusHint.value = ''; ElMessage.error('文生图请求失败：' + (e?.message || '网络异常')) }
+      (e) => { streaming.value = false; streamFailed.value = true; streamSessionId.value = null; streamContent.value = ''; reasoningContent.value = ''; streamImages.value = []; failRunningTools(); statusHint.value = ''; ElMessage.error('文生图请求失败：' + (e?.message || '网络异常')) },
+      onStreamIdle
     )
   }
 

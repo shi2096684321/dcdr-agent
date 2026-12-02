@@ -2,8 +2,15 @@ import { api, refreshAccessToken, clearAuthAndNotify } from './http'
 
 // 流式空闲超时(ms): 超过该时长仍无任何数据(既不增量也不结束), 视为连接异常,
 // 主动中止并复位发送按钮, 防止后端因 DB 锁/异常导致 SSE 连接无法关闭、按钮卡在"取消"。
-// 与后端 STREAM_TIMEOUT(120s) 对齐 —— 正常长思考时后端会先吐错误块并关闭, 不会误触发。
-const STREAM_IDLE_TIMEOUT_MS = 120000
+//
+// 为什么是 180s 而不是跟后端读超时一样取 120s: 后端 Provider 的 HTTP 读超时同样按
+// "多久没有字节"计算(见 LangChain4jChatProvider 的 TIMEOUT)。两边都设 120s 时会同时到期,
+// 而前端在本地先 abort —— 后端只能记成「客户端断开 SSE(下游取消订阅)」, 真正的上游超时
+// 原因就丢了。错开 60s, 让后端先以「模型调用失败 + 原因」收尾, 这条只作"连接真的断了 /
+// 标签页被冻结"的最后兜底。
+// 另有服务端每 15s 一个 SSE 注释帧保活(agent.stream.sse-heartbeat-seconds): 它既重置本计时器,
+// 也让反代不把"模型长时间思考"当成空闲连接切掉。
+const STREAM_IDLE_TIMEOUT_MS = 180000
 
 // 按 sessionId 记录进行中的 fetch 读取控制器, 供中断时本地中止
 const chatControllers = {}
@@ -16,14 +23,19 @@ const chatControllers = {}
  * @param {(chunk)=>void} onChunk
  * @param {()=>void} onDone
  * @param {(e)=>void} onError
+ * @param {()=>void} [onIdleTimeout] 因空闲被本地中止时先通知(随后仍走 onDone, 已生成内容保留)
  */
-export async function readSseStream(endpoint, request, onChunk, onDone, onError) {
+export async function readSseStream(endpoint, request, onChunk, onDone, onError, onIdleTimeout) {
   const controller = new AbortController()
   if (request.sessionId) chatControllers[request.sessionId] = controller
   let idleTimer = null
+  // 本地 abort 有两种来源: 用户点停止(stopChat) 与下面的看门狗。两者都走 onDone 复位按钮,
+  // 但只有后者需要告诉用户"不是你自己停的" —— 否则界面上的表现就是"它自己没了"。
+  // 后端那句「客户端断开 SSE」帮不上忙: 它只知道连接断了, 说不出是哪种。
+  let idleTimedOut = false
   const resetIdle = () => {
     if (idleTimer) clearTimeout(idleTimer)
-    idleTimer = setTimeout(() => controller.abort(), STREAM_IDLE_TIMEOUT_MS)
+    idleTimer = setTimeout(() => { idleTimedOut = true; controller.abort() }, STREAM_IDLE_TIMEOUT_MS)
   }
   resetIdle()
   try {
@@ -75,7 +87,12 @@ export async function readSseStream(endpoint, request, onChunk, onDone, onError)
     onDone()
   } catch (e) {
     // 用户主动中断(abort)或空闲超时自动中止, 均不走错误, 走正常结束复位按钮
-    if (e && e.name === 'AbortError') { onDone(); return }
+    // (已生成的部分照常落成一条 interrupted 消息, 不丢内容)
+    if (e && e.name === 'AbortError') {
+      if (idleTimedOut && onIdleTimeout) onIdleTimeout()
+      onDone()
+      return
+    }
     onError(e)
   } finally {
     if (idleTimer) clearTimeout(idleTimer)

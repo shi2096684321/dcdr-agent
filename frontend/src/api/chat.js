@@ -89,13 +89,13 @@ export const clearSessionSummary = (sessionId) =>
   api.delete(`/api/sessions/${sessionId}/summary`).then(r => r.data)
 
 // ===== 对话流式接口 =====
-/** 对话流式 (SSE): /api/chat/stream */
-export const streamChat = (request, onChunk, onDone, onError) =>
-  readSseStream('/api/chat/stream', request, onChunk, onDone, onError)
+/** 对话流式 (SSE): /api/chat/stream。onIdleTimeout 见 readSseStream 的同名参数 */
+export const streamChat = (request, onChunk, onDone, onError, onIdleTimeout) =>
+  readSseStream('/api/chat/stream', request, onChunk, onDone, onError, onIdleTimeout)
 
 /** 对话内文生图 (SSE): /api/chat/image */
-export const streamChatImage = (request, onChunk, onDone, onError) =>
-  readSseStream('/api/chat/image', request, onChunk, onDone, onError)
+export const streamChatImage = (request, onChunk, onDone, onError, onIdleTimeout) =>
+  readSseStream('/api/chat/image', request, onChunk, onDone, onError, onIdleTimeout)
 
 /** 中断当前会话(停止生成) */
 export { stopChat }
@@ -128,11 +128,12 @@ export const getPlanCapability = () => unwrap(api.get('/api/sessions/plan-capabi
  * 确认计划并开始执行(SSE)。
  * <p>返回与对话同一种块协议，渲染复用；这一轮同样没有新的用户消息。
  */
-export const approvePlanStream = (sessionId, plan, onChunk, onDone, onError) =>
+export const approvePlanStream = (sessionId, plan, onChunk, onDone, onError, onIdleTimeout) =>
   readSseStream(
     `/api/sessions/${sessionId}/plan/approve`,
     { sessionId, plan },
     onChunk,
     onDone,
-    onError
+    onError,
+    onIdleTimeout
   )

@@ -29,11 +29,12 @@ export const getExecApprovals = (sessionId) =>
  * @param {number} approvalId 挂起请求主键（来自卡片项）
  * @param {'allow'|'deny'} decision
  */
-export const resumeExecApproval = (sessionId, approvalId, decision, onChunk, onDone, onError) =>
+export const resumeExecApproval = (sessionId, approvalId, decision, onChunk, onDone, onError, onIdleTimeout) =>
   readSseStream(
     `/api/sessions/${sessionId}/exec-approvals/${approvalId}/resume`,
     { sessionId, decision },
     onChunk,
     onDone,
-    onError
+    onError,
+    onIdleTimeout
   )
