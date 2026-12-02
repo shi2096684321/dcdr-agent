@@ -1,0 +1,250 @@
+/* ==========================================================================
+   UI Demo 全局层
+   --------------------------------------------------------------------------
+   只做两件事：
+   1. 接入正式站点的令牌与基础重置（theme.css / base.css / fonts.css），
+      保证 demo 的颜色、字号、圆角与主站完全同源；
+   2. 提供跨页面复用的最小控件族（按钮 / 输入 / 标签 / 键盘键帽）。
+   页面级布局一律写在各自组件的 scoped 样式里。
+   ========================================================================== */
+
+@import '../styles/fonts.css';
+@import '../styles/base.css';
+@import '../styles/theme.css';
+
+/* 字号、字体栈、颜色与圆角已并入 styles/theme.css，demo 不再单独覆盖，
+   这样 demo 与主站永远共用同一套令牌。 */
+
+body {
+  overflow: hidden;
+  background: var(--dcdr-bg);
+}
+
+/* ---------- 复用控件 ---------- */
+
+.u-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--dcdr-border-strong);
+  border-radius: var(--dcdr-radius-inner);
+  background: var(--dcdr-surface-faint);
+  color: var(--dcdr-text-1);
+  font-size: var(--dcdr-fs-sm);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dcdr-dur) var(--dcdr-ease),
+    border-color var(--dcdr-dur) var(--dcdr-ease),
+    color var(--dcdr-dur) var(--dcdr-ease),
+    box-shadow var(--dcdr-dur) var(--dcdr-ease),
+    transform var(--dcdr-dur) var(--dcdr-ease);
+}
+
+.u-btn:hover {
+  background: var(--dcdr-hover);
+  border-color: var(--dcdr-border-strong);
+  transform: translateY(-1px);
+}
+
+.u-btn:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.u-btn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.u-btn--primary {
+  border-color: transparent;
+  background: var(--dcdr-accent);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(46, 167, 255, 0.24);
+}
+
+.u-btn--primary:hover {
+  background: var(--dcdr-accent);
+  filter: brightness(1.07);
+  box-shadow: 0 8px 22px rgba(46, 167, 255, 0.32);
+}
+
+.u-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--dcdr-text-2);
+}
+
+.u-btn--ghost:hover {
+  background: var(--dcdr-hover);
+  color: var(--dcdr-text-1);
+}
+
+.u-btn--danger {
+  border-color: rgba(255, 143, 163, 0.35);
+  background: rgba(255, 143, 163, 0.1);
+  color: var(--dcdr-danger);
+}
+
+.u-btn--sm {
+  height: 28px;
+  padding: 0 11px;
+  font-size: var(--dcdr-fs-xs);
+  border-radius: 8px;
+}
+
+.u-btn--lg {
+  height: 38px;
+  padding: 0 18px;
+  font-size: var(--dcdr-fs-md);
+}
+
+.u-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.u-icon-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--dcdr-radius-inner);
+  color: var(--dcdr-text-2);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color var(--dcdr-dur) var(--dcdr-ease),
+    color var(--dcdr-dur) var(--dcdr-ease),
+    border-color var(--dcdr-dur) var(--dcdr-ease);
+}
+
+.u-icon-btn:hover {
+  background: var(--dcdr-hover);
+  border-color: var(--dcdr-border);
+  color: var(--dcdr-text-1);
+}
+
+.u-icon-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.u-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--dcdr-border);
+  border-radius: var(--dcdr-radius-inner);
+  background: var(--dcdr-surface-faint);
+  color: var(--dcdr-text-1);
+  font-size: var(--dcdr-fs-sm);
+  transition:
+    border-color var(--dcdr-dur) var(--dcdr-ease),
+    box-shadow var(--dcdr-dur) var(--dcdr-ease);
+}
+
+.u-input::placeholder {
+  color: var(--dcdr-text-3);
+}
+
+.u-input:focus {
+  border-color: var(--dcdr-accent-line);
+  box-shadow: 0 0 0 3px var(--dcdr-accent-wash);
+  outline: none;
+}
+
+.u-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid var(--dcdr-border);
+  border-radius: var(--dcdr-radius-pill);
+  background: var(--dcdr-surface-faint);
+  color: var(--dcdr-text-2);
+  font-size: var(--dcdr-fs-2xs);
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.u-tag--accent {
+  border-color: var(--dcdr-accent-line);
+  background: var(--dcdr-accent-wash);
+  color: var(--dcdr-accent-soft);
+}
+
+.u-tag--warn {
+  border-color: rgba(251, 191, 36, 0.32);
+  background: rgba(251, 191, 36, 0.1);
+  color: var(--dcdr-warning);
+}
+
+.u-tag--danger {
+  border-color: rgba(255, 143, 163, 0.32);
+  background: rgba(255, 143, 163, 0.1);
+  color: var(--dcdr-danger);
+}
+
+.u-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--dcdr-border-strong);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--dcdr-surface-2);
+  color: var(--dcdr-text-3);
+  font-family: var(--dcdr-font-mono);
+  font-size: var(--dcdr-fs-2xs);
+  line-height: 1;
+}
+
+.u-label {
+  color: var(--dcdr-text-3);
+  font-size: var(--dcdr-fs-2xs);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.u-card {
+  border: 1px solid var(--dcdr-border);
+  border-radius: var(--dcdr-radius-card);
+  background: var(--dcdr-surface-glass);
+  box-shadow: var(--dcdr-shadow-card);
+}
+
+.u-hint {
+  color: var(--dcdr-text-3);
+  font-size: var(--dcdr-fs-2xs);
+}
+
+.u-divider {
+  height: 1px;
+  background: var(--dcdr-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u-btn,
+  .u-icon-btn {
+    transition: none;
+  }
+
+  .u-btn:hover {
+    transform: none;
+  }
+}
