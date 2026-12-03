@@ -325,7 +325,7 @@ mvn verify
 - 设计说明书：`docs/02-设计说明书.md` · 代码地图：`docs/11-代码地图.md`
 - **本地运行与部署教程**：`docs/18-本地运行与部署教程.md`
 - **版本规划**（旧 → 新）：`07-V3.0` → `14-V3.1` → `22-V3.3` → **`23-V3.4`**（均在 `docs/` 下）
-- **发布说明**：`docs/RELEASE-v3.4.0.md`（历史版本见 `docs/RELEASE-*.md`）
+- **发布说明**：`docs/release/RELEASE-v3.4.0.md`（历史版本见 `docs/RELEASE-*.md`）
 - **生产级测试报告**：`docs/19-生产级测试报告-v3.2.md`
 - 运维脚本索引：`scripts/README.md`
 

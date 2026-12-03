@@ -5,7 +5,8 @@
 技能包），改名会一次性全部失效，收益抵不过风险。
 
 > 惯例：`NN-标题.md` 为正文文档（编号只保证唯一，不保证顺序）；`RELEASE-*.md` 为各版本发布说明；
-> `sql/` 手工建库脚本；`design/` 设计稿与设计令牌；`images/` 截图；`eval/` 检索与联网评测。
+> `sql/` 手工建库脚本；`design/` 设计稿与设计令牌；`images/` 截图；`eval/` 检索与联网评测；
+> `bugs/` BUG 与踩坑记录的版本分卷（总索引在仓库根 `BUGS.md`）。
 
 ---
 
@@ -37,7 +38,8 @@
 > 配套专题：[`21-工作区与本地文件操作设计.md`](21-工作区与本地文件操作设计.md)、
 > [`26-标杆任务评测设计.md`](26-标杆任务评测设计.md)（工作区任务端到端评测）、
 > [`27-产物管理设计.md`](27-产物管理设计.md)（产物卡与预览面板）、
-> [`17-专家与技能体系.md`](17-专家与技能体系.md)。
+> [`17-专家与技能体系.md`](17-专家与技能体系.md)（技能的产品语义）、
+> [`28-技能存储分层设计.md`](28-技能存储分层设计.md)（正文文件化：内置 classpath / 本地 / 共享存储；方案未施工）、
 >
 > V4.0 **已实现但尚未发版**（批 1–5 全部完成，进度见 `24` 的「施工状态总览」），
 > 因此发布说明区暂时没有 V4.0 条目。
@@ -51,15 +53,15 @@
 
 | 版本 | 文档 |
 |------|------|
-| V1.0.0 | [`RELEASE-v1.0.0.md`](RELEASE-v1.0.0.md) |
-| V1.1.0 | [`RELEASE-v1.1.0.md`](RELEASE-v1.1.0.md)（原 `06` 发布说明已并入其「交付明细」，编号保留不复用） |
-| V2.3.0 | [`RELEASE-v2.3.0.md`](RELEASE-v2.3.0.md) |
-| V3.0.0-alpha | [`RELEASE-v3.0.0-alpha-self-impl.md`](RELEASE-v3.0.0-alpha-self-impl.md) |
-| V3.0.0 | [`RELEASE-v3.0.0.md`](RELEASE-v3.0.0.md) |
-| V3.1.0 | [`RELEASE-v3.1.0.md`](RELEASE-v3.1.0.md) |
-| V3.2.0-ui | [`RELEASE-v3.2.0-ui.md`](RELEASE-v3.2.0-ui.md) |
-| V3.3.0 | [`RELEASE-v3.3.0.md`](RELEASE-v3.3.0.md) |
-| V3.4.0 | [`RELEASE-v3.4.0.md`](RELEASE-v3.4.0.md) |
+| V1.0.0 | [`release/RELEASE-v1.0.0.md`](release/RELEASE-v1.0.0.md) |
+| V1.1.0 | [`release/RELEASE-v1.1.0.md`](release/RELEASE-v1.1.0.md)（原 `06` 发布说明已并入其「交付明细」，编号保留不复用） |
+| V2.3.0 | [`release/RELEASE-v2.3.0.md`](release/RELEASE-v2.3.0.md) |
+| V3.0.0-alpha | [`release/RELEASE-v3.0.0-alpha-self-impl.md`](release/RELEASE-v3.0.0-alpha-self-impl.md) |
+| V3.0.0 | [`release/RELEASE-v3.0.0.md`](release/RELEASE-v3.0.0.md) |
+| V3.1.0 | [`release/RELEASE-v3.1.0.md`](release/RELEASE-v3.1.0.md) |
+| V3.2.0-ui | [`release/RELEASE-v3.2.0-ui.md`](release/RELEASE-v3.2.0-ui.md) |
+| V3.3.0 | [`release/RELEASE-v3.3.0.md`](release/RELEASE-v3.3.0.md) |
+| V3.4.0 | [`release/RELEASE-v3.4.0.md`](release/RELEASE-v3.4.0.md) |
 
 > **发布说明是历史快照**：每份 `RELEASE-*.md` 描述的是**版本发布当时**的状态（例如 v1.x 写 H2、
 > v3.0 写 resilience4j 规划），不代表当前实现。当前技术选型与默认值以 `README.md`、`AGENTS.md`
@@ -77,7 +79,7 @@
 | [`08-框架对照版学习计划.md`](08-框架对照版学习计划.md) | LangChain4j 框架化改造的对照笔记 |
 
 > 合并记录：原 `09-V3.0-rc运维手册-备份恢复与高可用.md` 已并入 `13`（第 7、8 节）；
-> 原 `06-V1.1发布说明（Release Notes）.md` 已并入 `RELEASE-v1.1.0.md`（「交付明细」段）。编号保留不复用。
+> 原 `06-V1.1发布说明（Release Notes）.md` 已并入 `release/RELEASE-v1.1.0.md`（「交付明细」段）。编号保留不复用。
 
 ---
 
@@ -90,6 +92,7 @@
 | [`frontend-optimization.md`](frontend-optimization.md) | 前端样式 / 加载性能 / 可访问性 21 项优化清单，含每项状态与变更记录 |
 | [`sql/`](sql/) | 手工建库脚本（`v2.0` → `v4.0`，一版一文件，全部 `IF NOT EXISTS` 可重复执行） |
 | [`eval/`](eval/) | 检索 / 联网 / 记忆健康度评测的脚本与报告 |
+| [`bugs/`](bugs/) | BUG 与踩坑记录，按版本分卷（V3.0 及更早 ~ V4.0）；总索引 [`../BUGS.md`](../BUGS.md) |
 
 ---
 
@@ -98,7 +101,7 @@
 | 文档 | 说明 |
 |------|------|
 | [`../AGENTS.md`](../AGENTS.md) | **AI 助手入口**：项目速览 / 构建命令 / 编码约定 / 已知坑 |
-| [`../skills/`](../skills/README.md) | **Agent 技能本体**（在仓库根，不属 docs）；`vendor/` 下是第三方技能整包（web-design-guidelines、playwright，各带 `UPSTREAM.md` 来源与 `PROJECT.md` 适配层）。各工具目录里的 `SKILL.md` 是由 `tools/sync-skills.mjs` 生成的壳，改本体不改壳 |
+| [`../dev-skills/`](../dev-skills/README.md) | **IDE 开发辅助技能本体**（在仓库根，不属 docs；与产品运行时技能无关）；`vendor/` 下是第三方技能整包（web-design-guidelines、playwright，各带 `UPSTREAM.md` 来源与 `PROJECT.md` 适配层）。各工具目录里的 `SKILL.md` 是由 `tools/sync-skills.mjs` 生成的壳，改本体不改壳 |
 | [`05-语言对话模块（未来可扩展项）.md`](05-语言对话模块（未来可扩展项）.md) | 未交付能力的需求与边界 |
 | [`12-未来可扩展项记录.md`](12-未来可扩展项记录.md) | 沿路放弃/推迟的想法及原因 |
 | [`20-项目自述（供知识库导入）.md`](20-项目自述（供知识库导入）.md) | 面向检索的结构化自述 |
@@ -109,9 +112,11 @@
 
 ## 维护约定
 
-1. 新增版本规划 → 文件名顺延（当前到 `26`），并**在本索引第二节按版本插入**，不要只追加到表格末尾。
+1. 新增版本规划 / 专题设计 → 文件名顺延（当前到 `29`），并在**本索引第二节按版本插入**（专题进配套专题行），不要只追加到表格末尾。
 2. 新增专题文档 → 归到上面对应的类别；若不属于任何一类，再开新分类，而不是塞进"其它"。
 3. 发布说明 → 命名严格 `RELEASE-v<版本>.md`，同时更新第三节与本索引。
 4. 编号不重排、不回收：已发布的编号即历史，改名会让 140+ 处引用失效。
 5. **合并文档**：内容完整搬进目标文档后删源文件，并在上面对应分类下留一行「合并记录」；
    **编号保留不复用**（新文档继续顺延）。合并前先数引用：超过 10 处的，改成"加交叉引用"而不是合并。
+6. **BUG 分卷**：新增版本时在 `bugs/` 建 `BUGS-v<版本>.md`，同步更新根目录 `BUGS.md` 索引表；
+   归类以标题版本号优先，无版本号按修复日期落施工期。

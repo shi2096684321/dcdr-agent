@@ -27,6 +27,8 @@ const TOOL_META = {
   workspace_search: { label: '已搜索', target: ['pattern', 'query'], icon: 'search' },
   // V4.0 空间内命令执行: 行内展示命令原文, 退出码另由 execBadge 从结果里取
   workspace_exec: { label: '已执行', target: ['command'], icon: 'tool' },
+  // V4.0 产物落盘: 显式交付, 行内点名交付了哪些文件
+  present_files: { label: '已交付', target: ['files'], icon: 'file' },
   // 联网 / 知识库: 与工作区搜索同叫"已搜索", 由图标（globe / 放大镜）区分领域
   web_search: { label: '已搜索', target: ['query'], icon: 'globe' },
   web_extract: { label: '已抓取', target: ['url'], icon: 'globe' },

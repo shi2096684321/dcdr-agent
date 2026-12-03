@@ -29,7 +29,7 @@ spring:
   # 的行为都与不加这行一致。优先级仍是: 命令行参数 > 环境变量 > application-local.yml > 本文件。
   # 想临时忽略 local 跑一次, 启动参数加 --spring.profiles.active=default("default" 即"无 profile")。
   profiles:
-    active: local
+    active: dev
 
   # 优雅停机每阶段等待上限 (可结合停机事件把 running 工作流标记为 interrupted)
   lifecycle:
@@ -155,6 +155,17 @@ agent:
     # 释放"已撤回/已失败"操作占用的快照。默认 false = 日志引用过的快照一律保留（保守，
     # 但回收区不会真正收缩）；置 true 后保留天数才生效
     release-reverted-snapshots: ${AGENT_WORKSPACE_RELEASE_REVERTED:false}
+
+    # ── 产物显式声明（V4.0 产物落盘）──────────────────────────────────────
+    # 打开：模型用 present_files 声明交付物，产物列表只读声明表；
+    #   关闭：工具不注册、列表回退「changeType=added && active」推导、不写表 —— 行为完全回到开启前。
+    # 代码默认 false，仓库这里显式打开：升级后「老会话的产物卡会变空」（那些文件从未被声明过），
+    #   这是语义切换不是故障；改动面板不受影响。不接受时把它改成 false 即可，表数据保留不删。
+    artifact-registry:
+      enabled: ${AGENT_WORKSPACE_ARTIFACT_REGISTRY_ENABLED:true}
+      # 单次声明上限：20 是「一次任务真正会交付的文件数」的量级，再多模型往往是把目录树贴出来。
+      #   按归一化去重后的唯一路径数算；超过整批拒绝并提示数量，不静默截断（用户要的是全拿走）。
+      max-files-per-call: ${AGENT_WORKSPACE_ARTIFACT_MAX_FILES:20}
 
     # ── 空间内命令执行（V4.0）：workspace_exec ────────────────────────────
     # 三层授权，全部满足才会把工具注入模型：本项（部署级）+ 空间上的 exec_enabled（用户级）

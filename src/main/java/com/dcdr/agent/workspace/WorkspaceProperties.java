@@ -195,6 +195,31 @@ public class WorkspaceProperties {
     /** 空间内命令执行(V4.0), 见 {@link ExecConfig} */
     private ExecConfig exec = new ExecConfig();
 
+    /** 产物显式声明(V4.0 产物落盘), 见 {@link ArtifactRegistryConfig} */
+    private ArtifactRegistryConfig artifactRegistry = new ArtifactRegistryConfig();
+
+    /**
+     * 产物显式声明配置。
+     * <p>
+     * <b>为什么默认 false</b>: 它改变的是"产物列表从哪来"这一对外行为 —— 打开后历史会话的产物卡
+     * 会因为"从未声明过"而变空, 属于用户可感知的语义切换, 必须由部署方显式选择。
+     * 关闭时: 交付工具不注册、列表回退 journal 推导、不写表。
+     */
+    @Data
+    public static class ArtifactRegistryConfig {
+
+        /** 总闸: false 时工具不注册, 产物列表走旧的 added && active 判据 */
+        private boolean enabled = false;
+
+        /**
+         * 单次声明上限。
+         * <p>
+         * 20 是"一次任务真正会交付的文件数"的经验上限: 再多用户也不看, 而模型一次报几十个
+         * 往往是把目录树原样贴出来。超过时整批拒绝并提示数量, 不静默截断。
+         */
+        private int maxFilesPerCall = 20;
+    }
+
     /**
      * 空间内命令执行配置(V4.0)。
      * <p>

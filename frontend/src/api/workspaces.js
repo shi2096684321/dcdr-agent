@@ -60,8 +60,14 @@ export const rewindAll = (sessionId, scope = 'FILES') =>
 // ===== 产物卡 =====
 // 与 /changes 同一判据、同一套增删行数, 但不带 diff 正文 —— 卡片一次要渲染十几张,
 // 每条都捎上 diff 会让首屏多背几百 KB。diff 在点开某个文件时按 path 单独取。
-export const getSessionArtifacts = (sessionId) =>
-  unwrap(api.get(`/api/sessions/${sessionId}/artifacts`))
+/** 会话产物: 响应是 {items, truncated}(V4.0 产物落盘), 调用方只关心条目 */
+export const getSessionArtifacts = (sessionId, days) =>
+  unwrap(api.get(`/api/sessions/${sessionId}/artifacts`, { params: days ? { days } : {} }))
+    .then((d) => (Array.isArray(d) ? { items: d, truncated: false } : d))
+
+/** 撤回产物声明(幂等): 只改声明状态, 不动文件 */
+export const withdrawSessionArtifacts = (sessionId, paths) =>
+  unwrap(api.post(`/api/sessions/${sessionId}/artifacts/withdraw`, { paths }))
 
 // ===== V4.0 批 3 空间主页（只读）=====
 // 注意三个接口都不带 sessionId：空间主页回答的是"这个目录里有什么"，

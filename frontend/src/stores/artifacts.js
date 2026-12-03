@@ -95,8 +95,10 @@ export const useArtifactStore = defineStore('artifacts', () => {
     b.loading = true
     b.error = ''
     try {
-      const list = await getSessionArtifacts(id)
-      b.items = Array.isArray(list) ? list : []
+      const res = await getSessionArtifacts(id)
+      // 后端 V4.0 起返回 {items, truncated}; 兼容纯数组的老响应(缓存/灰度期)
+      b.items = Array.isArray(res) ? res : (res?.items || [])
+      b.truncated = Boolean(res?.truncated)
       b.loaded = true
     } catch (e) {
       // 产物面板挂掉不该影响对话本身：只记录错误，卡片区自行隐藏

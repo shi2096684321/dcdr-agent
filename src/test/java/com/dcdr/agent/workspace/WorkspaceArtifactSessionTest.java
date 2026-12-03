@@ -46,7 +46,8 @@ class WorkspaceArtifactSessionTest {
         files = new WorkspaceFileService(props, resolver, trash, journal,
                 new WorkspaceAuditor(mock(AuditService.class)));
         WorkspaceChangeService changes = new WorkspaceChangeService(journal, trash, files, resolver);
-        artifacts = new WorkspaceArtifactService(journal, null, changes);
+        artifacts = new WorkspaceArtifactService(journal, null, changes,
+                mock(ArtifactRegistryService.class), props, resolver);
 
         Path root = tempDir.resolve("ws");
         Files.createDirectories(root);
@@ -61,7 +62,7 @@ class WorkspaceArtifactSessionTest {
     void newFileIsAdded() {
         files.write(workspace, SESSION, "report/a.txt", "line1\nline2\n", false);
 
-        List<WorkspaceArtifactService.ArtifactItem> list = artifacts.listForSession(workspace, SESSION);
+        List<WorkspaceArtifactService.ArtifactItem> list = artifacts.listForSession(workspace, SESSION, null).items();
 
         assertEquals(1, list.size());
         WorkspaceArtifactService.ArtifactItem a = list.get(0);
@@ -86,7 +87,7 @@ class WorkspaceArtifactSessionTest {
         Files.writeString(Path.of(workspace.getRootPath(), "a.txt"), "v0\n");
         files.edit(workspace, SESSION, "a.txt", "v0", "v1", false);
 
-        WorkspaceArtifactService.ArtifactItem a = artifacts.listForSession(workspace, SESSION).get(0);
+        WorkspaceArtifactService.ArtifactItem a = artifacts.listForSession(workspace, SESSION, null).items().get(0);
 
         assertEquals("modified", a.changeType());
         // 这是"整轮净变化"(最初 vs 当前), 不是逐次叠加
@@ -100,7 +101,7 @@ class WorkspaceArtifactSessionTest {
         files.write(workspace, SESSION, "a.txt", "x\ny\n", false);
         files.delete(workspace, SESSION, "a.txt", false);
 
-        WorkspaceArtifactService.ArtifactItem a = artifacts.listForSession(workspace, SESSION).get(0);
+        WorkspaceArtifactService.ArtifactItem a = artifacts.listForSession(workspace, SESSION, null).items().get(0);
 
         assertEquals("deleted", a.changeType());
         assertEquals(2, a.removed());
@@ -111,6 +112,6 @@ class WorkspaceArtifactSessionTest {
     @Test
     @DisplayName("未绑工作区/空会话: 空清单, 不报错")
     void emptySession() {
-        assertTrue(artifacts.listForSession(workspace, "sess_unknown").isEmpty());
+        assertTrue(artifacts.listForSession(workspace, "sess_unknown", null).items().isEmpty());
     }
 }

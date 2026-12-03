@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * 技能同步 —— 把 skills/ 下的技能本体，生成为各 AI 工具的 SKILL.md 壳。
+ * 技能同步 —— 把 dev-skills/ 下的技能本体，生成为各 AI 工具的 SKILL.md 壳。
  *
  * 为什么要这个脚本：
  *   技能格式（SKILL.md + YAML frontmatter）是跨工具通用的，但**目录名是工具特定的**
  *   （.codebuddy/skills、.trae/skills、.claude/skills…）。换工具时如果靠手抄，
  *   规范就会出现 N 份副本，改一处漏一处。
- *   所以拆成「本体 / 壳」：本体只有一份在 skills/，壳由本脚本生成。
+ *   所以拆成「本体 / 壳」：本体只有一份在 dev-skills/，壳由本脚本生成。
  *
- * 改规范 → 只改 skills/<slug>.md → 跑本脚本（或 --check 确认没漂）。
+ * 改规范 → 只改 dev-skills/<slug>.md → 跑本脚本（或 --check 确认没漂）。
  *
  * 用法：
  *   node tools/sync-skills.mjs                       # 生成到默认工具（codebuddy, trae）
@@ -26,7 +26,7 @@ import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SRC_DIR = join(ROOT, 'skills');
+const SRC_DIR = join(ROOT, 'dev-skills');
 
 /** 工具名 → 技能目录（相对仓库根）。换工具在这里加一行即可。 */
 const TOOLS = {
@@ -115,7 +115,7 @@ function renderShell(slug, meta, src) {
   if (meta.version) lines.push(`version: ${q(meta.version)}`);
   lines.push(`description: ${q(meta.description)}`, '---', '');
   lines.push(
-    '<!-- 自动生成，请勿手改。由 `node tools/sync-skills.mjs` 从 skills/ 重新生成 -->',
+    '<!-- 自动生成，请勿手改。由 `node tools/sync-skills.mjs` 从 dev-skills/ 重新生成 -->',
     '',
     `# ${slug}`,
     '',
@@ -141,30 +141,30 @@ function loadSources() {
 
   const sources = [];
 
-  // 自写技能：skills/<name>.md，单文件就是全部内容
+  // 自写技能：dev-skills/<name>.md，单文件就是全部内容
   // README.md 是本目录的说明文档，不是技能 —— 跳过，否则会被当成缺 frontmatter 的技能报错
   for (const file of readdirSync(SRC_DIR).filter((f) => f.endsWith('.md') && f.toUpperCase() !== 'README.MD').sort()) {
     const full = join(SRC_DIR, file);
     const slug = file.replace(/\.md$/, '');
-    const { meta, body } = parseFrontmatter(readFileSync(full, 'utf8'), `skills/${file}`);
+    const { meta, body } = parseFrontmatter(readFileSync(full, 'utf8'), `dev-skills/${file}`);
     if (meta.name !== slug) {
       throw new Error(
-        `skills/${file}：frontmatter 的 name（${meta.name}）必须与文件名（${slug}）一致，` +
+        `dev-skills/${file}：frontmatter 的 name（${meta.name}）必须与文件名（${slug}）一致，` +
           '否则不同工具里技能名会和目录对不上'
       );
     }
-    if (!body.trim()) throw new Error(`skills/${file}：正文为空，只剩 frontmatter`);
+    if (!body.trim()) throw new Error(`dev-skills/${file}：正文为空，只剩 frontmatter`);
     sources.push({
       slug,
       meta,
       // 摘要优先用 frontmatter 的 summary（分几行写清楚是什么），没写就退回 description
       summary: meta.summary || meta.description,
-      pointer: `skills/${slug}.md`,
+      pointer: `dev-skills/${slug}.md`,
       projectNotes: null,
     });
   }
 
-  // 第三方技能：skills/vendor/<name>/，整包保留（可能含 references/、scripts/、assets/）
+  // 第三方技能：dev-skills/vendor/<name>/，整包保留（可能含 references/、scripts/、assets/）
   // 上游文件逐字节不动，本项目差异写在同目录 PROJECT.md，由壳明确要求一起读。
   const vendorDir = join(SRC_DIR, 'vendor');
   if (existsSync(vendorDir)) {
@@ -173,12 +173,12 @@ function loadSources() {
       if (!statSync(dir).isDirectory()) continue;
       const skillFile = join(dir, 'SKILL.md');
       if (!existsSync(skillFile)) {
-        throw new Error(`skills/vendor/${entry}：缺少 SKILL.md（第三方技能必须是完整目录）`);
+        throw new Error(`dev-skills/vendor/${entry}：缺少 SKILL.md（第三方技能必须是完整目录）`);
       }
-      const { meta } = parseFrontmatter(readFileSync(skillFile, 'utf8'), `skills/vendor/${entry}/SKILL.md`);
+      const { meta } = parseFrontmatter(readFileSync(skillFile, 'utf8'), `dev-skills/vendor/${entry}/SKILL.md`);
       if (meta.name !== entry) {
         throw new Error(
-          `skills/vendor/${entry}：SKILL.md 的 name（${meta.name}）必须等于目录名，` +
+          `dev-skills/vendor/${entry}：SKILL.md 的 name（${meta.name}）必须等于目录名，` +
             '否则壳的目录会和上游对不上'
         );
       }
@@ -197,13 +197,13 @@ function loadSources() {
         slug: entry,
         meta,
         summary: summary || meta.description,
-        pointer: `skills/vendor/${entry}/SKILL.md`,
-        projectNotes: existsSync(notes) ? `skills/vendor/${entry}/PROJECT.md` : null,
+        pointer: `dev-skills/vendor/${entry}/SKILL.md`,
+        projectNotes: existsSync(notes) ? `dev-skills/vendor/${entry}/PROJECT.md` : null,
       });
     }
   }
 
-  if (sources.length === 0) throw new Error(`skills/ 下没有任何技能`);
+  if (sources.length === 0) throw new Error(`dev-skills/ 下没有任何技能`);
   return sources;
 }
 

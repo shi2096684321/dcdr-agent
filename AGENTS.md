@@ -13,6 +13,7 @@
 | 坐标 | `com.dcdr:dcdr-agent:4.0.0` |
 | 主类 | `com.dcdr.agent.JavaAgentApplication` |
 | 形态 | 单体 WebFlux 后端 + Vue3 前端 + Tauri 桌面宠物（独立子项目） |
+| 部署形态 | **个人本地单机**（单实例、单用户为主）。不做服务器多租户公共工作台：不实现跨进程锁/租约/租户配额，并发边界 = 进程内锁 + DB 唯一约束 |
 | 规模 | 后端约 490 个 java 源文件，前端约 23000 个文件（含 node_modules） |
 
 产品形态：对话即入口，背后是专家（Agent）/ 知识库 RAG / 工作流 DAG / 定时任务 / 多模态生成 /
@@ -62,7 +63,7 @@ src/test/java/...        包结构与主代码镜像；*Test = surefire，*IT = 
 frontend/src/            views/（页面）· api/（接口封装）· components/ · stores/ · composables/
 desktop-pet/             Tauri 桌宠，独立 package.json，与后端无编译期依赖
 docs/                    需求/设计/规划/发布说明/sql/评测，索引见 docs/README.md
-skills/                  Agent 技能本体（唯一真值源，工具无关；各工具的 SKILL.md 壳由此生成；vendor/ 放第三方整包）
+dev-skills/              IDE 开发辅助技能本体（唯一真值源，工具无关；与产品运行时技能无关；各工具的 SKILL.md 壳由此生成）
 config/notify/           推送消息模板（<渠道code>/<success|failed>.md）
 scripts/                 备份恢复与主从演练脚本（索引 scripts/README.md）
 tools/                   仓库维护脚本（sync-skills.mjs：技能本体 → 各工具 SKILL.md 壳）
@@ -159,7 +160,7 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
     动到样式或依赖时再补一次 `npm run size`（需先 build）。
 11. **文件粒度**（到线就拆，拆时只搬家不改行为）：`views/*.vue` ≤ 800 行（`<script setup>` ≤ 450）、
     `components/*.vue` ≤ 400、composable/util ≤ 300、Java 类 ≤ 500、单方法 ≤ 80。细则见
-    `skills/coding-manual.md` 4.1。
+    `dev-skills/coding-manual.md` 4.1。
 
 ---
 
@@ -170,7 +171,7 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 - 不擅自重写大文件或做无关重构；改哪里读哪里，用最小 diff。
 - 不硬编码版本号、单价、外部 URL —— 走配置项，并在 yml 里说明。
 - 不为了"更干净"而改动既有的包结构与命名。
-- 不往 `TODO.md` 里写东西：它只剩一页指引。bug 与踩坑写 `BUGS.md`（按文件开头的模板）；
+- 不往 `TODO.md` 里写东西：它只剩一页指引。bug 与踩坑按版本号写进 `docs/bugs/` 对应分卷（索引见 `BUGS.md`，模板在索引页）；
   待优化项写 `docs/24-V4.0规划文档.md` 第 17 节；V4.0 进度看同一文件的"施工状态总览"。
   2026-11-25 之前的施工流水在 `docs/archive/TODO-施工流水-至2026-11-25.md`，只读。
 
@@ -178,7 +179,7 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 
 ## 7. 已知坑（最常踩的 5 条）
 
-> **改某个模块前，先在 `BUGS.md` 里搜这个模块名。** 下面只列最常踩的 5 条，完整的现象 / 根因 / 修复都在 `BUGS.md`。
+> **改某个模块前，先从 `BUGS.md` 索引找到对应版本分卷，再在 `docs/bugs/` 里搜这个模块名。** 下面只列最常踩的 5 条，完整的现象 / 根因 / 修复都在版本分卷里。
 
 
 - **Spring Boot 3.3 的 Zipkin 键名是 `management.zipkin.tracing.*`**，写成 3.4 的
@@ -207,7 +208,7 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 | 理解架构与选型理由 | `docs/02-设计说明书.md` |
 | 查某个版本改了什么 | `docs/RELEASE-*.md` |
 | 看规划（当前 V4.0） | `docs/24-V4.0规划文档.md`（第 18 节是批 1 交付记录） |
-| 查 bug 与踩坑 | `BUGS.md` |
+| 查 bug 与踩坑 | `BUGS.md`（索引）→ `docs/bugs/`（按版本分卷） |
 | 查待优化项 | `docs/24-V4.0规划文档.md` 第 17 节 |
 | 查 2026-11-25 之前的历史决策 | `docs/archive/TODO-施工流水-至2026-11-25.md`（按主题搜） |
 | 多实例 / 高可用 / 备份恢复 | `docs/13-部署与高可用.md`（含备份恢复与灾备演练）/ `docs/16-多实例与高可用演练.md` |
@@ -215,18 +216,21 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 
 ---
 
-## 9. 本仓库的 Agent 技能（本体 + 壳，勿直接改壳）
+## 9. 开发辅助技能（给 IDE 用；勿直接改壳）
+
+> **边界**：本节技能只服务于开发/评审/发布流程（CodeBuddy、Trae 等 IDE），**不是产品运行时的技能**。
+> 产品运行时技能在数据库 `skill_definitions` 表，由 `SkillInitializer` / `SkillService` 管理（见 `docs/17-专家与技能体系.md`）。
 
 技能按「本体 / 壳」两层放：
 
 ```
-skills/<name>.md                        ← 本体：唯一真值源，完整规范写在这，工具无关
-skills/vendor/<name>/                   ← 第三方技能整包（SKILL.md + references/ + PROJECT.md…）
+dev-skills/<name>.md                    ← 本体：唯一真值源，完整规范写在这，工具无关
+dev-skills/vendor/<name>/               ← 第三方技能整包（SKILL.md + references/ + PROJECT.md…）
 .codebuddy/skills/<name>/SKILL.md       ← 壳：frontmatter + 2 行摘要 + 指针，自动生成
 .trae/skills/<name>/SKILL.md            ← 壳（同上）
 ```
 
-装新技能、改技能的完整步骤见 **`skills/README.md`**。
+装新技能、改技能的完整步骤见 **`dev-skills/README.md`**。
 
 壳里的 `name` / `description` / 摘要正文全部由脚本从本体生成，**所以不存在「改了一处漏了另一处」**。
 摘要写在自写本体 frontmatter 的 `summary:`（`|` 块标量，2 行以内）或第三方目录的 `SUMMARY.md`，
@@ -241,7 +245,7 @@ skills/vendor/<name>/                   ← 第三方技能整包（SKILL.md + r
 | `release-notes` | 生成版本发布说明 |
 | `java-agent-navigator` | 先读代码地图定位类与调用链，避免全库搜索 |
 
-第三方技能放 `skills/vendor/<name>/`，整包保留上游文件（可能含 `references/`、`scripts/`），
+第三方技能放 `dev-skills/vendor/<name>/`，整包保留上游文件（可能含 `references/`、`scripts/`），
 旁边必有 `UPSTREAM.md`（来源 commit + 拉取日期 + 升级方法）和 `PROJECT.md`（本项目适配层）。
 **上游文件不改一个字节** —— 改了就无法与上游比对；差异一律写进 `PROJECT.md`。
 

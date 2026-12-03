@@ -85,7 +85,8 @@ class WorkspaceExportControllerTest {
         properties.setDataDir(dataDir.toAbsolutePath().toString());
         WorkspaceJournal journal = new WorkspaceJournal(properties);
         WorkspaceArtifactService artifacts = new WorkspaceArtifactService(journal,
-                mock(SessionRepository.class), mock(com.dcdr.agent.workspace.WorkspaceChangeService.class));
+                mock(SessionRepository.class), mock(com.dcdr.agent.workspace.WorkspaceChangeService.class),
+                mock(com.dcdr.agent.workspace.ArtifactRegistryService.class), properties, resolver);
         WorkspaceExportService export = new WorkspaceExportService(resolver, properties, artifacts);
         WorkspaceActivityService activity = new WorkspaceActivityService(journal, mock(SessionRepository.class));
 

@@ -167,3 +167,44 @@ COMMENT ON COLUMN user_model_configs.thinking_efforts IS '思考档位声明: NU
 -- ALTER COLUMN ... SET DEFAULT 可重复执行。
 -- =============================================================================
 ALTER TABLE knowledge_bases ALTER COLUMN embedding_model SET DEFAULT 'text-embedding-v4';
+
+-- =============================================================================
+-- Agent 产物声明 (V4.0 产物落盘)
+--   一行 = 某会话把某文件显式声明为交付物; 文件内容仍在工作区原位, 不复制。
+--   与 journal (改了什么) 是两条链路: 产物列表只读这张表, 改动面板只读 journal。
+--   path_key 是归一化后的相对路径(反斜杠转 /、消解 .、去前导 ./、折叠重复分隔符),
+--   用于同会话去重; 大小写保留 —— Windows 上 A.md 与 a.md 视为两条, 这是已知限制。
+--   first_declared_at 与 updated_at 分开: 前者首次声明后不变, 后者重声明即刷新,
+--   排序与时间窗口都用 updated_at (对外字段 declaredAt / createdAt)。
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS workspace_artifacts (
+    id                VARCHAR(64)  PRIMARY KEY,
+    workspace_id      VARCHAR(64)  NOT NULL,
+    session_id        VARCHAR(64)  NOT NULL,
+    path              VARCHAR(512) NOT NULL,
+    path_key          VARCHAR(512) NOT NULL,
+    name              VARCHAR(255) NOT NULL,
+    bytes             BIGINT       NOT NULL DEFAULT 0,
+    source            VARCHAR(32)  NOT NULL DEFAULT 'present_files',
+    explanation       VARCHAR(512),
+    reverted          BOOLEAN      NOT NULL DEFAULT false,
+    first_declared_at TIMESTAMP    NOT NULL,
+    updated_at        TIMESTAMP    NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_workspace_artifact_path
+    ON workspace_artifacts (session_id, path_key);
+CREATE INDEX IF NOT EXISTS idx_workspace_artifact_ws_time
+    ON workspace_artifacts (workspace_id, updated_at);
+CREATE INDEX IF NOT EXISTS idx_workspace_artifact_session_time
+    ON workspace_artifacts (session_id, updated_at);
+
+COMMENT ON TABLE  workspace_artifacts                   IS 'Agent 显式声明的交付物; 文件内容仍在工作区原位';
+COMMENT ON COLUMN workspace_artifacts.workspace_id      IS '冗余的空间归属, 供跨会话聚合少一次 join';
+COMMENT ON COLUMN workspace_artifacts.path              IS '模型声明的相对路径(清洗后), 重复声明不改写';
+COMMENT ON COLUMN workspace_artifacts.path_key          IS '归一化相对路径, 唯一键的一部分; 大小写保留';
+COMMENT ON COLUMN workspace_artifacts.source            IS '来源; 本期恒为 present_files';
+COMMENT ON COLUMN workspace_artifacts.reverted          IS '声明是否被用户撤回, 与磁盘文件是否存在无关';
+COMMENT ON COLUMN workspace_artifacts.first_declared_at IS '首次声明时间, 写入后不变';
+COMMENT ON COLUMN workspace_artifacts.updated_at        IS '最近一次声明时间; 排序与窗口过滤用';
+

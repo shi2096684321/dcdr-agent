@@ -1,5 +1,6 @@
 package com.dcdr.agent.workspace;
 
+import com.dcdr.agent.tool.workspace.ArtifactPresentTool;
 import com.dcdr.agent.tool.workspace.WorkspaceDeleteTool;
 import com.dcdr.agent.tool.workspace.WorkspaceEditTool;
 import com.dcdr.agent.tool.workspace.WorkspaceListTool;
@@ -28,11 +29,12 @@ class WorkspaceAccessTest {
     void toolNamesMatchRegisteredTools() {
         Set<String> declared = Set.of(
                 WorkspaceListTool.NAME, WorkspaceReadTool.NAME, WorkspaceSearchTool.NAME,
-                WorkspaceWriteTool.NAME, WorkspaceEditTool.NAME, WorkspaceDeleteTool.NAME);
+                WorkspaceWriteTool.NAME, WorkspaceEditTool.NAME, WorkspaceDeleteTool.NAME,
+                ArtifactPresentTool.NAME);
 
         assertEquals(declared, Set.copyOf(WorkspaceAccess.FULL.toolNames()),
-                "FULL 档必须是全部 6 个工作区工具");
-        assertEquals(6, WorkspaceAccess.FULL.toolNames().size());
+                "FULL 档必须是全部 7 个工作区工具");
+        assertEquals(7, WorkspaceAccess.FULL.toolNames().size());
     }
 
     @Test
@@ -45,6 +47,8 @@ class WorkspaceAccessTest {
         assertTrue(write.containsAll(read));
         assertTrue(full.containsAll(write));
         assertFalse(read.contains(WorkspaceWriteTool.NAME));
+        // 交付声明不写文件, 只读档也该能交付
+        assertTrue(read.contains(ArtifactPresentTool.NAME));
         assertFalse(write.contains(WorkspaceDeleteTool.NAME));
     }
 

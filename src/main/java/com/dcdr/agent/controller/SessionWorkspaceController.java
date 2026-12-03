@@ -7,6 +7,7 @@ import com.dcdr.agent.common.exception.BusinessException;
 import com.dcdr.agent.entity.SessionEntity;
 import com.dcdr.agent.entity.WorkspaceEntity;
 import com.dcdr.agent.repository.SessionRepository;
+import com.dcdr.agent.workspace.ArtifactRegistryService;
 import com.dcdr.agent.workspace.SessionRewindService;
 import com.dcdr.agent.workspace.WorkspaceArtifactService;
 import com.dcdr.agent.workspace.WorkspaceChangeService;
@@ -48,6 +49,8 @@ public class SessionWorkspaceController {
     private final WorkspaceChangeService changeService;
     /** V4.0 产物卡: 会话内产出清单(不含 diff 正文) */
     private final WorkspaceArtifactService artifactService;
+    /** V4.0 产物声明: 撤回入口 */
+    private final ArtifactRegistryService artifactRegistryService;
     /** V4.0 批 2: 命令输出留存(读) */
     private final com.dcdr.agent.workspace.ExecOutputService execOutputService;
     /** V4.0 批 3: 挂起中的命令审批(B 形态) */
@@ -285,24 +288,62 @@ public class SessionWorkspaceController {
     }
 
     @Operation(summary = "本会话的产出清单(产物卡)",
-            description = "按文件聚合, 与 /changes 同一判据、同一套增删行数, 只是不带 diff 正文 —— "
+            description = "开关开启时只返回模型显式声明的交付物; 关闭时回退为 journal 推导"
+                    + "(changeType=added && active), 与升级前一致。"
+                    + "增删行数仍取自 /changes 的同一份统计, 只是不带 diff 正文 —— "
                     + "对话框里的产物卡一次要渲染十几张, 每条都捎上 diff 会让首屏多背几百 KB。"
-                    + "changeType=added 是新建、modified 是改动、deleted 是删除。"
-                    + "opId 供前端圈定「这一轮」产出了哪些, 刷新后也能从 toolInvocations 复原。"
+                    + "`exists` 是磁盘现状(实时), `reverted` 是声明状态, 两者独立。"
                     + "未绑定工作区时返回空清单")
-    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = WorkspaceArtifactService.ArtifactItem.class)))
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = WorkspaceArtifactService.ArtifactList.class)))
     @GetMapping("/artifacts")
-    public Mono<Result<List<WorkspaceArtifactService.ArtifactItem>>> artifacts(
-            @Parameter(description = "会话 ID", required = true) @PathVariable String id) {
+    public Mono<Result<WorkspaceArtifactService.ArtifactList>> artifacts(
+            @Parameter(description = "会话 ID", required = true) @PathVariable String id,
+            @Parameter(description = "回看天数(默认 30, 上限 365)") @RequestParam(required = false) Integer days) {
         return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
             SessionEntity session = requireSession(id, ctx.userId(), ctx.admin());
             if (session.getWorkspaceId() == null || session.getWorkspaceId().isBlank()) {
-                return Result.success(List.<WorkspaceArtifactService.ArtifactItem>of());
+                return Result.success(new WorkspaceArtifactService.ArtifactList(List.of(), false));
             }
             WorkspaceEntity workspace = workspaceService.requireOwned(
                     session.getWorkspaceId(), session.getUserId(), true);
-            return Result.success(artifactService.listForSession(workspace, id));
+            return Result.success(artifactService.listForSession(workspace, id, days));
         }));
+    }
+
+    @Operation(summary = "撤回产物声明(幂等)",
+            description = "把本次交付里的某些路径标记为已撤回。**不动文件、不动改动记录** —— "
+                    + "只影响产物列表里的显示状态; 要回滚内容请走 /changes/undo。"
+                    + "未匹配的路径放进 notFound, 不区分'从未声明'与'已删', 避免探测。")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = ArtifactRegistryService.WithdrawResult.class)))
+    @ApiResponse(responseCode = "400", description = "paths 为空或超过 200 条")
+    @ApiResponse(responseCode = "404", description = "会话不存在或无权访问")
+    @PostMapping("/artifacts/withdraw")
+    public Mono<Result<ArtifactRegistryService.WithdrawResult>> withdrawArtifacts(
+            @Parameter(description = "会话 ID", required = true) @PathVariable String id,
+            @RequestBody Map<String, Object> body) {
+        return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
+            SessionEntity session = requireSession(id, ctx.userId(), ctx.admin());
+            if (session.getWorkspaceId() == null || session.getWorkspaceId().isBlank()) {
+                throw new BusinessException(400, "会话未绑定空间");
+            }
+            WorkspaceEntity workspace = workspaceService.requireOwned(
+                    session.getWorkspaceId(), session.getUserId(), true);
+            return Result.success(artifactRegistryService.withdraw(workspace, id, readPaths(body)));
+        }));
+    }
+
+    /** paths 只接受字符串数组; 类型不对时给出明确文案, 不静默当空处理 */
+    private static List<String> readPaths(Map<String, Object> body) {
+        Object raw = body == null ? null : body.get("paths");
+        if (!(raw instanceof List<?> list)) {
+            throw new BusinessException(400, "paths 必须是字符串数组");
+        }
+        List<String> out = new java.util.ArrayList<>(list.size());
+        for (Object item : list) {
+            if (item == null) continue;
+            out.add(item.toString());
+        }
+        return out;
     }
 
     @Operation(summary = "按文件撤销改动",

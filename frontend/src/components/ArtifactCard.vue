@@ -31,6 +31,9 @@
         <template v-if="reverted">
           <span class="ac-dim">{{ meta.label }} · 已撤销</span>
         </template>
+        <template v-else-if="missing">
+          <span class="ac-del">{{ meta.label }} · 文件已不存在</span>
+        </template>
         <template v-else-if="item.changeType === 'deleted'">
           <span class="ac-del">{{ meta.label }} · 已删除 −{{ item.removed || 0 }}</span>
         </template>
@@ -83,7 +86,9 @@ import { kindOf, metaOf, KIND_ICONS } from '@/utils/artifact'
 const props = defineProps({
   item: { type: Object, required: true },
   active: { type: Boolean, default: false },
-  reverted: { type: Boolean, default: false }
+  reverted: { type: Boolean, default: false },
+  /** 声明还在, 但磁盘上文件已被删 —— 与"已撤销"是两个独立状态 */
+  missing: { type: Boolean, default: false }
 })
 
 defineEmits(['select', 'undo', 'download', 'locate'])

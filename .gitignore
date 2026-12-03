@@ -67,6 +67,11 @@ logs/
 # ===== 本地工作区数据(不入库) =====
 # AI 助手在本地维护的项目数据(记忆/会话), 与代码无关
 .workbuddy/
+# IDE 本地配置(不入库); .codebuddy/skills 的壳是项目资产, 需入库共享
+# 已跟踪文件需 git rm --cached 才会脱离版本控制:
+#   .trae/ 6 个技能壳 + documents/ 下 1 份历史文档
+.vscode/
+.trae/
 # 设计稿 mockup 的原始生成图, 体积大且已归档进 docs/design/
 generated-images/
 

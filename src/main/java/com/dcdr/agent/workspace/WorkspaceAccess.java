@@ -72,6 +72,9 @@ public enum WorkspaceAccess {
      * <p>
      * 三档按包含关系构造: READ ⊂ WRITE ⊂ FULL, {@link #isWorkspaceTool} 依赖这个性质
      * 用 FULL 当全集。
+     * <p>
+     * {@code present_files} 归 READ: 它不写文件、只登记交付声明, 校验走 READ 意图。
+     * 放进 WRITE 会让"只读档不能交付"变成一条没人能解释的规则。
      */
     public List<String> toolNames() {
         return switch (this) {
@@ -96,7 +99,7 @@ public enum WorkspaceAccess {
     }
 
     private static final List<String> READ_TOOLS =
-            List.of("workspace_list", "workspace_read", "workspace_search");
+            List.of("workspace_list", "workspace_read", "workspace_search", "present_files");
 
     private static final List<String> WRITE_TOOLS = with(READ_TOOLS, "workspace_write", "workspace_edit");
 

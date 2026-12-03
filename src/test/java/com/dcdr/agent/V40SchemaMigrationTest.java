@@ -33,6 +33,8 @@ class V40SchemaMigrationTest {
             statement.execute("CREATE TABLE messages (id BIGSERIAL PRIMARY KEY, session_id VARCHAR(64), seq INT, role VARCHAR(16), content TEXT)");
             // V4.0 段落给自定义模型补思考档位列: 这张表由 v3.1 建, 这里同样补齐最小形态
             statement.execute("CREATE TABLE user_model_configs (id VARCHAR(64) PRIMARY KEY)");
+            // 脚本末尾给知识库补默认向量模型: 这张表由 v2.0 建, 同样补齐最小列
+            statement.execute("CREATE TABLE knowledge_bases (id VARCHAR(64) PRIMARY KEY, embedding_model VARCHAR(64))");
             statement.execute("INSERT INTO sessions(id, workspace_id) VALUES ('legacy_agent', 'ws_1'), ('legacy_chat', NULL)");
             statement.execute("INSERT INTO workspaces(id, access_level) VALUES ('ws_1', 'WRITE')");
 
