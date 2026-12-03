@@ -1,0 +1,11 @@
+{
+ "page": "dist/demo.html",
+ "url": null,
+ "root": "dist",
+ "kind": "software",
+ "category": "多模态 AI 助手工作台",
+ "primary": "开始对话",
+ "rounds": 3,
+ "start": "2026-12-02T03:30:13.842Z",
+ "by": "gate.mjs --start"
+}

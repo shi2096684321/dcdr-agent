@@ -1,0 +1,671 @@
+{
+ "start": "2026-12-02T03:30:13.842Z",
+ "round": 3,
+ "idle": 0,
+ "errors": 0,
+ "status": "open",
+ "history": [
+  {
+   "at": "2026-12-02T03:35:04.817Z",
+   "mode": "manual",
+   "status": "fail",
+   "fails": 50,
+   "round": 1,
+   "reused": false,
+   "stopHookActive": false
+  },
+  {
+   "at": "2026-12-02T03:38:22.615Z",
+   "mode": "manual",
+   "status": "fail",
+   "fails": 35,
+   "round": 2,
+   "reused": false,
+   "stopHookActive": false
+  },
+  {
+   "at": "2026-12-02T03:41:57.693Z",
+   "mode": "manual",
+   "status": "open",
+   "fails": 13,
+   "round": 3,
+   "reused": false,
+   "stopHookActive": false
+  }
+ ],
+ "max": 3,
+ "marker": {
+  "page": "dist/demo.html",
+  "url": null,
+  "root": "dist",
+  "kind": "software",
+  "category": "多模态 AI 助手工作台",
+  "primary": "开始对话",
+  "rounds": 3,
+  "start": "2026-12-02T03:30:13.842Z",
+  "by": "gate.mjs --start"
+ },
+ "manual": true,
+ "roundKey": "f3991ae87edc889e:da39a3ee",
+ "roundFree": false,
+ "idleFree": false,
+ "blockKey": null,
+ "fp": "f3991ae87edc889e",
+ "page": "dist/demo.html",
+ "found": {
+  "fails": [
+   {
+    "check": "spill",
+    "where": "section.hero > div.wrap.hero__grid > div.hero__stage > div.stage__card \"过程可见 检索、审批与产物留在同一条时间线上\"",
+    "msg": "runs 32px past the left edge of the panel it sits on (section.hero > div.wrap.hero__grid > div.hero__stage > div.app-frame.app-frame--static)",
+    "fix": "keep the box inside the panel it starts on: shrink it, or grow the panel to hold it",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "spill"
+    ],
+    "wheres": [
+     "section.hero > div.wrap.hero__grid > div.hero__stage > div.stage__card \"过程可见 检索、审批与产物留在同一条时间线上\""
+    ]
+   },
+   {
+    "check": "no-visual",
+    "where": "section#workspace \"对话工作台\"",
+    "msg": "no picture, effect or mock in this section; a feature section needs a visual",
+    "fix": "give the section a visual: a UI fragment on a ground, real icons, or a photograph that fits",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "no-visual"
+    ],
+    "wheres": [
+     "section#workspace \"对话工作台\""
+    ]
+   },
+   {
+    "check": "no-visual",
+    "where": "section#flow \"从提问到交付\"",
+    "msg": "no picture, effect or mock in this section; a feature section needs a visual",
+    "fix": "give the section a visual: a UI fragment on a ground, real icons, or a photograph that fits",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "no-visual"
+    ],
+    "wheres": [
+     "section#flow \"从提问到交付\""
+    ]
+   },
+   {
+    "check": "section-gaps",
+    "where": "section#flow / footer#about",
+    "msg": "428px between these sections, +88% against the median 228px",
+    "fix": "use one gap between sections (all within 25% of each other)",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "section-gaps"
+    ],
+    "wheres": [
+     "section#flow / footer#about"
+    ]
+   },
+   {
+    "check": "effect-kind",
+    "where": "section#flow",
+    "msg": "1 [data-moment] mark that never runs: pinned-chapters on section#flow (assets/moments/pinned-chapters/moment.js was never loaded); a moment is judged as one only when it runs",
+    "fix": "load assets/moments/moments.js (system.js does it for a page with [data-moment]) and keep the dealt id, or take the data-moment mark off the section",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "effect-kind"
+    ],
+    "wheres": [
+     "section#flow"
+    ]
+   },
+   {
+    "check": "motion-layer",
+    "where": "html[data-motion]",
+    "msg": "the page marks <html data-motion> but motion.css is not loaded: buttons, links, cards and photos answer nothing on hover",
+    "fix": "link assets/motion/motion.css after cards.css and keep data-motion on <html> (both, or neither)",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "motion-layer"
+    ],
+    "wheres": [
+     "html[data-motion]"
+    ]
+   },
+   {
+    "check": "empty-area",
+    "where": "section#flow \"从提问到交付\"",
+    "msg": "62% of the section is empty: 816px of empty rows between its content, 12% beside content that covers under half the container, in its 1620px of rows (WARN over 35%, FAIL over 50%)",
+    "fix": "fill the section: a picture or a second column beside the words, or more of its own content; the section stays one or two screens tall (T-height)",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "empty-area"
+    ],
+    "wheres": [
+     "section#flow \"从提问到交付\""
+    ]
+   },
+   {
+    "check": "empty-area",
+    "where": "footer#about \"把 AI 放进同一条工作流\"",
+    "msg": "63% of the section is empty: 224px above its first content, 208px under its last (div.mini-card:nth-of-type(1)), 3% beside content that covers under half the container, in its 720px of rows (WARN over 35%, FAIL over 50%)",
+    "fix": "fill the section: a picture or a second column beside the words, or more of its own content; the section stays one or two screens tall (T-height)",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "empty-area"
+    ],
+    "wheres": [
+     "footer#about \"把 AI 放进同一条工作流\""
+    ]
+   },
+   {
+    "check": "hero-screen",
+    "where": "main#top > section.hero > div.wrap.hero__grid > div.hero__stage \"D◫◇▤知识库问答V4.0 发布状态总结 V4.0 的发布状态D 26 个施工项\"",
+    "msg": "a strip docked in the hero is 716px tall: at most 96px on a desktop (SR-1)",
+    "fix": "keep the hero's content between the nav and 24px above the fold (and the action bar): shorten the picture or the text; a docked strip 96px at most",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "hero-screen"
+    ],
+    "wheres": [
+     "main#top > section.hero > div.wrap.hero__grid > div.hero__stage \"D◫◇▤知识库问答V4.0 发布状态总结 V4.0 的发布状态D 26 个施工项\""
+    ]
+   },
+   {
+    "check": "one-section",
+    "where": "section#workspace > div.wrap > div.app-frame \"D◫□◇▤⌘会话3知识库问答V4.0 发布状态 · 10:42工作流调试DAG \"",
+    "msg": "a band: a box 89% of the section wide on a ground of its own that holds only text: the section's own ground is the band (SR-4)",
+    "fix": "put every block of <main> in a <section>, and give a band its own section instead of a ground inside one",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "one-section",
+     "neighbour"
+    ],
+    "wheres": [
+     "section#workspace > div.wrap > div.app-frame \"D◫□◇▤⌘会话3知识库问答V4.0 发布状态 · 10:42工作流调试DAG \"",
+     "#workspace section.section.workspace \"对话工作台切换会话、发送消息、查看工具过程，并在写操作前停下确认\""
+    ]
+   },
+   {
+    "check": "container-edges",
+    "where": "div.wrap > div.closing__cols > div:nth-of-type(2) > strong \"工作台\"",
+    "msg": "1 text block starts on a left line at x 590, 510px from the container's left: text starts on the container's left, or on one split line (x 623, 732, 841) (SR-6)",
+    "fix": "start the text on the container's left, or on the one split line every split shares",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "container-edges"
+    ],
+    "wheres": [
+     "div.wrap > div.closing__cols > div:nth-of-type(2) > strong \"工作台\""
+    ]
+   },
+   {
+    "check": "cut-text",
+    "where": "div.chat > div.chat__head > div.chips > span.chat__meta \"⌘K 命令面板\"",
+    "msg": "cut 3px at the top by the overflow of section#workspace > div.wrap > div.app-frame",
+    "fix": "give the text room: no overflow clipping a line, no line past its box",
+    "widths": [
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "cut-text"
+    ],
+    "wheres": [
+     "div.chat > div.chat__head > div.chips > span.chat__meta \"⌘K 命令面板\""
+    ]
+   },
+   {
+    "check": "edge-left",
+    "where": "#workspace h3 \"知识库问答\"",
+    "msg": "starts at x 401; the lines are 80 and the column starts",
+    "fix": "start it on the .wrap left line",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "layout",
+    "ids": [
+     "edge-left"
+    ],
+    "wheres": [
+     "#workspace h3 \"知识库问答\""
+    ]
+   }
+  ],
+  "warns": [
+   {
+    "check": "pinned",
+    "where": "section#flow > div.wrap > div.flow__grid > div.flow__frame \"一句话进入工作台 输入框支持文字、附件与斜杠命令。发送后，当前会话成为上下文边界\"",
+    "msg": "held on screen for 1.3 screens of scroll (position: sticky) while the page moves on (a narrow sticky column)",
+    "fix": "let the section scroll with the page",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "button-styles",
+    "where": "div.wrap > div.app-frame > div.sessions > button.session:nth-of-type(1) \"知识库问答 V4.0 发布状态 · 10:42\"",
+    "msg": "the selected tab \"知识库问答 V4.0 发布状态 · 10:42\" is drawn as a filled soft in #edf1ff, a fill none of the page's buttons use (#1a4be0): it reads as one more button style",
+    "fix": "draw the selected tab as a line under its word, or in the primary button's fill",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "copy-headline",
+    "where": "h1#hero-h \"多模态 AI 助手工作台\"",
+    "msg": "the h1 has 1 word (2 to 8 read at a glance)",
+    "fix": "put the category noun in the h1 (and who it is for, or where), in 2 to 8 words",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "links",
+    "where": "nav > ul.nav__links > li:nth-of-type(4) > a \"关于\"",
+    "msg": "\"关于\" goes to #about, in the footer",
+    "fix": "point every link at a real section, page or file",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "links",
+    "where": "div.turn:nth-of-type(4) > div.turn__body > div.mini-card > a.btn.btn--sm \"查看产物\"",
+    "msg": "\"查看产物\" goes to #workspace, the block it already sits in",
+    "fix": "point every link at a real section, page or file",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "nav-labels",
+    "where": "header.nav > div.nav__inner.wrap > a.nav__brand \"DCDR Agent\"",
+    "msg": "\"DCDR Agent\" opens a section headed \"多模态 AI 助手工作台\"",
+    "fix": "name each nav link after the heading of the section it opens",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "stranded-action",
+    "where": "div.turn__body > div.mini-card > div.chips > button.btn.btn--sm:nth-of-type(1) \"批准导出\"",
+    "msg": "stands 271px down from the nearest text of its block (\"输入消息\")",
+    "fix": "put the button under or beside the text it belongs to",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "tab-wrap",
+    "where": "div.wrap > div.app-frame > div.sessions > button.session:nth-of-type(3) \"图像生成 产品页配图 · 昨天\"",
+    "msg": "the row of 3 tabs wraps onto 3 lines and leaves \"图像生成 产品页配图 · 昨天\" alone on the last",
+    "fix": "fit the tabs on one line at this width (shorter labels, a scrolling row), or let them stack evenly",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "action-count",
+    "where": "footer#about > div.wrap > div.closing__row > a.btn",
+    "msg": "the main action \"开始对话\" is on 5 buttons and links: the nav, the hero and the closing call carry it; elsewhere a section has its own action",
+    "fix": "the main action in the nav, the hero and the closing call; give the other sections their own action",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "skip-link",
+    "where": "header.nav > div.nav__inner.wrap > a.skip-link:nth-of-type(1) \"跳转到内容\"",
+    "msg": "the first Tab stop is \"跳转到内容\", not a skip link: a keyboard user tabs through the whole nav on every visit",
+    "fix": "add the starter's skip link as the header's first child: <a class=\"skip-link\" href=\"#top\">Skip to content</a>",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "share-meta",
+    "where": "head",
+    "msg": "the head lacks og:image, twitter:card, an icon: a shared link shows no picture or title of its own",
+    "fix": "copy the head block of starter.html: og tags, twitter:card, the icon and theme-color (references/system.md, Head)",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "action-repeat",
+    "where": "header.nav > div.nav__inner.wrap > a.btn.nav__action:nth-of-type(3) \"开始对话\"",
+    "msg": "\"开始对话\" shows 2 times on the first screen at 1440px (nav, hero): the nav's button and the hero's; nothing else on the screen may repeat it",
+    "fix": "show the action once a screen besides the nav's button: the hero's, the close's or the phone bar's, never all at once",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "section-air",
+    "where": "section#flow \"从提问到交付三个阶段共用一条会话时间线。滚动时右侧画面跟随当前阶段，也可以直接点\"",
+    "msg": "the content fills 54.7% of the section's height (986 of 1800px): 55% or more (40% WARN) (SR-3)",
+    "fix": "fill the section to 55%: more content, a picture or a background layer, or merge it into the section above as its last block",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "tap-size",
+    "where": "header.nav > div.nav__inner.wrap > a.nav__brand \"DCDR Agent\"",
+    "msg": "a 114x20px tap target: under the 44px a phone needs",
+    "fix": "make every link and control outside running text 44px tall on a phone: display: inline-flex; align-items: center; min-height: 44px (a footer list then needs no gap), a 44px small button, or a transparent ::before laid past the box",
+    "widths": [
+     390,
+     320
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "heading-scale",
+    "where": "div.app-frame > div.chat > div.chat__head > h3 \"知识库问答\"",
+    "msg": "the h3s (24px) are only 1.25x smaller than the h2s (30px): one level a clear step (1.3x or more) below the other",
+    "fix": "size headings by level: the h1 largest, one size per level, each level below the one above",
+    "widths": [
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "stagger",
+    "where": "div.wrap > div.app-frame > div.chat > div.messages \"总结 V4.0 的发布状态 D 检索知识库 docs/24-V4.0规划文档.m\"",
+    "msg": "5 rows start at 2 different left offsets (+16, +0, +0, +0, +0px)",
+    "fix": "start every row of the list on one left edge",
+    "widths": [
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "section-gaps",
+    "where": "section#workspace / section#flow",
+    "msg": "141px between these sections, -39% against the median 231px",
+    "fix": "use one gap between sections (all within 25% of each other)",
+    "widths": [
+     390
+    ],
+    "from": "consistency"
+   }
+  ],
+  "crashed": [],
+  "seconds": {
+   "consistency": 77,
+   "layout": 16
+  }
+ },
+ "open": [
+  {
+   "check": "spill",
+   "where": "section.hero > div.wrap.hero__grid > div.hero__stage > div.stage__card \"过程可见 检索、审批与产物留在同一条时间线上\"",
+   "msg": "runs 32px past the left edge of the panel it sits on (section.hero > div.wrap.hero__grid > div.hero__stage > div.app-frame.app-frame--static)",
+   "fix": "keep the box inside the panel it starts on: shrink it, or grow the panel to hold it",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "spill"
+   ],
+   "wheres": [
+    "section.hero > div.wrap.hero__grid > div.hero__stage > div.stage__card \"过程可见 检索、审批与产物留在同一条时间线上\""
+   ]
+  },
+  {
+   "check": "no-visual",
+   "where": "section#workspace \"对话工作台\"",
+   "msg": "no picture, effect or mock in this section; a feature section needs a visual",
+   "fix": "give the section a visual: a UI fragment on a ground, real icons, or a photograph that fits",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "no-visual"
+   ],
+   "wheres": [
+    "section#workspace \"对话工作台\""
+   ]
+  },
+  {
+   "check": "no-visual",
+   "where": "section#flow \"从提问到交付\"",
+   "msg": "no picture, effect or mock in this section; a feature section needs a visual",
+   "fix": "give the section a visual: a UI fragment on a ground, real icons, or a photograph that fits",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "no-visual"
+   ],
+   "wheres": [
+    "section#flow \"从提问到交付\""
+   ]
+  },
+  {
+   "check": "section-gaps",
+   "where": "section#flow / footer#about",
+   "msg": "428px between these sections, +88% against the median 228px",
+   "fix": "use one gap between sections (all within 25% of each other)",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "section-gaps"
+   ],
+   "wheres": [
+    "section#flow / footer#about"
+   ]
+  },
+  {
+   "check": "effect-kind",
+   "where": "section#flow",
+   "msg": "1 [data-moment] mark that never runs: pinned-chapters on section#flow (assets/moments/pinned-chapters/moment.js was never loaded); a moment is judged as one only when it runs",
+   "fix": "load assets/moments/moments.js (system.js does it for a page with [data-moment]) and keep the dealt id, or take the data-moment mark off the section",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "effect-kind"
+   ],
+   "wheres": [
+    "section#flow"
+   ]
+  },
+  {
+   "check": "motion-layer",
+   "where": "html[data-motion]",
+   "msg": "the page marks <html data-motion> but motion.css is not loaded: buttons, links, cards and photos answer nothing on hover",
+   "fix": "link assets/motion/motion.css after cards.css and keep data-motion on <html> (both, or neither)",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "motion-layer"
+   ],
+   "wheres": [
+    "html[data-motion]"
+   ]
+  },
+  {
+   "check": "empty-area",
+   "where": "section#flow \"从提问到交付\"",
+   "msg": "62% of the section is empty: 816px of empty rows between its content, 12% beside content that covers under half the container, in its 1620px of rows (WARN over 35%, FAIL over 50%)",
+   "fix": "fill the section: a picture or a second column beside the words, or more of its own content; the section stays one or two screens tall (T-height)",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "empty-area"
+   ],
+   "wheres": [
+    "section#flow \"从提问到交付\""
+   ]
+  },
+  {
+   "check": "empty-area",
+   "where": "footer#about \"把 AI 放进同一条工作流\"",
+   "msg": "63% of the section is empty: 224px above its first content, 208px under its last (div.mini-card:nth-of-type(1)), 3% beside content that covers under half the container, in its 720px of rows (WARN over 35%, FAIL over 50%)",
+   "fix": "fill the section: a picture or a second column beside the words, or more of its own content; the section stays one or two screens tall (T-height)",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "empty-area"
+   ],
+   "wheres": [
+    "footer#about \"把 AI 放进同一条工作流\""
+   ]
+  },
+  {
+   "check": "hero-screen",
+   "where": "main#top > section.hero > div.wrap.hero__grid > div.hero__stage \"D◫◇▤知识库问答V4.0 发布状态总结 V4.0 的发布状态D 26 个施工项\"",
+   "msg": "a strip docked in the hero is 716px tall: at most 96px on a desktop (SR-1)",
+   "fix": "keep the hero's content between the nav and 24px above the fold (and the action bar): shorten the picture or the text; a docked strip 96px at most",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "hero-screen"
+   ],
+   "wheres": [
+    "main#top > section.hero > div.wrap.hero__grid > div.hero__stage \"D◫◇▤知识库问答V4.0 发布状态总结 V4.0 的发布状态D 26 个施工项\""
+   ]
+  },
+  {
+   "check": "one-section",
+   "where": "section#workspace > div.wrap > div.app-frame \"D◫□◇▤⌘会话3知识库问答V4.0 发布状态 · 10:42工作流调试DAG \"",
+   "msg": "a band: a box 89% of the section wide on a ground of its own that holds only text: the section's own ground is the band (SR-4)",
+   "fix": "put every block of <main> in a <section>, and give a band its own section instead of a ground inside one",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "one-section",
+    "neighbour"
+   ],
+   "wheres": [
+    "section#workspace > div.wrap > div.app-frame \"D◫□◇▤⌘会话3知识库问答V4.0 发布状态 · 10:42工作流调试DAG \"",
+    "#workspace section.section.workspace \"对话工作台切换会话、发送消息、查看工具过程，并在写操作前停下确认\""
+   ]
+  },
+  {
+   "check": "container-edges",
+   "where": "div.wrap > div.closing__cols > div:nth-of-type(2) > strong \"工作台\"",
+   "msg": "1 text block starts on a left line at x 590, 510px from the container's left: text starts on the container's left, or on one split line (x 623, 732, 841) (SR-6)",
+   "fix": "start the text on the container's left, or on the one split line every split shares",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "container-edges"
+   ],
+   "wheres": [
+    "div.wrap > div.closing__cols > div:nth-of-type(2) > strong \"工作台\""
+   ]
+  },
+  {
+   "check": "cut-text",
+   "where": "div.chat > div.chat__head > div.chips > span.chat__meta \"⌘K 命令面板\"",
+   "msg": "cut 3px at the top by the overflow of section#workspace > div.wrap > div.app-frame",
+   "fix": "give the text room: no overflow clipping a line, no line past its box",
+   "widths": [
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "cut-text"
+   ],
+   "wheres": [
+    "div.chat > div.chat__head > div.chips > span.chat__meta \"⌘K 命令面板\""
+   ]
+  },
+  {
+   "check": "edge-left",
+   "where": "#workspace h3 \"知识库问答\"",
+   "msg": "starts at x 401; the lines are 80 and the column starts",
+   "fix": "start it on the .wrap left line",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "layout",
+   "ids": [
+    "edge-left"
+   ],
+   "wheres": [
+    "#workspace h3 \"知识库问答\""
+   ]
+  }
+ ],
+ "waived": [],
+ "warnCount": 17,
+ "at": "2026-12-02T03:41:57.694Z",
+ "openTold": true
+}

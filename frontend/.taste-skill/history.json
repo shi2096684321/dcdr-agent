@@ -1,0 +1,20 @@
+{
+  "palettes": [
+    "white-link-blue"
+  ],
+  "types": [
+    "instrument"
+  ],
+  "dealt": [
+    "instrument",
+    "gabarito",
+    "funnel"
+  ],
+  "moments": [
+    {
+      "id": "pinned-chapters",
+      "at": "2026-12-02T03:30:14.755Z",
+      "seed": "cd67afd3"
+    }
+  ]
+}
