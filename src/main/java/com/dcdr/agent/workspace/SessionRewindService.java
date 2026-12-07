@@ -1,6 +1,7 @@
 package com.dcdr.agent.workspace;
 
 import com.dcdr.agent.agent.memory.longterm.LongTermMemoryService;
+import com.dcdr.agent.agent.session.MessageVisibility;
 import com.dcdr.agent.agent.todo.TodoService;
 import com.dcdr.agent.common.exception.BusinessException;
 import com.dcdr.agent.entity.MessageEntity;
@@ -13,10 +14,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -33,8 +30,8 @@ import java.util.*;
  * </ol>
  * <p>
  * <b>冲突检测是硬要求</b>: 用户可能在这一轮之后、点撤回之前自己在 IDE 里改了文件。
- * 无脑回滚 = 覆盖他的手改, 比不撤回更糟。这里比对当前文件 sha 与日志记录的 afterSha,
- * 不一致就跳过并单独报告, 且<b>不提供"强制覆盖"选项</b>。
+ * 无脑回滚 = 覆盖他的手改, 比不撤回更糟。执行时比对当前文件 sha 与范围内<b>该 path 最后一条</b>
+ * 记录的 afterSha, 不一致就跳过并单独报告, 且<b>不提供"强制覆盖"选项</b>(实现在 {@link WorkspaceRollbackApplier})。
  */
 @Slf4j
 @Service
@@ -44,9 +41,9 @@ public class SessionRewindService {
     private final SessionRepository sessionRepository;
     private final MessageRepository messageRepository;
     private final WorkspaceService workspaceService;
-    private final WorkspacePathResolver pathResolver;
     private final WorkspaceJournal journal;
-    private final WorkspaceFileService fileService;
+    /** 日志记录 → 磁盘的回滚执行器: 四个入口(L1/L2/L3/按文件)共用, 本类只决定"撤什么" */
+    private final WorkspaceRollbackApplier rollbackApplier;
     private final LongTermMemoryService memoryService;
     /** V4.0 批 2: 撤回对话 = 那段没发生过, 它维护的任务清单也必须一起退掉 */
     private final TodoService todoService;
@@ -59,9 +56,6 @@ public class SessionRewindService {
         ALL
     }
 
-    public record Skipped(String path, String reason) {
-    }
-
     /**
      * 撤回结果。
      *
@@ -70,7 +64,8 @@ public class SessionRewindService {
      * @param messagesDeleted   删除的消息条数
      * @param memoriesArchived  归档的长期记忆条数(撤回对话时同步清理, 否则模型仍"记得"被撤回的内容)
      */
-    public record Report(List<String> reverted, List<Skipped> skipped, int messagesDeleted, int memoriesArchived) {
+    public record Report(List<String> reverted, List<WorkspaceRollbackApplier.Skipped> skipped,
+                         int messagesDeleted, int memoriesArchived) {
     }
 
     /** 可撤回点: 每条用户消息一个, 供前端在消息旁显示"撤回此轮" */
@@ -145,7 +140,7 @@ public class SessionRewindService {
         }
 
         List<String> reverted = new ArrayList<>();
-        List<Skipped> skipped = new ArrayList<>();
+        List<WorkspaceRollbackApplier.Skipped> skipped = new ArrayList<>();
         int messagesDeleted = 0;
         int memoriesArchived = 0;
 
@@ -155,9 +150,11 @@ public class SessionRewindService {
         }
 
         if (scope == Scope.ALL) {
-            messagesDeleted = (int) messageRepository
-                    .countBySessionIdAndSeqGreaterThanEqual(sessionId, anchor.getSeq());
-            if (messagesDeleted > 0) {
+            // 实际删的是该 seq 之后的全部行(含隐藏的工具往返), 但报告给用户的必须是"可见条数":
+            // 一轮对话在库里有 4~8 行, 界面上只有 2 个气泡, 按行数报会让人以为删错了东西
+            long rows = messageRepository.countBySessionIdAndSeqGreaterThanEqual(sessionId, anchor.getSeq());
+            messagesDeleted = countVisibleFrom(sessionId, anchor.getSeq());
+            if (rows > 0) {
                 messageRepository.deleteBySessionIdAndSeqGreaterThanEqual(sessionId, anchor.getSeq());
                 // 清单只按 sessionId 存, 不随消息消失: 撤回了对话却留着它, 进度条会继续描述
                 // 一段"没发生过"的对话(与重新生成同一个症状)
@@ -205,20 +202,21 @@ public class SessionRewindService {
         }
 
         List<String> reverted = new ArrayList<>();
-        List<Skipped> skipped = new ArrayList<>();
+        List<WorkspaceRollbackApplier.Skipped> skipped = new ArrayList<>();
         int applicable = 0;
         for (WorkspaceJournal.Entry e : targets) {
             if ("reverted".equals(e.status())) {
-                skipped.add(new Skipped(e.path(), "该操作已撤销过"));
+                skipped.add(new WorkspaceRollbackApplier.Skipped(e.path(), "该操作已撤销过"));
                 continue;
             }
             // 失败的操作没改动文件, 标成 reverted 只会让日志与事实不符
             if ("failed".equals(e.status())) {
-                skipped.add(new Skipped(e.path(), "该操作当时就失败了, 文件未被改动"));
+                skipped.add(new WorkspaceRollbackApplier.Skipped(e.path(), "该操作当时就失败了, 文件未被改动"));
                 continue;
             }
             applicable++;
-            applyEntry(workspace, e, reverted, skipped);
+            // L1 只退这一次操作, 期望现状就是它自己写完之后的样子
+            rollbackApplier.applyEntry(workspace, e, e.afterSha(), reverted, skipped);
         }
 
         // 只有在"该 op 涉及的全部路径都回滚成功"时才标记 reverted。
@@ -248,18 +246,20 @@ public class SessionRewindService {
         WorkspaceEntity workspace = workspaceService.requireOwned(session.getWorkspaceId(), session.getUserId(), true);
 
         List<String> reverted = new ArrayList<>();
-        List<Skipped> skipped = new ArrayList<>();
+        List<WorkspaceRollbackApplier.Skipped> skipped = new ArrayList<>();
         List<WorkspaceJournal.Entry> active = new ArrayList<>();
         for (WorkspaceJournal.Entry e : journal.read(workspace, sessionId)) {
             if (!"reverted".equals(e.status()) && !"failed".equals(e.status())) active.add(e);
         }
-        applyEarliest(workspace, sessionId, active, reverted, skipped);
+        rollbackApplier.applyEarliest(workspace, sessionId, active, reverted, skipped);
 
         int messagesDeleted = 0;
         int memoriesArchived = 0;
         if (scope == Scope.ALL) {
-            messagesDeleted = (int) messageRepository.countBySessionIdAndSeqGreaterThanEqual(sessionId, 0);
-            if (messagesDeleted > 0) {
+            // 与 L2 同一口径: 删的是全部行, 但报告只数用户看得见的气泡
+            long rows = messageRepository.countBySessionIdAndSeqGreaterThanEqual(sessionId, 0);
+            messagesDeleted = countVisibleFrom(sessionId, 0);
+            if (rows > 0) {
                 messageRepository.deleteBySessionIdAndSeqGreaterThanEqual(sessionId, 0);
                 // 整会话撤回同理: 对话清空了, 清单不该还挂在界面上
                 todoService.clear(sessionId);
@@ -279,7 +279,7 @@ public class SessionRewindService {
      * 一行"这个文件变了"。若只退最后一次, 用户点完发现文件仍是改过的样子 —— 他无法理解为什么。
      * 语义上"这一行代表这个文件的变化", 撤销就该把它退回到变化之前。
      * <p>
-     * 回滚仍然复用 {@link #applyEntry}: 取<b>最早</b>那条记录作为目标状态, 与 L2 的算法完全一致。
+     * 回滚仍然复用 {@link WorkspaceRollbackApplier#applyEntry}: 取<b>最早</b>那条记录作为目标状态, 与 L2 的算法完全一致。
      */
     @Transactional
     public Report undoPath(String sessionId, String relPath, String userId, boolean isAdmin) {
@@ -303,9 +303,9 @@ public class SessionRewindService {
         }
 
         List<String> reverted = new ArrayList<>();
-        List<Skipped> skipped = new ArrayList<>();
+        List<WorkspaceRollbackApplier.Skipped> skipped = new ArrayList<>();
         // 与 L2/L3 同一套回滚逻辑: 取该路径最早的那条记录作为目标状态
-        applyEarliest(workspace, sessionId, active, reverted, skipped);
+        rollbackApplier.applyEarliest(workspace, sessionId, active, reverted, skipped);
         log.info("按文件撤销: session={}, path={}, reverted={}, skipped={}",
                 sessionId, relPath, reverted.size(), skipped.size());
         return new Report(reverted, skipped, 0, 0);
@@ -314,7 +314,7 @@ public class SessionRewindService {
     // ===== 内部 =====
 
     private void rewindFiles(WorkspaceEntity workspace, String sessionId, MessageEntity anchor,
-                             List<String> reverted, List<Skipped> skipped) {
+                             List<String> reverted, List<WorkspaceRollbackApplier.Skipped> skipped) {
         List<WorkspaceJournal.Entry> entries = journal.read(workspace, sessionId);
         if (entries.isEmpty()) return;
 
@@ -322,7 +322,9 @@ public class SessionRewindService {
 
         List<WorkspaceJournal.Entry> scoped = new ArrayList<>();
         for (WorkspaceJournal.Entry e : entries) {
-            if ("reverted".equals(e.status())) continue;
+            // 已撤销 / 当时就失败的一律不入集合: 失败的操作没改动文件, 它的 afterSha 是没落盘的
+            // 中间态, 一旦被当成"范围内最后一条"会把整个 path 误判成冲突(与 L1/L3 同一口径)
+            if ("reverted".equals(e.status()) || "failed".equals(e.status())) continue;
             Instant ts;
             try {
                 ts = Instant.parse(e.ts());
@@ -333,146 +335,22 @@ public class SessionRewindService {
             if (!belongsToTurn(ts, boundary)) continue;
             scoped.add(e);
         }
-        applyEarliest(workspace, sessionId, scoped, reverted, skipped);
+        rollbackApplier.applyEarliest(workspace, sessionId, scoped, reverted, skipped);
     }
 
     /**
-     * 每个 path 只回滚到<b>最早</b>那条记录的状态, 然后按 opId 决定哪些 op 可以标记 reverted。
+     * 本会话 seq >= fromSeq 的<b>用户可见</b>消息条数。
      * <p>
-     * L2(单轮) 与 L3(整会话) 共用这一段: 两者的差别只在"选哪些记录"(时间边界 vs 全部),
-     * 不在"怎么回滚"。
+     * 撤回提示里的"删除 N 条消息"必须与界面上消失的气泡数一致: 每轮 agentic 工具往返都会落库
+     * {@code assistant(tool_calls)} 与 tool 结果各一行, 而它们在消息列表里是隐藏的
+     * (判定见 {@link MessageVisibility})。按行数报会让人以为删掉了别的对话。
      */
-    private void applyEarliest(WorkspaceEntity workspace, String sessionId, List<WorkspaceJournal.Entry> entries,
-                               List<String> reverted, List<Skipped> skipped) {
-        if (entries.isEmpty()) return;
-
-        // 一轮里改 5 次, 要回到最初始那份
-        Map<String, WorkspaceJournal.Entry> earliest = new LinkedHashMap<>();
-        for (WorkspaceJournal.Entry e : entries) {
-            earliest.merge(e.path(), e, (a, b) -> a.seq() <= b.seq() ? a : b);
+    private int countVisibleFrom(String sessionId, int fromSeq) {
+        int visible = 0;
+        for (MessageEntity m : messageRepository.findBySessionIdOrderBySeqAsc(sessionId)) {
+            if (m.getSeq() >= fromSeq && MessageVisibility.isVisible(m)) visible++;
         }
-
-        // 按 opId 统计"应该成功几条 / 实际成功几条": 递归删除是一个 opId 对应 N 条记录,
-        // 只要有一条被冲突跳过, 整片标记 reverted 就会让剩下那些再也撤不回来
-        Map<String, int[]> stat = new LinkedHashMap<>();
-        for (Map.Entry<String, WorkspaceJournal.Entry> item : earliest.entrySet()) {
-            WorkspaceJournal.Entry e = item.getValue();
-            int[] counter = stat.computeIfAbsent(e.opId(), k -> new int[2]);
-            counter[0]++;
-            int before = reverted.size();
-            applyEntry(workspace, e, reverted, skipped);
-            if (reverted.size() > before) counter[1]++;
-        }
-
-        List<String> doneOps = new ArrayList<>();
-        stat.forEach((opId, counter) -> {
-            if (counter[1] > 0 && counter[1] == counter[0]) doneOps.add(opId);
-        });
-
-        if (!doneOps.isEmpty()) {
-            journal.markReverted(workspace, sessionId, doneOps);
-        }
-    }
-
-    /**
-     * 把一条日志记录回滚到它的 before 状态。整轮撤回(L2/L3)与单操作撤销(L1)共用这一段,
-     * 因为两者的判定逻辑完全一致 —— 差别只在"选哪些记录", 不在"怎么回滚"。
-     * <p>
-     * 冲突检测是这里唯一真正危险的地方: 用户在 agent 改完之后、点撤销之前自己在 IDE 里动了同一个文件。
-     * 无脑覆盖 = 抹掉他的手改, 比不撤销更糟, 因此所有冲突一律跳过并报告, 不提供"强制覆盖"。
-     */
-    private void applyEntry(WorkspaceEntity workspace, WorkspaceJournal.Entry e,
-                            List<String> reverted, List<Skipped> skipped) {
-        String relPath = e.path();
-        Path target;
-        try {
-            target = pathResolver.resolve(workspace, relPath, WorkspaceIntent.WRITE);
-        } catch (BusinessException ex) {
-            skipped.add(new Skipped(relPath, "路径校验未通过: " + ex.getMessage()));
-            return;
-        }
-
-        boolean exists = Files.exists(target);
-
-        // 空目录记录(DELETE_DIR): 没有内容可回滚, 恢复就是把它建回来。
-        // 必须先于文件分支判断 —— 这类记录 beforeSha 为空, 落到下面的 DELETE 分支会被当成
-        // "位置已出现同名文件"而跳过, 目录就永远回不来了。
-        if ("DELETE_DIR".equals(e.type())) {
-            try {
-                Files.createDirectories(target);   // 幂等: 目录还在(并发重建过)也算恢复成功
-                reverted.add(relPath);
-            } catch (IOException ex) {
-                skipped.add(new Skipped(relPath, "重建目录失败: " + ex.getMessage()));
-            }
-            return;
-        }
-
-        // 符号链接记录(DELETE_LINK): 恢复 = 按记录的指向重建链接, 全程不碰目标文件
-        if ("DELETE_LINK".equals(e.type())) {
-            if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
-                skipped.add(new Skipped(relPath, "该位置已存在同名条目, 已跳过以免覆盖"));
-                return;
-            }
-            if (e.linkTarget() == null || e.linkTarget().isBlank()) {
-                skipped.add(new Skipped(relPath, "记录里没有链接目标, 无法恢复"));
-                return;
-            }
-            try {
-                if (target.getParent() != null) Files.createDirectories(target.getParent());
-                Files.createSymbolicLink(target, Path.of(e.linkTarget()));
-                reverted.add(relPath);
-            } catch (IOException | UnsupportedOperationException ex) {
-                // Windows 上创建符号链接需要开发者模式或管理员权限, 失败要明说而不是静默少一个
-                skipped.add(new Skipped(relPath,
-                        "重建符号链接失败(Windows 需开发者模式或管理员权限): " + ex.getMessage()));
-            }
-            return;
-        }
-
-        if (e.existed()) {
-            // 改动前文件是存在的(MODIFY / EDIT / DELETE): 从回收区取回原内容
-            if (e.afterSha() != null && exists && !shaMatches(target, e.afterSha())) {
-                skipped.add(new Skipped(relPath, "文件在撤回前被外部修改过, 已跳过以免覆盖你的改动"));
-                return;
-            }
-            // DELETE 的 afterSha 为空(记录的是"删完之后没有内容"), 此时目标位置若又出现同名文件,
-            // 说明有人在删除之后新建了一个 —— 拿旧快照盖上去就是静默销毁一份新内容
-            if (e.afterSha() == null && exists) {
-                skipped.add(new Skipped(relPath, "该位置已存在新的同名文件, 已跳过以免覆盖"));
-                return;
-            }
-            try {
-                fileService.restore(workspace, relPath, true, e.beforeSha());
-                reverted.add(relPath);
-            } catch (BusinessException ex) {
-                skipped.add(new Skipped(relPath, ex.getMessage()));
-            }
-            return;
-        }
-
-        // 改动前文件不存在(CREATE): 撤回 = 移入回收区, 而不是真删 —— 撤回本身也要留退路
-        if (!exists) {
-            reverted.add(relPath);
-            return;
-        }
-        if (e.afterSha() != null && !shaMatches(target, e.afterSha())) {
-            skipped.add(new Skipped(relPath, "新建的文件之后又被改过, 已跳过"));
-            return;
-        }
-        try {
-            fileService.restore(workspace, relPath, false, null);
-            reverted.add(relPath);
-        } catch (BusinessException ex) {
-            skipped.add(new Skipped(relPath, ex.getMessage()));
-        }
-    }
-
-    private boolean shaMatches(Path file, String expected) {
-        try {
-            return WorkspaceTrashService.sha256(file).equalsIgnoreCase(expected);
-        } catch (Exception e) {
-            return false;
-        }
+        return visible;
     }
 
     private SessionEntity requireSession(String sessionId, String userId, boolean isAdmin) {

@@ -11,9 +11,13 @@
         </div>
       </div>
 
-      <!-- 改动视图 -->
+      <!-- 改动视图。空 diff 不画一张空表格: 说清"为什么没有"比一整屏空白诚实 -->
       <template v-else-if="contentView === 'diff'">
-        <ArtifactDiff v-if="diff" :lines="diff.lines || []" :mode="diffMode" />
+        <ArtifactDiff
+          v-if="change && change.diff && change.diff.length"
+          :lines="change.diff"
+          :mode="diffMode"
+        />
         <div v-else class="ap-state">
           <p>{{ diffBlocked }}</p>
           <button type="button" class="ap-btn" @click="$emit('update:contentView', 'full')">看全文</button>
@@ -125,7 +129,8 @@ let copyTimer = null
 /** 错误分类：决定给什么补救动作（下载 / 重试），不是只换一句文案 */
 const errorKind = ref('')
 const text = ref(null)
-const diff = ref(null)
+/** `/changes` 返回的单个 FileChange: diff 行在 `diff` 字段, 增删数在顶层(不要包成 {lines}) */
+const change = ref(null)
 let serial = 0
 
 const workspaceId = computed(() => splitArtifactId(props.item.id).workspaceId)
@@ -140,9 +145,10 @@ const hasDiff = computed(
 )
 
 const diffBlocked = computed(() => {
-  if (props.item.binary) return '这是二进制文件，按字节存储，没有按行对比。'
-  if (props.item.snapshotMissing) return '改动前的快照已被回收区清理，无法对比。'
-  return '这次改动没有可比对的内容。'
+  const c = change.value
+  if (props.item.binary || c?.binary) return '这是二进制文件，按字节存储，没有按行对比。'
+  if (props.item.snapshotMissing || c?.snapshotMissing) return '改动前的快照已被回收区清理，无法对比。'
+  return c?.note || '这次改动没有可比对的内容。'
 })
 
 const mdHtml = computed(() => (text.value ? renderMarkdown(text.value) : ''))
@@ -172,15 +178,15 @@ const foot = computed(() => {
   if (props.item.changeType === 'deleted') return null
 
   if (props.contentView === 'diff') {
-    if (!diff.value) return null
-    const shown = countDiffLines(diff.value.lines)
-    const totalAdd = diff.value.added || 0
-    const totalDel = diff.value.removed || 0
+    if (!change.value || !(change.value.diff || []).length) return null
+    const shown = countDiffLines(change.value.diff)
+    const totalAdd = change.value.added || 0
+    const totalDel = change.value.removed || 0
     // 截断时必须把全量写出来：底栏这两个数是"已渲染片段"，卡片与变更面板上的 +N −M
     // 是全量（后端先统计后截断）。不解释，用户只会以为其中一处算错了
-    const note = diff.value.diffTruncated
+    const note = change.value.diffTruncated
       ? `已显示片段（全文 +${totalAdd} −${totalDel}）`
-      : diff.value.note || '与改动前对比'
+      : change.value.note || '与改动前对比'
     return { tone: 'code', diff: { added: shown.added, removed: shown.removed, note } }
   }
 
@@ -253,14 +259,15 @@ async function load() {
   error.value = ''
   errorKind.value = ''
   text.value = null
-  diff.value = null
+  change.value = null
   imgSize.value = null
   try {
     if (props.contentView === 'diff') {
       if (!hasDiff.value) return
       const changes = await getSessionChanges(props.sessionId, { path: props.item.path })
       if (mine !== serial) return
-      diff.value = (changes?.files || [])[0] || null
+      // 直接就是 FileChange: diff 行在 change.diff, 增删数/截断标记在顶层
+      change.value = (changes?.files || [])[0] || null
     } else if (mediaKind.value) {
       // 图片 / PDF 由 ArtifactMedia 自己取字节并管 objectURL，这里不发请求
       return

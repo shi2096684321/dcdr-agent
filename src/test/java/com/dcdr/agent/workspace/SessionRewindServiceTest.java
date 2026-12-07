@@ -47,9 +47,12 @@ class SessionRewindServiceTest {
     private final LongTermMemoryService memoryService = mock(LongTermMemoryService.class);
     private final TodoService todoService = mock(TodoService.class);
 
+    private final WorkspaceRollbackApplier rollbackApplier =
+            new WorkspaceRollbackApplier(journal, pathResolver, fileService);
+
     private final SessionRewindService service = new SessionRewindService(
             sessionRepository, messageRepository, workspaceService,
-            pathResolver, journal, fileService, memoryService, todoService);
+            journal, rollbackApplier, memoryService, todoService);
 
     private WorkspaceEntity workspace;
     private Path target;
@@ -162,6 +165,8 @@ class SessionRewindServiceTest {
         anchor.setCreatedAt(LocalDateTime.now());
         when(messageRepository.findById(10L)).thenReturn(Optional.of(anchor));
         when(messageRepository.countBySessionIdAndSeqGreaterThanEqual("s1", 5)).thenReturn(2L);
+        when(messageRepository.findBySessionIdOrderBySeqAsc("s1")).thenReturn(List.of(
+                visible(5, "user"), visible(6, "assistant")));
         when(journal.read(any(), anyString())).thenReturn(List.of());
         when(memoryService.archiveBySession("u1", "s1", 5)).thenReturn(3);
 
@@ -189,12 +194,15 @@ class SessionRewindServiceTest {
         anchor.setCreatedAt(LocalDateTime.now());
         // id 故意传前端消息列表的合成值: 一旦走 Long.parseLong 就会抛 400
         when(messageRepository.findBySessionIdAndSeq("s1", 5)).thenReturn(Optional.of(anchor));
-        when(messageRepository.countBySessionIdAndSeqGreaterThanEqual("s1", 5)).thenReturn(1L);
+        when(messageRepository.countBySessionIdAndSeqGreaterThanEqual("s1", 5)).thenReturn(4L);
+        // 4 行里 2 行是用户看不到的工具往返, 报告必须只数 2 条气泡
+        when(messageRepository.findBySessionIdOrderBySeqAsc("s1")).thenReturn(List.of(
+                visible(5, "user"), hiddenToolCallAssistant(6), hiddenToolResult(7), visible(8, "assistant")));
         when(journal.read(any(), anyString())).thenReturn(List.of());
 
         SessionRewindService.Report rep = service.rewind("s1", "s1_5", SessionRewindService.Scope.ALL, 5);
 
-        assertEquals(1, rep.messagesDeleted());
+        assertEquals(2, rep.messagesDeleted());
         verify(messageRepository, never()).findById(anyLong());
         verify(memoryService).archiveBySession("u1", "s1", 5);
     }
@@ -283,16 +291,19 @@ class SessionRewindServiceTest {
     }
 
     @Test
-    @DisplayName("L3 scope=ALL: 删光全部消息并归档全部记忆")
+    @DisplayName("L3 scope=ALL: 删光全部消息, 报告只数可见气泡, 并归档全部记忆")
     void rewindAllWithAllDeletesEveryMessage() {
         when(journal.read(any(), anyString())).thenReturn(List.of());
         when(messageRepository.countBySessionIdAndSeqGreaterThanEqual("s1", 0)).thenReturn(4L);
+        when(messageRepository.findBySessionIdOrderBySeqAsc("s1")).thenReturn(List.of(
+                visible(0, "user"), hiddenToolCallAssistant(1), hiddenToolResult(2), visible(3, "assistant")));
         when(memoryService.archiveBySession("u1", "s1", 0)).thenReturn(2);
 
         SessionRewindService.Report rep = service.rewindAll("s1", "u1", false,
                 SessionRewindService.Scope.ALL);
 
-        assertEquals(4, rep.messagesDeleted());
+        // 4 行删光, 但用户只看到 2 条对话
+        assertEquals(2, rep.messagesDeleted());
         assertEquals(2, rep.memoriesArchived());
         verify(messageRepository).deleteBySessionIdAndSeqGreaterThanEqual("s1", 0);
         // 对话清空了, 清单不能继续挂着: 否则撤回后进度条仍显示上一轮的 x/y
@@ -312,10 +323,103 @@ class SessionRewindServiceTest {
         assertEquals(400, e.getCode());
     }
 
+    @Test
+    @DisplayName("撤较早轮次: 冲突检测比对范围内最后一条 afterSha, 不能拿最早那条去判外部修改")
+    void rewindEarlierTurnComparesLatestAfterSha() throws Exception {
+        // 三轮都改过 a.txt: H0 → H1 → H2 → 现状 H2
+        Files.writeString(target, "第三轮改完的内容", StandardCharsets.UTF_8);
+        String current = sha(target);
+
+        when(messageRepository.findBySessionIdAndSeq("s1", 1)).thenReturn(Optional.of(userMessage(1)));
+        when(messageRepository.countBySessionIdAndSeqGreaterThanEqual("s1", 1)).thenReturn(2L);
+        when(messageRepository.findBySessionIdOrderBySeqAsc("s1")).thenReturn(List.of(
+                visible(1, "user"), visible(2, "assistant")));
+        when(journal.read(any(), anyString())).thenReturn(List.of(
+                edit(1, "op_1", "H0", "H1"),
+                edit(2, "op_2", "H1", "H2"),
+                edit(3, "op_3", "H2", current)));
+
+        SessionRewindService.Report rep = service.rewind("s1", "s1_1", SessionRewindService.Scope.ALL, 1);
+
+        // 目标仍是第 1 轮之前那份(H0, 范围内最早那条的 beforeSha), 不该被后两轮的改动判成冲突
+        assertEquals(List.of("a.txt"), rep.reverted());
+        assertTrue(rep.skipped().isEmpty());
+        verify(fileService).restore(workspace, "a.txt", true, "H0");
+        assertEquals(2, rep.messagesDeleted());
+        // 窗口内作用于该 path 的 op 全部标记已撤回: 只标最早那条会让后几轮留在"进行中",
+        // 改动面板继续显示这个文件, 下一次撤回又拿对不上的 afterSha 误判成外部修改
+        verify(journal).markReverted(workspace, "s1", List.of("op_1", "op_2", "op_3"));
+    }
+
+    @Test
+    @DisplayName("同一轮内同一文件被写两次: 目标取最早 before, 期望现状取最新 after")
+    void rewindTurnWithRepeatedWritesToSamePath() throws Exception {
+        Files.writeString(target, "同一轮第二次写的内容", StandardCharsets.UTF_8);
+        String current = sha(target);
+
+        when(messageRepository.findBySessionIdAndSeq("s1", 1)).thenReturn(Optional.of(userMessage(1)));
+        when(journal.read(any(), anyString())).thenReturn(List.of(
+                edit(1, "op_write", "H0", "H1"),
+                edit(2, "op_edit", "H1", current)));
+
+        SessionRewindService.Report rep = service.rewind("s1", "s1_1", SessionRewindService.Scope.FILES, 1);
+
+        assertEquals(List.of("a.txt"), rep.reverted());
+        assertTrue(rep.skipped().isEmpty());
+        verify(fileService).restore(workspace, "a.txt", true, "H0");
+    }
+
     private static WorkspaceJournal.Entry entry(String opId, String path, boolean existed,
                                                 String beforeSha, String afterSha, String status) {
         return new WorkspaceJournal.Entry(1L, "2026-10-27T09:00:00Z", opId, "s1",
                 existed ? "MODIFY" : "CREATE", path, existed, beforeSha, afterSha, 5, status, null);
+    }
+
+    /** 撤回锚点: 时间放到日志之前, 保证这些记录都落在撤回范围内 */
+    private static MessageEntity userMessage(int seq) {
+        MessageEntity m = new MessageEntity();
+        m.setId(10L);
+        m.setSessionId("s1");
+        m.setRole("user");
+        m.setSeq(seq);
+        m.setCreatedAt(LocalDateTime.now().minusHours(2));
+        return m;
+    }
+
+    private static WorkspaceJournal.Entry edit(long seq, String opId, String beforeSha, String afterSha) {
+        return new WorkspaceJournal.Entry(seq, java.time.Instant.now().toString(), opId, "s1",
+                "EDIT", "a.txt", true, beforeSha, afterSha, 5, "done", null);
+    }
+
+    /** 会渲染成气泡的消息 */
+    private static MessageEntity visible(int seq, String role) {
+        MessageEntity m = new MessageEntity();
+        m.setSessionId("s1");
+        m.setSeq(seq);
+        m.setRole(role);
+        m.setContent("第 " + seq + " 条");
+        m.setCreatedAt(LocalDateTime.now());
+        return m;
+    }
+
+    /** 只带 tool_calls 的 assistant: 落库但对用户隐藏(模型的工具决策) */
+    private static MessageEntity hiddenToolCallAssistant(int seq) {
+        MessageEntity m = new MessageEntity();
+        m.setSessionId("s1");
+        m.setSeq(seq);
+        m.setRole("assistant");
+        m.setToolCallsJson("[{\"id\":\"call_1\",\"name\":\"time\"}]");
+        return m;
+    }
+
+    /** 工具结果: 落库但对用户隐藏 */
+    private static MessageEntity hiddenToolResult(int seq) {
+        MessageEntity m = new MessageEntity();
+        m.setSessionId("s1");
+        m.setSeq(seq);
+        m.setRole("tool");
+        m.setContent("ok");
+        return m;
     }
 
     private static String sha(Path file) {

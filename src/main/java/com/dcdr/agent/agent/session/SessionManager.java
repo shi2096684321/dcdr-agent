@@ -357,7 +357,7 @@ public class SessionManager {
             for (Message msg : messages) {
                 if ("system".equals(msg.getRole())) continue;
                 // 抓取被隐藏工具消息里的工具调用明细(assistant(tool_calls) 携带 name+arguments)
-                if (isHiddenToolMessage(msg) && msg.getToolCalls() != null) {
+                if (!MessageVisibility.isVisible(msg) && msg.getToolCalls() != null) {
                     // 复制一份可变 Map: 下面要往里回填 opId, 直接引用原列表元素可能落到不可变集合上
                     for (Map<String, Object> tc : msg.getToolCalls()) {
                         pendingInvocations.add(new java.util.LinkedHashMap<>(tc));
@@ -369,7 +369,7 @@ public class SessionManager {
                     fillOpId(pendingInvocations, msg.getToolCallId(), msg.getContent());
                 }
                 // 过滤对用户无意义的工具往返中间消息(模型内部决策, 非给用户看的回答)
-                if (isHiddenToolMessage(msg)) continue;
+                if (!MessageVisibility.isVisible(msg)) continue;
                 MessageDTO dto = new MessageDTO();
                 dto.setId(sessionId + "_" + (++idx));
                 dto.setSessionId(sessionId);
@@ -408,7 +408,7 @@ public class SessionManager {
         List<MessageDTO> result = new java.util.ArrayList<>();
         for (MessageEntity m : entities) {
             if ("system".equals(m.getRole())) continue;
-            if (isHiddenToolMessage(m) && m.getToolCallsJson() != null && !m.getToolCallsJson().isBlank()) {
+            if (!MessageVisibility.isVisible(m) && m.getToolCallsJson() != null && !m.getToolCallsJson().isBlank()) {
                 List<Map<String, Object>> tcs = parseToolCalls(m.getToolCallsJson());
                 if (tcs != null) {
                     for (Map<String, Object> tc : tcs) {
@@ -419,7 +419,7 @@ public class SessionManager {
             if ("tool".equals(m.getRole()) && m.getToolCallId() != null) {
                 fillOpId(pend, m.getToolCallId(), m.getContent());
             }
-            if (isHiddenToolMessage(m)) continue;
+            if (!MessageVisibility.isVisible(m)) continue;
             MessageDTO dto = toMessageDTO(m, feedbacks.get(m.getSeq()));
             if (!pend.isEmpty()) {
                 dto.setToolInvocations(new java.util.ArrayList<>(pend));
@@ -625,36 +625,6 @@ public class SessionManager {
         } catch (Exception e) {
             return null;
         }
-    }
-
-    /**
-     * 判断内存态消息是否应对用户隐藏(工具往返中间消息)。
-     * - role=tool: 工具结果原文, 用户无需直接看
-     * - role=assistant 且仅有 toolCalls、无正文/推理: 模型调用工具的内部决策, 非回答
-     */
-    private static boolean isHiddenToolMessage(Message m) {
-        if ("tool".equals(m.getRole())) return true;
-        if ("assistant".equals(m.getRole())
-                && m.getToolCalls() != null && !m.getToolCalls().isEmpty()
-                && (m.getContent() == null || m.getContent().isBlank())
-                && (m.getReasoningContent() == null || m.getReasoningContent().isBlank())) {
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * 判断持久化态消息是否应对用户隐藏(同 {@link #isHiddenToolMessage(Message)}，基于 MessageEntity)。
-     */
-    private static boolean isHiddenToolMessage(MessageEntity m) {
-        if ("tool".equals(m.getRole())) return true;
-        if ("assistant".equals(m.getRole())
-                && m.getToolCallsJson() != null && !m.getToolCallsJson().isBlank()
-                && (m.getContent() == null || m.getContent().isBlank())
-                && (m.getReasoningContent() == null || m.getReasoningContent().isBlank())) {
-            return true;
-        }
-        return false;
     }
 
     /**

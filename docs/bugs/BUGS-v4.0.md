@@ -395,3 +395,60 @@ SELECT session_id, seq, created_at FROM messages
 - **防复发**：teleport 到 body 的浮层，不能指望 `mouseleave` + `hide-after` 自己收 —— 宿主容器一隐藏
   （下拉收起、tab 切走、面板折叠）就要主动关闭。自查口径：**浮层会不会在参照元素不可见时仍处于打开态**。
   这个问题只在"边悬停边点击"时复现，纯键盘选择看不到，所以容易漏。
+
+### [工作区] 撤回较早轮次时"对话删了、文件没退"（2026-12-07）
+
+- **状态**：✅ 已修复（本轮提交）
+- **现象**：三轮对话都改过同一个文件，在第 3 轮之后点第 1 轮消息上的「撤回」：提示
+  `回滚 0 个文件，删除 N 条消息，跳过 1 个（撤回前被外部修改）` —— 对话被截断，文件仍是最后一轮的
+  样子，而且"再撤一次"的入口随消息一起没了。只有"从最后一轮开始一轮一轮往前撤"才生效。
+  同一轮内对同一文件先 write 再 edit，撤这一轮也会被跳过。
+- **根因**：`SessionRewindService.applyEarliest` 给每个 path 只保留 `seq` 最小的一条（回滚目标，正确），
+  但冲突检测也拿**这一条**的 `afterSha` 去和磁盘比对（`applyEntry` 原实现的 `e.afterSha()`）。
+  而待回滚集合是"该轮及其之后所有轮"，磁盘现状必然是**最后一条**记录的 `afterSha` —— 两者只在
+  "窗口里只有一条记录"时相等，否则一律判成"用户手改过"跳过。消息删除不跟着跳过，于是删完连重试
+  入口都没了。同一轮多次写同一文件，"最早"与"最后"同样不是一条，症状一致。
+  另有一处同源残留：只有最早那条 op 被标 `reverted`，后几轮作用于同一 path 的 op 留在"进行中"，
+  改动面板继续显示这个文件，下一次撤回又会因 afterSha 对不上而误报冲突。
+- **修复**：`applyEntry` 增加 `expectedAfterSha` 参数，把"退回到哪份内容"（最早那条的
+  `beforeSha`/`existed`）与"撤回前磁盘该是什么样"（范围内最后那条的 `afterSha`）分开；L1 单操作撤销
+  仍传该条记录自己的 afterSha（语义是"只退这一次"）。`applyEarliest` 的 op 结算改为按"范围内作用于
+  已回滚 path 的全部 op"统计，`rewindFiles` 同时排除 `failed` 记录（失败的操作没落盘，它的 afterSha
+  一旦被当成"最后一条"会让整条 path 误判冲突）。
+- **防复发**：凡是"按时间窗取日志再回滚"的地方，**目标状态取窗口最早、校验状态取窗口最后**；
+  用一条记录同时回答这两个问题，只在窗口里只有一条记录时才是对的（"一个个撤能用"就是这种假象）。
+  回归用例：`SessionRewindServiceTest#rewindEarlierTurnComparesLatestAfterSha`、
+  `#rewindTurnWithRepeatedWritesToSamePath` —— 两条在旧实现下都失败（`reverted` 为空）。
+
+### [工作区] 撤回提示的"删除 N 条消息"和气泡数对不上（2026-12-07）
+
+- **状态**：✅ 已修复（本轮提交）
+- **现象**：撤回一轮对话，提示"删除 6 条消息"，界面上只消失 2 个气泡；对话越长差距越大，
+  看起来像删掉了别的内容（用户怀疑是"之前撤回过"导致的）。
+- **根因**：`messagesDeleted` 取的是 `countBySessionIdAndSeqGreaterThanEqual`，数的是 messages
+  **表行数**。每轮 agentic 工具往返都会落库 `assistant(tool_calls)` 一行 + 每个 tool 结果一行
+  （`AgentOrchestrator` 的工具往返落库），而消息列表接口把这两类都滤掉了
+  （`SessionManager#isHiddenToolMessage`）。一行对话在库里是 2~8 行，所以"行数"恒大于"气泡数"。
+- **修复**：把可见性判定抽成 `MessageVisibility`（system / tool / 只带 tool_calls 的 assistant
+  不可见），消息列表与撤回统计共用同一真值源；撤回报告改为统计 `seq >= 锚点` 的**可见**条数。
+  删除动作与 `todoService.clear` 的判定仍按**实际行数**——判空看落库，报数看可见。
+- **防复发**：凡是报给用户的条数，必须与列表的过滤口径同源；两处各写一份必然漂移。
+  回归用例：`SessionRewindServiceTest#rewindBySeqIgnoresCompositeId`（4 行 → 报 2 条）、
+  `#rewindAllWithAllDeletesEveryMessage`。
+
+### [前端] 产物抽屉切到「改动」是空白（2026-12-07）
+
+- **状态**：✅ 已修复（本轮提交）
+- **现象**：点开一个"改动"类产物，预览区默认停在「改动」，正文一片空白，底栏写着 `+0 −0 与改动前对比`；
+  切「全文」正常，右侧改动面板里同一个文件也能正常显示 diff。
+- **根因**：`GET /api/sessions/{id}/changes` 返回的 `FileChange`（`WorkspaceChangeService`）把 diff 行放在
+  `diff` 字段、增删数与截断标记在**顶层**。`ArtifactPreview.vue` 却按 `diff.lines` 读 —— 它把整个
+  `files[0]` 当成了"外面还包一层 `{lines, added, removed}`"的对象，于是 `lines` 恒为 `undefined`，
+  `ArtifactDiff` 收到空数组。`WorkspaceChangePanel` 用的是 `f.diff`，所以只有产物抽屉是坏的。
+  同一个 JSON 两个消费者，字段层级各猜各的，接口没问题、页面全空。
+- **修复**：`ArtifactPreview` 直接按 `FileChange` 的形状读（`change.diff` / `change.added` /
+  `change.removed` / `change.diffTruncated` / `change.note`）；diff 为空时不再渲染空表格，改为显示原因
+  （二进制 / 快照已被清理 / 后端 `note`）；没有可渲染行时底栏也不出 `+0 −0`。
+- **防复发**：字段名以契约为准（后端 record 就是契约），前端不要"猜层级"；空数组一律走"说明原因"分支，
+  不渲染空容器 —— 空白容器和"加载失败"在用户眼里没有区别。
+  验证：`npm run lint` / `npm run test` / `npm run build`（须在 `frontend/` 目录内执行）。
