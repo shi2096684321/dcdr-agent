@@ -6,7 +6,7 @@
           <b>空间主页</b>
           <span class="sh-sub">只读：看目录与产物，不在这里改文件</span>
         </div>
-        <select v-model="workspaceId" class="sh-ws" @change="onWorkspaceChange">
+        <select v-model="workspaceId" class="sh-ws" aria-label="选择空间" @change="onWorkspaceChange">
           <option value="">选择空间</option>
           <option v-for="w in workspaces" :key="w.id" :value="w.id">{{ w.name }}</option>
         </select>
@@ -29,38 +29,20 @@
           </div>
 
           <template v-if="tab === 'artifacts'">
-            <div class="sh-col-head">
-              <label class="sh-check" :title="artifacts.length ? '全选 / 全不选' : '没有产物可选'">
-                <input type="checkbox" :checked="allSelected" :disabled="!artifacts.length"
-                       @change="toggleAll" />
-                全选
-              </label>
-              <span class="sh-count">{{ artifacts.length }}</span>
-              <!-- 无产物时禁用: 否则会点出一个空 zip, 用户以为导出成功了 -->
-              <button class="sh-btn" type="button"
-                      :disabled="!selectedPaths.length || exporting"
-                      :title="selectedPaths.length ? '打包下载所选产物' : '先勾选要导出的产物'"
-                      @click="exportSelected">{{ exporting ? '打包中…' : '导出所选' }}</button>
-            </div>
-            <div class="sh-art-body">
-              <div v-if="!artifacts.length" class="sh-hint">这个空间还没有产物。产物 = 会话里新建且未撤回的文件。</div>
-              <div v-for="(a, i) in artifacts" :key="a.sessionId + '_' + a.path + '_' + i"
-                   class="sh-art" :class="{ focus: a.path === focusPath }">
-                <div class="sh-art-path" :title="a.path">
-                  <input type="checkbox" :checked="selectedPaths.includes(a.path)" @change="toggleOne(a.path)" />
-                  <span class="sh-path-text">{{ a.path }}</span>
-                </div>
-                <div class="sh-art-meta">
-                  <span class="sh-kind">{{ kindLabel(a.path) }}</span>
-                  <span class="sh-art-session" :title="a.sessionTitle">{{ a.sessionTitle }}</span>
-                  <span class="mono">{{ fmtDateTime(a.createdAt) }}</span>
-                  <span class="sh-spacer"></span>
-                  <button class="sh-link" type="button" @click="openPreview(a.path)">预览</button>
-                  <button class="sh-link" type="button" @click="download(a.path)">下载</button>
-                  <button class="sh-link" type="button" @click="$emit('open-session', a.sessionId)">打开会话</button>
-                </div>
-              </div>
-            </div>
+            <!-- 勾选栏 + 清单整块在 SpaceArtifactList 里: 模板与样式都不小, 留着会把这页推过 400 行 -->
+            <SpaceArtifactList
+              :items="artifacts"
+              :selected-paths="selectedPaths"
+              :focus-path="focusPath"
+              :exporting="exporting"
+              @toggle-one="toggleOne"
+              @toggle-all="toggleAll"
+              @export="exportSelected"
+              @preview="openPreview"
+              @download="download"
+              @reveal="reveal"
+              @open-session="$emit('open-session', $event)"
+            />
           </template>
 
           <template v-else>
@@ -103,15 +85,15 @@ import {
   getWorkspaceArtifacts,
   downloadWorkspaceFile,
   exportWorkspaceArtifacts,
-  getWorkspaceActivity
+  getWorkspaceActivity,
+  revealWorkspacePath
 } from '@/api/workspaces'
 import ArtifactPreview from '@/components/ArtifactPreview.vue'
 import SpaceTree from '@/components/SpaceTree.vue'
 import SpaceActivityTab from '@/components/SpaceActivityTab.vue'
-import { kindOf, metaOf } from '@/utils/artifact'
+import SpaceArtifactList from '@/components/SpaceArtifactList.vue'
 import { extractMessage } from '@/api/http'
 import { downloadBlob } from '@/utils/zip'
-import { fmtDateTime } from '@/utils/format'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -207,6 +189,20 @@ async function download(path) {
 }
 
 /**
+ * 在系统文件管理器中打开所在目录。
+ * <p>后端只开目录、不执行文件(产物可能是 .exe/.bat)；服务器部署或能力关闭时会给明确原因。
+ */
+async function reveal(path) {
+  try {
+    await revealWorkspacePath(workspaceId.value, path)
+    // 窗口可能被浏览器挡住，给一句确认；不带绝对路径，长路径会把提示撑成两行
+    ElMessage.success('已打开所在文件夹')
+  } catch (e) {
+    ElMessage.error(extractMessage(e) || '打开文件夹失败')
+  }
+}
+
+/**
  * 导出所选（服务端打 zip）。
  * 用 POST 而不是把路径拼进 URL：产物一多 URL 就被代理截断，表现是「压缩包缺文件」。
  */
@@ -249,11 +245,6 @@ function openPreview(path) {
 
 function closePreview() {
   previewPath.value = ''
-}
-
-/** 文件类型标签：与对话里的产物卡同一个扩展名表，不另写一份 */
-function kindLabel(path) {
-  return metaOf(kindOf(path)).label
 }
 
 async function onWorkspaceChange() {
@@ -310,30 +301,20 @@ watch(() => props.visible, async (v) => {
 .sh-body { flex: 1; display: flex; min-height: 0; }
 .sh-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .sh-artifacts { flex: 1; }
-.sh-col-head {
-  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
-  font-family: var(--dcdr-font-mono); font-size: var(--dcdr-fs-2xs); letter-spacing: 1px; color: var(--dcdr-text-3);
-  border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-surface-faint);
-}
-.sh-count { margin-left: auto; }
-.sh-art-body { flex: 1; overflow: auto; padding: 6px 0; min-height: 0; }
-.sh-link {
-  border: none; background: transparent; cursor: pointer; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-accent);
-  padding: 0 4px;
-}
-.sh-hint { padding: 8px 12px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
 
-.sh-art { padding: 8px 12px; border-bottom: 1px solid var(--dcdr-border); }
-/* 从产物卡「在空间中查看」跳进来时，靠底色把那一行指出来（滚动定位需要树/列表联动，暂不做） */
-.sh-art.focus { background: var(--dcdr-accent-wash); }
-.sh-art-path {
-  display: flex; align-items: center; gap: 6px;
-  font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-1); min-width: 0;
+/* 产物清单(勾选框/动作)整块在 SpaceArtifactList; 这里只留预览头与 tab 用到的链接按钮 */
+.sh-link {
+  flex: none; white-space: nowrap;
+  border: none; border-radius: 4px; background: transparent; cursor: pointer;
+  font-size: var(--dcdr-fs-2xs); color: var(--dcdr-accent);
+  padding: 2px 5px;
 }
-.sh-path-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sh-art-meta { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
-.sh-art-session { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sh-spacer { flex: 1; }
+.sh-link:hover { background: var(--dcdr-accent-wash); }
+
+/* 键盘可达: 只看 focus-visible, 鼠标点击不出焦点圈 */
+.sh-link:focus-visible,
+.sh-tab:focus-visible,
+.sh-close:focus-visible { outline: 2px solid var(--dcdr-accent-line); outline-offset: 1px; }
 
 /* tab: 产物（可导出）/ 最近改动（只读） */
 .sh-tabs { display: flex; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid var(--dcdr-border); background: var(--dcdr-surface-faint); }
@@ -342,12 +323,6 @@ watch(() => props.visible, async (v) => {
   color: var(--dcdr-text-3); border-bottom: 2px solid transparent;
 }
 .sh-tab.active { color: var(--dcdr-text-1); border-bottom-color: var(--dcdr-accent); }
-.sh-check { display: flex; align-items: center; gap: 4px; cursor: pointer; }
-.sh-btn {
-  border: 1px solid var(--dcdr-border); border-radius: 6px; background: var(--dcdr-surface-2);
-  color: var(--dcdr-text-1); font-size: var(--dcdr-fs-2xs); padding: 2px 8px; cursor: pointer;
-}
-.sh-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* 最近改动: 按会话分组, 条目点击回到对应会话 */
 .sh-preview {
@@ -355,17 +330,8 @@ watch(() => props.visible, async (v) => {
   border-top: 1px solid var(--dcdr-border); background: var(--dcdr-surface-faint);
 }
 .sh-preview-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: var(--dcdr-fs-2xs); color: var(--dcdr-text-3); }
+.sh-spacer { flex: 1; }
 .sh-preview-body { flex: 1; overflow: auto; min-height: 0; display: flex; flex-direction: column; }
 /* 预览器自己撑满：代码块要贴边，留内边距会出现"白框里的黑块" */
 .sh-preview-body > * { flex: 1 0 auto; }
-
-.sh-kind {
-  flex: none;
-  padding: 0 6px;
-  border: 1px solid var(--dcdr-border);
-  border-radius: var(--dcdr-radius-pill);
-  font-size: var(--dcdr-fs-2xs);
-  line-height: 15px;
-  color: var(--dcdr-text-3);
-}
 </style>

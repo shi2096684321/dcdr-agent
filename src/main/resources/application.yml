@@ -111,6 +111,11 @@ agent:
     local-mode: ${AGENT_WORKSPACE_LOCAL_MODE:true}
     # 目录枚举(打开磁盘选工作区): 仅 admin; 本机形态默认开放, 需要收紧时置 false 回退为手输路径
     browse-enabled: ${AGENT_WORKSPACE_BROWSE_ENABLED:true}
+    # 在文件管理器中打开产物所在目录（空间主页产物列表的「在文件夹中打开」）。
+    #   只启动系统文件管理器并打开目录，不打开文件本身 —— 产物可能是 .exe/.bat，直接打开等于代用户执行程序。
+    #   默认开放的理由同 browse-enabled：local-mode 已保证服务跑在用户自己电脑上。
+    #   把本机服务临时暴露到局域网时置 false —— 否则任何持 token 的调用方都能在宿主上弹出窗口。
+    reveal-enabled: ${AGENT_WORKSPACE_REVEAL_ENABLED:true}
     # 读：单文件上限 2MB；写：单次 1MB
     # max-read-chars 单次回灌字符上限。2026-11 由 8000 上调到 20000：8000 字符≈200 行 Java，
     #   一个 600 行的 Service 要分 4 次读，而每次读取都是一整轮模型调用 —— "读不完"直接变成"很慢"，

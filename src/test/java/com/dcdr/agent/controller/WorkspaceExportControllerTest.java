@@ -90,7 +90,8 @@ class WorkspaceExportControllerTest {
         WorkspaceExportService export = new WorkspaceExportService(resolver, properties, artifacts);
         WorkspaceActivityService activity = new WorkspaceActivityService(journal, mock(SessionRepository.class));
 
-        return new WorkspaceController(workspaceService, guard, browser, artifacts, export, activity);
+        return new WorkspaceController(workspaceService, guard, browser, artifacts, export, activity,
+                mock(com.dcdr.agent.workspace.WorkspaceRevealService.class));
     }
 
     private static byte[] join(Flux<DataBuffer> body) {

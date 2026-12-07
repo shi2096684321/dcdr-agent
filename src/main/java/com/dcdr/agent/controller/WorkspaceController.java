@@ -55,6 +55,8 @@ public class WorkspaceController {
     private final com.dcdr.agent.workspace.WorkspaceExportService exportService;
     /** V4.0 批 5: 跨会话改动汇总(只读) */
     private final com.dcdr.agent.workspace.WorkspaceActivityService activityService;
+    /** V4.0: 在文件管理器中打开产物所在目录 */
+    private final com.dcdr.agent.workspace.WorkspaceRevealService revealService;
 
     /**
      * 把阻塞的业务调用切到 {@code boundedElastic} 后执行。
@@ -280,5 +282,24 @@ public class WorkspaceController {
             @RequestParam(required = false) String path) {
         return ownershipGuard.currentContext()
                 .flatMap(ctx -> onBlocking(() -> Result.success(workspaceService.browse(path, ctx.admin()))));
+    }
+
+    @Operation(summary = "在文件管理器中打开产物所在目录",
+            description = "只打开目录, 不打开文件本身 —— 产物可能是 .exe/.bat, 直接打开等于代用户执行程序。"
+                    + "受 local-mode 与 reveal-enabled 约束: 服务器/容器部署没有本机文件管理器, 直接拒绝。"
+                    + "文件已被删除时仍能打开它原来所在的目录")
+    @ApiResponse(responseCode = "200", description = "已打开, 返回目录绝对路径")
+    @ApiResponse(responseCode = "403", description = "该能力已关闭")
+    @ApiResponse(responseCode = "404", description = "空间不存在、无权访问, 或文件所在目录已不存在")
+    @PostMapping("/{id}/reveal")
+    public Mono<Result<Map<String, String>>> reveal(
+            @Parameter(description = "空间 ID", required = true) @PathVariable String id,
+            @RequestBody Map<String, String> body) {
+        return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
+            com.dcdr.agent.entity.WorkspaceEntity ws =
+                    workspaceService.requireOwned(id, ctx.userId(), ctx.admin());
+            String dir = revealService.revealFolder(ws, body == null ? null : body.get("path"));
+            return Result.success(Map.of("path", dir));
+        }));
     }
 }

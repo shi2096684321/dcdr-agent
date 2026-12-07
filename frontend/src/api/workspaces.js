@@ -86,6 +86,14 @@ export const getWorkspaceArtifacts = (workspaceId, days) =>
 export const readWorkspaceFile = (workspaceId, path) =>
   unwrap(api.get(`/api/workspaces/${workspaceId}/file`, { params: { path } }))
 
+/**
+ * 在系统文件管理器中打开该文件所在目录。
+ * 后端只开目录、不打开文件本身（产物可能是 .exe/.bat）；服务器/容器部署或开关关闭时会拒绝，
+ * 由调用方把原因提示出来。
+ */
+export const revealWorkspacePath = (workspaceId, path) =>
+  unwrap(api.post(`/api/workspaces/${workspaceId}/reveal`, { path }))
+
 // ===== V4.0 批 5 产物导出 + 跨会话改动汇总（只读）=====
 
 /**

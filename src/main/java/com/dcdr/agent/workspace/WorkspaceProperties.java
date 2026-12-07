@@ -42,6 +42,18 @@ public class WorkspaceProperties {
      */
     private boolean browseEnabled = true;
 
+    /**
+     * 是否允许「在文件夹中打开」—— 让后端启动本机文件管理器打开产物所在目录。
+     * <p>
+     * 默认开启, 理由与 {@link #browseEnabled} 相同: {@link #localMode} 已经保证服务跑在用户
+     * 自己电脑上, 此时打开目录等于让他自己看自己的盘, 没有新增暴露面。
+     * <p>
+     * <b>与目录枚举的区别</b>: 这个动作会启动一个宿主 GUI 进程, 而且只打开<b>目录</b>、
+     * 不打开文件本身(产物可能是 .exe/.bat, 直接打开等于代用户执行程序)。
+     * 把本机服务临时暴露到局域网时置 false。
+     */
+    private boolean revealEnabled = true;
+
     // ===== 读写限额 =====
 
     /** 单文件读取上限(字节), 超过直接拒绝 */
