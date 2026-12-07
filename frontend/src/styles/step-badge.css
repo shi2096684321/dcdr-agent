@@ -16,3 +16,4 @@
 .step-citation { color: var(--dcdr-accent-2); background: color-mix(in srgb, var(--dcdr-accent-2) 12%, transparent); }
 .step-ask { color: var(--dcdr-accent-2); background: color-mix(in srgb, var(--dcdr-accent-2) 18%, transparent); }
 .step-error { color: var(--dcdr-danger); background: color-mix(in srgb, var(--dcdr-danger) 14%, transparent); }
+.step-cancel { color: var(--dcdr-warning); background: color-mix(in srgb, var(--dcdr-warning) 14%, transparent); }

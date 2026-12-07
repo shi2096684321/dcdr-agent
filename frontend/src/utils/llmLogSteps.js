@@ -46,7 +46,9 @@ export const STEP_HEAD_FIELDS = {
   ask: ['kind', 'seq', 'tool', 'toolCallId', 'questionCount', 'questions', 'outputPreview', 'outputChars'],
   prompt: ['kind', 'seq', 'systemPromptFingerprint', 'systemPromptChars'],
   citation: ['kind', 'seq', 'citedCount', 'availableCount', 'outOfRange'],
-  error: ['kind', 'seq', 'failedStep', 'message']
+  error: ['kind', 'seq', 'failedStep', 'message'],
+  // 汇总层补的中断收尾步骤: 原因只在 chips 里展示一次, 不重复进折叠区
+  cancel: ['kind', 'seq', 'interrupted', 'interruptReason']
 }
 
 /** 默认的模型名转换: 拿不到 store 时原样显示, 不让整个调用链渲染失败 */
@@ -224,6 +226,10 @@ export function buildStepCard(s, no, modelLabel = identity) {
       card.title = s.failedStep || '请求失败'
       card.error = s.message || '未记录错误信息'
       break
+    case 'cancel':
+      card.title = '请求中断'
+      markInterrupted()
+      break
     default:
       card.title = s.kind || '步骤'
   }
@@ -272,6 +278,7 @@ export function stepLabel(s) {
   if (s.kind === 'prompt') return '提示词'
   if (s.kind === 'citation') return '引用'
   if (s.kind === 'error') return '失败'
+  if (s.kind === 'cancel') return '中断'
   return s.kind === 'tool' ? '工具' : 'LLM'
 }
 
@@ -284,6 +291,7 @@ export function stepClass(kind) {
   if (kind === 'prompt') return 'step-prompt'
   if (kind === 'citation') return 'step-citation'
   if (kind === 'error') return 'step-error'
+  if (kind === 'cancel') return 'step-cancel'
   return kind === 'tool' ? 'step-tool' : 'step-llm'
 }
 

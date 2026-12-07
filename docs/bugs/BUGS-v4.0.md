@@ -136,6 +136,21 @@ R1「挂起后没有短路本轮」**是我看漏了**：`AgentOrchestrator` 已
     一律中止，不再先删后发却忽略结果。`/chat/stream` 只允许对最后一条回答重新生成。
   - 数据库加 `uq_messages_session_seq`（`docs/sql/v4.0_schema.sql`），并发写同 seq 从"静默错位"
     变成显式报错。
+- **语义后续调整（2026-12-07）**：上面"只替换回答"的方案只删消息、不回滚该轮的文件改动，
+  重跑后模型面对的是"上轮已改过的文件 + 已归档的记忆"，用户看到的"重新生成"实际不是回到同一状态重来。
+  按产品口径「重新生成 = 撤回 + 生成」调整为：`ChatView.retry` 先弹专门确认（说明会回滚文件、
+  改动进回收区可恢复），再复用 `onRewind(msg, opts)` 走 `rewind(scope=ALL)`，成功才用普通 `send`
+  让提问重新落库；取消或撤回失败即中止，不会出现"没撤成又多生成一份"。`ChatRequest#regenerate`
+  保留兼容其它调用方，但对话页不再使用。
+- **踩坑（2026-12-07）**：第一次把"重新生成"接到撤回时直接复现"非法的消息 ID"。
+  根因是 `SessionManager.getMessages` 给前端的 `MessageDTO.id` 是 `sessionId_seq` 运行时合成值
+  （注释里也写明"DTO 的 id 是运行时合成值"），而 `SessionRewindService.rewind` 用
+  `Long.parseLong(messageId)` 当数据库主键解析 —— 消息气泡上的「撤回」其实一直是坏的，
+  直到重新生成也走这条路才暴露。
+  修复：`rewind` 增加 `Integer seq` 参数，非 null 时优先用 `findBySessionIdAndSeq` 定位锚点；
+  前端 `rewindSession` 透传 `seq`，`ChatView` 用 `msg.seq`（后端收尾已回填、稳定）。
+  原 `messageId` 路径保留给文件版本列表（它拿到的是 `checkpoints` 返回的真实数据库 id）。
+  教训：**消息列表的 id 不能当数据库主键用**，跨前后端传 id 前先确认它是不是运行时合成值。
 - **排查口径**：`llm_call_logs` 不随消息删除（删会话只 `detachSession`），按 `session_id` 数它的条数
   就是"实际调用了几次模型"；与 `messages` 里 user 条数一比即可判断删除是否生效。
   `/api/llm-calls/logs?sessionId=...` 已支持按会话筛选。
@@ -202,6 +217,25 @@ SELECT session_id, seq, created_at FROM messages
 - **防复发**：SSE 的"没有字节"不等价于"连接已死"。新增任何长跑流式接口都必须经过
   `SseKeepAlive.wrap(...)`; 调整这几个超时时保持偏序
   「心跳间隔 < 反代空闲阈值 < 后端读超时 < 前端看门狗」。
+
+### [调用链] 正常完成的对话显示"取消"，详情里又找不到取消原因（2026-12-04）
+- **状态**：✅ 已修复
+- **现象**：`turn=65c891` 完整跑完两轮 LLM + 一次 `workspace_write`：日志里 `done` → `对话完成` →
+  `Completed 200 OK`, 没有任何「用户停止 / SSE 断开 / 新请求顶替」。但 `llm_call_logs.end_signal=CANCEL`,
+  前端状态显示取消；详情里 6 个步骤 `interrupted` 全为 false、`interruptReason` 全为 null, 看不出是谁停的。
+- **根因**：两处问题叠加。① `ChatController` 把 `doFinally(sig -> trace.summary(sig.name()))` 放在
+  `SseKeepAlive.wrap(...)` 里；`SseKeepAlive` 的 `publish + merge + takeUntilOther(shared.ignoreElements())`
+  会让共享上游在正常完成时也收到 CANCEL（已用 Reactor 3.6.11 最小复现：业务流正常完成，上游
+  `doFinally=CANCEL`）。② Reactor 的取值是 `CANCEL`，而 `LlmCallTrace.summary` 与前端 `endLabel`
+  只认 `ON_CANCEL`；步骤的 `interruptReason` 又只在 `interrupted=true`（`doOnCancel`）时写，
+  这次没有任何一步被取消，于是原因无处可写。
+- **修复**：`ChatController` 把汇总 `doFinally` 移到 `sseKeepAlive.wrap(...)` 外、`onErrorResume` 内
+  （错误路径仍记 `ON_ERROR`）；`LlmCallTrace.summary` 把 `CANCEL` 归一成 `ON_CANCEL`，
+  `LlmCallLogWriter` 在没有任何中断步骤时补一条 `kind=cancel` 收尾步骤带上原因；
+  前端 `llmLogSteps.js` / `step-badge.css` /
+  `LlmLogDetail.vue` 认识这个新步骤，在时间轴上显示「已中断」+ 原因。
+- **防复发**：新增 SSE 包装类时不要在 `wrap` 里面挂依赖终止信号的回调；`doFinally` 的 `sig.name()`
+  不等于既有 `endSignal` 取值，归一后才能落库/展示。取消原因是请求级信息，步骤都没中断时也要有兜底展示位。
 
 ## 会话与任务清单
 

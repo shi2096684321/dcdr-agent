@@ -487,6 +487,7 @@ function makeGroup(key, title, steps, round) {
 .cd-bar-fill.step-web { background: var(--dcdr-accent); }
 .cd-bar-fill.step-prompt, .cd-bar-fill.step-citation { background: var(--dcdr-text-3); }
 .cd-bar-fill.step-ask { background: var(--dcdr-accent-2); }
+.cd-bar-fill.step-cancel { background: var(--dcdr-warning); }
 
 /* 时间轴主体 */
 .cd-steps { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 24px; }
@@ -513,6 +514,7 @@ function makeGroup(key, title, steps, round) {
 .cd-dot.step-citation { background: var(--dcdr-accent-2); }
 .cd-dot.step-ask { background: var(--dcdr-accent-2); }
 .cd-dot.step-error { background: var(--dcdr-danger); }
+.cd-dot.step-cancel { background: var(--dcdr-warning); }
 
 .cd-card {
   flex: 1; min-width: 0; margin-bottom: 12px;

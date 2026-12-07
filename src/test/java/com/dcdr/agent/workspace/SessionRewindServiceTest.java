@@ -179,6 +179,27 @@ class SessionRewindServiceTest {
     }
 
     @Test
+    @DisplayName("按 seq 定位锚点: 消息列表的 id 是 sessionId_seq 合成值, 不能当数据库主键解析")
+    void rewindBySeqIgnoresCompositeId() {
+        MessageEntity anchor = new MessageEntity();
+        anchor.setId(10L);
+        anchor.setSessionId("s1");
+        anchor.setRole("user");
+        anchor.setSeq(5);
+        anchor.setCreatedAt(LocalDateTime.now());
+        // id 故意传前端消息列表的合成值: 一旦走 Long.parseLong 就会抛 400
+        when(messageRepository.findBySessionIdAndSeq("s1", 5)).thenReturn(Optional.of(anchor));
+        when(messageRepository.countBySessionIdAndSeqGreaterThanEqual("s1", 5)).thenReturn(1L);
+        when(journal.read(any(), anyString())).thenReturn(List.of());
+
+        SessionRewindService.Report rep = service.rewind("s1", "s1_5", SessionRewindService.Scope.ALL, 5);
+
+        assertEquals(1, rep.messagesDeleted());
+        verify(messageRepository, never()).findById(anyLong());
+        verify(memoryService).archiveBySession("u1", "s1", 5);
+    }
+
+    @Test
     @DisplayName("递归删除共用一个 opId: 部分路径回滚成功时不能整片标记已撤回")
     void groupOpPartiallyRevertedStaysRewindable() throws Exception {
         Path other = tempDir.resolve("b.txt");

@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark" data-scheme="new">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DCDR · UI 语言预览</title>
+<style>
+/* ============================================================
+   演示页外壳（不受主题切换影响）
+   ============================================================ */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --font-sans: 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Source Han Sans SC',
+    'Noto Sans CJK SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur: 180ms;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: #16181c;
+  color: #e9ecf1;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'kern' 1;
+}
+
+.demo-bar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 20px;
+  background: #0e1013;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+.demo-bar__title { font-size: 13px; font-weight: 600; letter-spacing: 0.01em; }
+.demo-bar__hint { font-size: 11px; color: #7f8794; margin-right: auto; }
+.demo-seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: #1b1e23;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+}
+.demo-seg button {
+  height: 26px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 12px;
+  color: #9aa2af;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.demo-seg button:hover { color: #e9ecf1; background: rgba(255, 255, 255, 0.05); }
+.demo-seg button.is-on { color: #fff; background: #2f6fe4; }
+
+/* ============================================================
+   旧版令牌 —— 原样取自 frontend/src/styles/theme.css
+   ============================================================ */
+html[data-scheme='old'][data-theme='dark'] {
+  --bg: #06070f;
+  --surface: #10141f;
+  --surface-2: #171c2a;
+  --surface-3: #171c2a;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --t1: #f2f6ff;
+  --t2: #9aa5bf;
+  --t3: #818da8;
+  --accent: #2ea7ff;
+  --accent-soft: #b1e2ff;
+  --wash: rgba(46, 167, 255, 0.16);
+  --line: rgba(46, 167, 255, 0.42);
+  --accent-solid: #2ea7ff;
+  --success: #13ddc4;
+  --warning: #fbbf24;
+  --danger: #ff8fa3;
+  --header-bg: rgba(255, 255, 255, 0.03);
+  --rail-bg: rgba(255, 255, 255, 0.02);
+  --hover: rgba(255, 255, 255, 0.05);
+  --radius-card: 16px;
+  --radius-inner: 10px;
+  --radius-pill: 999px;
+  --shadow-card: 0 1px 0 rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.35);
+  --glow: 0 0 18px rgba(46, 167, 255, 0.35);
+  --dot-glow: 0 0 8px currentColor;
+  --header-h: 64px;
+  --rail-w: 64px;
+  --deco: block;
+  --code-bg: #0b101c;
+  color-scheme: dark;
+}
+
+html[data-scheme='old'][data-theme='light'] {
+  --bg: #f6f8fc;
+  --surface: #ffffff;
+  --surface-2: #fbfcfe;
+  --surface-3: #f2f5fa;
+  --border: rgba(11, 18, 32, 0.1);
+  --border-strong: rgba(11, 18, 32, 0.18);
+  --t1: #10131c;
+  --t2: #454e61;
+  --t3: #5f6a80;
+  --accent: #0864bd;
+  --accent-soft: #1c6fc4;
+  --wash: rgba(8, 100, 189, 0.1);
+  --line: rgba(8, 100, 189, 0.38);
+  --accent-solid: #0864bd;
+  --success: #067a55;
+  --warning: #8f5f06;
+  --danger: #c22c45;
+  --header-bg: rgba(255, 255, 255, 0.82);
+  --rail-bg: rgba(255, 255, 255, 0.6);
+  --hover: rgba(11, 18, 32, 0.045);
+  --radius-card: 16px;
+  --radius-inner: 10px;
+  --radius-pill: 999px;
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.06), 0 8px 24px rgba(16, 24, 40, 0.06);
+  --glow: 0 4px 14px rgba(10, 114, 214, 0.22);
+  --dot-glow: 0 0 8px currentColor;
+  --header-h: 64px;
+  --rail-w: 64px;
+  --deco: block;
+  --code-bg: #0b101c;
+  color-scheme: light;
+}
+
+/* ============================================================
+   新版令牌 —— 石墨中性 + 单一强调色
+   对比度已实测：正文 15.0:1 / 次级 7.6:1 / 弱化 4.8:1 / 强调 5.6:1（深色 surface 上）
+   ============================================================ */
+html[data-scheme='new'][data-theme='dark'] {
+  --bg: #0a0b0d;
+  --surface: #15171b;
+  --surface-2: #1b1e23;
+  --surface-3: #22262c;
+  --border: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --t1: #e9ecf1;
+  --t2: #a2aab8;
+  --t3: #828b99;
+  --accent: #4c8dff;
+  --accent-soft: #8fb6ff;
+  --wash: rgba(76, 141, 255, 0.12);
+  --line: rgba(76, 141, 255, 0.34);
+  --accent-solid: #2f6fe4;
+  --success: #43b581;
+  --warning: #e0a23c;
+  --danger: #e46b7a;
+  --header-bg: rgba(10, 11, 13, 0.78);
+  --rail-bg: #0d0e11;
+  --hover: rgba(255, 255, 255, 0.045);
+  --radius-card: 12px;
+  --radius-inner: 8px;
+  --radius-pill: 6px;
+  --shadow-card: 0 1px 0 rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --glow: none;
+  --dot-glow: none;
+  --header-h: 56px;
+  --rail-w: 60px;
+  --deco: none;
+  --code-bg: #101215;
+  color-scheme: dark;
+}
+
+html[data-scheme='new'][data-theme='light'] {
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-2: #fafbfc;
+  --surface-3: #f1f3f6;
+  --border: rgba(16, 20, 28, 0.1);
+  --border-strong: rgba(16, 20, 28, 0.18);
+  --t1: #14171c;
+  --t2: #4b5361;
+  --t3: #646d7c;
+  --accent: #2563eb;
+  --accent-soft: #1d4ed8;
+  --wash: rgba(37, 99, 235, 0.09);
+  --line: rgba(37, 99, 235, 0.3);
+  --accent-solid: #2563eb;
+  --success: #1b7a4b;
+  --warning: #8a5a08;
+  --danger: #b32e42;
+  --header-bg: rgba(255, 255, 255, 0.9);
+  --rail-bg: #f2f4f7;
+  --hover: rgba(16, 20, 28, 0.045);
+  --radius-card: 12px;
+  --radius-inner: 8px;
+  --radius-pill: 6px;
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.04);
+  --glow: none;
+  --dot-glow: none;
+  --header-h: 56px;
+  --rail-w: 60px;
+  --deco: none;
+  --code-bg: #12151a;
+  color-scheme: light;
+}
+
+/* ============================================================
+   舞台与应用外壳
+   ============================================================ */
+.stage { padding: 22px 20px 0; }
+
+.app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 640px;
+  background: var(--bg);
+  color: var(--t1);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.deco { position: absolute; inset: 0; pointer-events: none; display: var(--deco); overflow: hidden; }
+.deco__glow { position: absolute; border-radius: 50%; filter: blur(80px); opacity: 0.9; }
+.deco__glow--a { top: -46%; left: 24%; width: 900px; height: 820px;
+  background: radial-gradient(circle, rgba(46, 167, 255, 0.35) 0%, rgba(93, 82, 255, 0.14) 48%, transparent 72%); }
+.deco__glow--b { bottom: -40%; left: -16%; width: 760px; height: 680px;
+  background: radial-gradient(circle, rgba(147, 129, 255, 0.26) 0%, transparent 74%); }
+.deco__grid { position: absolute; inset: 0; background-size: 80px 80px;
+  background-image: linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  mask-image: radial-gradient(ellipse 90% 72% at 50% 0%, #000 18%, transparent 76%); }
+
+/* ---------- 顶栏 ---------- */
+.hdr {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: var(--header-h);
+  padding: 0 18px 0 20px;
+  background: var(--header-bg);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(14px);
+}
+.brand { display: flex; align-items: center; gap: 9px; }
+.brand__mark {
+  width: 28px; height: 28px; border-radius: 9px;
+  background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+  display: grid; place-items: center; box-shadow: var(--glow);
+}
+.brand__mark svg { width: 16px; height: 16px; }
+.brand__name { font-size: 14px; font-weight: 700; letter-spacing: 0.02em; }
+.brand__ver {
+  font-family: var(--font-mono); font-size: 10px; padding: 2px 6px;
+  color: var(--t2); background: var(--hover); border-radius: 4px;
+}
+.hdr__right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.hdr__icon {
+  width: 30px; height: 30px; display: grid; place-items: center;
+  color: var(--t2); border-radius: 8px; border: 1px solid transparent;
+  background: transparent; cursor: pointer; transition: background var(--dur) var(--ease);
+}
+.hdr__icon:hover { background: var(--hover); color: var(--t1); }
+.user { display: flex; align-items: center; gap: 8px; padding: 3px 8px 3px 3px; border-radius: 999px; cursor: pointer; }
+.user:hover { background: var(--hover); }
+.user__avatar {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 11px; font-weight: 600; color: #fff;
+  background: linear-gradient(135deg, #8b5cf6, #3b82f6);
+}
+.user__name { font-size: 12px; color: var(--t1); }
+
+/* ---------- 主体 ---------- */
+.body { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
+
+.rail {
+  flex: none;
+  width: var(--rail-w);
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding-top: 14px;
+  background: var(--rail-bg);
+  border-right: 1px solid var(--border);
+  z-index: 2;
+}
+.rail__item {
+  position: relative;
+  width: 38px; height: 38px;
+  display: grid; place-items: center;
+  color: var(--t2);
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.rail__item svg { width: 19px; height: 19px; }
+.rail__item:hover { background: var(--hover); color: var(--t1); }
+
+/* 旧版：强调色描边 + 辉光 */
+html[data-scheme='old'] .rail__item.is-active {
+  background: var(--wash);
+  border-color: rgba(46, 167, 255, 0.45);
+  color: var(--accent-soft);
+  box-shadow: var(--glow);
+}
+html[data-scheme='old'][data-theme='light'] .rail__item.is-active {
+  border-color: var(--line);
+  box-shadow: none;
+}
+/* 新版：填充 + 左侧 2px 色条，不再用彩色描边包住每个图标 */
+html[data-scheme='new'] .rail__item.is-active {
+  background: var(--surface-2);
+  color: var(--accent);
+  border-color: transparent;
+}
+html[data-scheme='new'] .rail__item.is-active::before {
+  content: '';
+  position: absolute;
+  left: -11px; top: 10px; bottom: 10px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+
+/* 旧版浅色主题下装饰层只剩一成强度（theme.css 的 --dcdr-glow-opacity: 0.1） */
+html[data-scheme='old'][data-theme='light'] .deco { opacity: 0.12; }
+
+/* ---------- 主区 ---------- */
+.main { flex: 1; display: flex; min-width: 0; min-height: 0; }
+
+/* 会话侧栏 */
+.side {
+  flex: none; width: 240px;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 12px;
+  border-right: 1px solid var(--border);
+  min-height: 0;
+}
+.side__search {
+  display: flex; align-items: center; gap: 7px;
+  height: 32px; padding: 0 10px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  color: var(--t3); font-size: 12px;
+}
+.side__new {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  height: 32px; font-size: 12px; font-weight: 500;
+  color: var(--t1); background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: var(--radius-inner);
+  cursor: pointer;
+}
+.side__group { margin-top: 4px; font-size: 10px; letter-spacing: 0.06em; color: var(--t3); padding: 0 4px; }
+.side__item {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 7px 9px; border-radius: var(--radius-inner);
+  cursor: pointer; color: var(--t2); font-size: 12px;
+  border-left: 2px solid transparent;
+}
+.side__item:hover { background: var(--hover); }
+html[data-scheme='old'] .side__item.is-active { background: var(--wash); color: var(--accent-soft); }
+html[data-scheme='new'] .side__item.is-active {
+  background: var(--surface-2); color: var(--t1);
+  border-left-color: var(--accent);
+}
+.side__time { font-family: var(--font-mono); font-size: 10px; color: var(--t3); }
+
+/* 对话区 */
+.chat { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.chat__head {
+  flex: none; display: flex; align-items: center; gap: 10px;
+  padding: 10px 20px; border-bottom: 1px solid var(--border);
+}
+.chat__title { font-size: 13px; font-weight: 600; }
+.chat__meta { font-family: var(--font-mono); font-size: 10px; color: var(--t3); }
+.chat__scroll { flex: 1; overflow: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 16px; }
+
+.msg { display: flex; flex-direction: column; gap: 6px; max-width: 660px; }
+.msg__role { font-size: 10px; letter-spacing: 0.04em; color: var(--t3); }
+.msg__text { font-size: 13px; line-height: 1.7; color: var(--t1); }
+.msg--user { align-self: flex-end; align-items: flex-end; }
+.msg--user .msg__bubble {
+  padding: 9px 13px; font-size: 13px; line-height: 1.65;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--radius-card); color: var(--t1);
+}
+
+.tool {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 9px; align-self: flex-start;
+  font-family: var(--font-mono); font-size: 10px; color: var(--t2);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+}
+.tool__dot { width: 5px; height: 5px; border-radius: 50%; background: var(--success); box-shadow: var(--dot-glow); color: var(--success); }
+
+pre.code {
+  margin: 0; padding: 12px 14px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  font-family: var(--font-mono); font-size: 11.5px; line-height: 1.7;
+  color: #cfd8e6; overflow: auto;
+}
+pre.code .k { color: #8fb6ff; }
+pre.code .s { color: #8ed1a2; }
+pre.code .c { color: #6b7583; }
+
+.msg__acts { display: flex; gap: 4px; margin-top: -2px; }
+.iconbtn {
+  width: 26px; height: 26px; display: grid; place-items: center;
+  color: var(--t3); background: transparent; border: 0; border-radius: 6px;
+  cursor: pointer; transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.iconbtn:hover { background: var(--hover); color: var(--t1); }
+
+/* 输入区 */
+.composer { flex: none; padding: 0 22px 16px; }
+.composer__box {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  padding: 10px 12px 8px;
+  box-shadow: var(--shadow-card);
+}
+.composer__input {
+  width: 100%; min-height: 44px;
+  font: inherit; font-size: 13px; line-height: 1.6;
+  color: var(--t1); background: transparent; border: 0; resize: none; outline: none;
+}
+.composer__input::placeholder { color: var(--t3); }
+.composer__bar { display: flex; align-items: center; gap: 6px; padding-top: 6px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 26px; padding: 0 9px;
+  font-size: 11px; color: var(--t2);
+  background: transparent; border: 1px solid var(--border);
+  border-radius: var(--radius-pill); cursor: pointer;
+}
+.chip:hover { background: var(--hover); color: var(--t1); }
+.chip.is-on { color: var(--accent-soft); background: var(--wash); border-color: var(--line); }
+.send {
+  margin-left: auto; width: 32px; height: 32px;
+  display: grid; place-items: center;
+  border: 0; border-radius: 9px; cursor: pointer;
+  background: var(--accent-solid); color: #fff;
+}
+html[data-scheme='old'] .send { background-image: linear-gradient(135deg, #2ea7ff, #9381ff); }
+html[data-scheme='old'][data-theme='light'] .send { background-image: linear-gradient(135deg, #0864bd, #5b45cf); }
+
+/* ============================================================
+   第二屏：监控页
+   ============================================================ */
+.page { flex: 1; padding: 18px 22px 22px; overflow: auto; min-width: 0; }
+.ph { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
+.ph__title { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
+.ph__sub { margin-top: 3px; font-size: 11.5px; color: var(--t3); }
+.ph__acts { margin-left: auto; display: flex; gap: 8px; }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 13px;
+  font: inherit; font-size: 12px; font-weight: 500;
+  border-radius: var(--radius-inner); border: 1px solid transparent;
+  cursor: pointer; transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), filter var(--dur) var(--ease);
+}
+.btn--primary { color: #fff; background: var(--accent-solid); box-shadow: 0 2px 10px rgba(47, 111, 228, 0.25); }
+.btn--primary:hover { filter: brightness(1.08); }
+html[data-scheme='old'] .btn--primary {
+  background: linear-gradient(135deg, var(--accent), #9381ff);
+  box-shadow: 0 2px 10px rgba(46, 167, 255, 0.2);
+}
+html[data-scheme='old'][data-theme='light'] .btn--primary { background: linear-gradient(135deg, #0864bd, #5b45cf); }
+.btn--ghost { color: var(--t2); background: transparent; border-color: var(--border); }
+.btn--ghost:hover { background: var(--hover); color: var(--t1); border-color: var(--border-strong); }
+.btn--sm { height: 27px; padding: 0 10px; font-size: 11.5px; }
+
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+.stat {
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+html[data-scheme='old'] .stat { background: rgba(255, 255, 255, 0.035); }
+html[data-scheme='old'][data-theme='light'] .stat { background: #fff; }
+.stat__label { font-size: 11px; color: var(--t3); }
+.stat__value {
+  margin-top: 6px;
+  font-family: var(--font-mono); font-size: 21px; font-weight: 600;
+  letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+}
+.stat__delta { margin-top: 4px; font-size: 10.5px; font-family: var(--font-mono); color: var(--t3); }
+.stat__delta.is-up { color: var(--success); }
+.stat__delta.is-down { color: var(--danger); }
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+html[data-scheme='old'] .panel { background: rgba(255, 255, 255, 0.035); }
+html[data-scheme='old'][data-theme='light'] .panel { background: #fff; }
+.panel__head { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--border); }
+.panel__title { font-size: 12.5px; font-weight: 600; }
+.panel__hint { font-family: var(--font-mono); font-size: 10px; color: var(--t3); }
+.panel__head .tabs { margin-left: auto; }
+
+.tabs { display: flex; gap: 4px; }
+.tab {
+  height: 27px; padding: 0 11px;
+  font: inherit; font-size: 11.5px; color: var(--t3);
+  background: transparent; border: 1px solid transparent;
+  border-radius: var(--radius-pill); cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.tab:hover { background: var(--hover); color: var(--t1); }
+html[data-scheme='old'] .tab.is-on {
+  color: var(--accent-soft); background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+html[data-scheme='new'] .tab.is-on { color: var(--t1); background: var(--surface-3); font-weight: 500; }
+
+table { width: 100%; border-collapse: collapse; }
+th {
+  padding: 8px 14px; text-align: left;
+  font-size: 10.5px; font-weight: 500; letter-spacing: 0.04em;
+  color: var(--t3); border-bottom: 1px solid var(--border);
+}
+td { padding: 10px 14px; font-size: 12px; color: var(--t2); border-bottom: 1px solid var(--border); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: var(--hover); }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; color: var(--t1); }
+.mono { font-family: var(--font-mono); font-size: 11px; color: var(--t2); }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 20px; padding: 0 7px;
+  font-size: 10.5px; border-radius: var(--radius-pill);
+  background: var(--surface-3); color: var(--t2); border: 1px solid var(--border);
+}
+.badge__dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.badge--ok { color: var(--success); }
+.badge--warn { color: var(--warning); }
+.badge--bad { color: var(--danger); }
+
+/* ============================================================
+   令牌说明（固定为新版取值）
+   ============================================================ */
+.spec { padding: 26px 20px 60px; }
+.spec__inner { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.spec h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.02em; color: #e9ecf1; }
+.spec__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card-spec { padding: 14px 16px; background: #15171b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; }
+.swatches { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
+.sw { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 10px; color: #9aa2af; }
+.sw i { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.12); flex: none; }
+.type-row { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; }
+.type-row span:first-child { font-family: var(--font-mono); font-size: 9.5px; color: #6f7885; width: 34px; flex: none; }
+.spec ul { list-style: none; display: flex; flex-direction: column; gap: 7px; font-size: 11.5px; line-height: 1.6; color: #a2aab8; }
+.spec li::before { content: ''; display: inline-block; width: 4px; height: 4px; margin-right: 8px; vertical-align: 2px; border-radius: 50%; background: #4c8dff; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<div class="demo-bar">
+  <div class="demo-bar__title">DCDR · UI 语言预览</div>
+  <div class="demo-bar__hint">同一套 DOM，只换令牌 —— 左边是现状，右边是新版</div>
+  <div class="demo-seg" role="group" aria-label="版本">
+    <button type="button" data-set="scheme" data-value="old">当前</button>
+    <button type="button" data-set="scheme" data-value="new" class="is-on">新版</button>
+  </div>
+  <div class="demo-seg" role="group" aria-label="主题">
+    <button type="button" data-set="theme" data-value="dark" class="is-on">深色</button>
+    <button type="button" data-set="theme" data-value="light">浅色</button>
+  </div>
+</div>
+
+<div class="stage">
+  <!-- ===================== 屏 1：对话工作台 ===================== -->
+  <div class="app">
+    <div class="deco" aria-hidden="true">
+      <div class="deco__glow deco__glow--a"></div>
+      <div class="deco__glow deco__glow--b"></div>
+      <div class="deco__grid"></div>
+    </div>
+
+    <header class="hdr">
+      <div class="brand">
+        <span class="brand__mark">
+          <svg viewBox="0 0 24 24" fill="none"><rect x="5" y="5" width="14" height="14" rx="3" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="2.6" fill="#000"/></svg>
+        </span>
+        <span class="brand__name">DCDR</span>
+        <span class="brand__ver">v4.0.0</span>
+      </div>
+      <div class="hdr__right">
+        <button class="hdr__icon" title="切换主题" aria-label="切换主题">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="M12 3.6a8.4 8.4 0 1 0 8.4 8.4A6.6 6.6 0 0 1 12 3.6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="hdr__icon" title="命令面板 ⌘K" aria-label="命令面板">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none"><circle cx="10.8" cy="10.8" r="6.2" stroke="currentColor" stroke-width="1.7"/><path d="M15.4 15.4L20 20" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+        <div class="user">
+          <span class="user__avatar">石</span>
+          <span class="user__name">shizhun</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="body">
+      <nav class="rail" aria-label="主导航">
+        <button class="rail__item is-active" title="对话（Ctrl+1）">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M4 6.6C4 5.2 5.2 4 6.6 4H17.4C18.8 4 20 5.2 20 6.6V14.4C20 15.8 18.8 17 17.4 17H10.4L6.2 20.4V17H6.6C5.2 17 4 15.8 4 14.4V6.6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="rail__item" title="空间（Ctrl+2）">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M3.6 7.4C3.6 6.2 4.6 5.2 5.8 5.2H9.4L11.2 7.2H18.2C19.4 7.2 20.4 8.2 20.4 9.4V17.4C20.4 18.6 19.4 19.6 18.2 19.6H5.8C4.6 19.6 3.6 18.6 3.6 17.4V7.4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M7.4 12.2L9.6 14L7.4 15.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.4 15.8H15.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+        <button class="rail__item" title="创作（Ctrl+3）">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 3.2L13.9 9.4L20 11.2L13.9 13L12 19.2L10.1 13L4 11.2L10.1 9.4L12 3.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M18.6 16.4L19.4 18.6L21.5 19.4L19.4 20.2L18.6 22.4L17.8 20.2L15.7 19.4L17.8 18.6L18.6 16.4Z" fill="currentColor"/></svg>
+        </button>
+        <button class="rail__item" title="知识库（Ctrl+4）">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M5 5.2C5 4 6 3.2 7.2 3.2H18.6V17.4H7.2C6 17.4 5 18.2 5 19.4V5.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M18.6 17.4V21H7.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M9 7.6H14.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+        <button class="rail__item" title="专家（Ctrl+5）">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 3L19 5.9V11.4C19 15.9 15.9 19.4 12 21C8.1 19.4 5 15.9 5 11.4V5.9L12 3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="10.4" r="2.2" stroke="currentColor" stroke-width="1.7"/><path d="M8.4 16.4C9 14.7 10.4 13.8 12 13.8C13.6 13.8 15 14.7 15.6 16.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+        <button class="rail__item" title="记忆（Ctrl+6）">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 3.6L20 8L12 12.4L4 8L12 3.6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 12L12 16.4L20 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 16L12 20.4L20 16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="rail__item" title="自动化（Ctrl+7）">
+          <svg viewBox="0 0 24 24" fill="none"><rect x="3.4" y="3.4" width="6.2" height="6.2" rx="1.8" stroke="currentColor" stroke-width="1.7"/><rect x="14.4" y="3.4" width="6.2" height="6.2" rx="1.8" stroke="currentColor" stroke-width="1.7"/><rect x="8.9" y="14.4" width="6.2" height="6.2" rx="1.8" stroke="currentColor" stroke-width="1.7"/><path d="M9.6 6.5H14.4M6.5 9.6V12.2C6.5 13.2 7.3 14 8.3 14H9M17.5 9.6V12.2C17.5 13.2 16.7 14 15.7 14H15" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+        <button class="rail__item" title="运维（Ctrl+8）">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M2.6 12H6.6L9.4 5.4L13.4 18.6L16 12H21.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </nav>
+
+      <div class="main">
+        <aside class="side">
+          <div class="side__search">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none"><circle cx="10.8" cy="10.8" r="6.2" stroke="currentColor" stroke-width="1.8"/><path d="M15.4 15.4L20 20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            搜索会话
+          </div>
+          <div class="side__new">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            新建对话
+          </div>
+          <div class="side__group">今天</div>
+          <div class="side__item is-active">
+            <span>V4.0 发布说明整理</span>
+            <span class="side__time">14:02</span>
+          </div>
+          <div class="side__item">
+            <span>知识库分片策略复盘</span>
+            <span class="side__time">11:26</span>
+          </div>
+          <div class="side__item">
+            <span>定时任务失败排查</span>
+            <span class="side__time">09:40</span>
+          </div>
+          <div class="side__group">昨天</div>
+          <div class="side__item">
+            <span>工作流 DAG 重构讨论</span>
+            <span class="side__time">18:12</span>
+          </div>
+        </aside>
+
+        <section class="chat">
+          <div class="chat__head">
+            <span class="chat__title">V4.0 发布说明整理</span>
+            <span class="chat__meta">qwen3-max · 12.4k tokens</span>
+            <div style="margin-left:auto;display:flex;gap:4px">
+              <button class="iconbtn" title="导出"><svg viewBox="0 0 24 24" width="15" height="15" fill="none"><path d="M12 4v10m0 0l-3.6-3.6M12 14l3.6-3.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16.4v2.2c0 .8.7 1.4 1.4 1.4h11.2c.8 0 1.4-.7 1.4-1.4v-2.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+              <button class="iconbtn" title="更多"><svg viewBox="0 0 24 24" width="15" height="15" fill="none"><circle cx="12" cy="5.5" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="18.5" r="1.5" fill="currentColor"/></svg></button>
+            </div>
+          </div>
+
+          <div class="chat__scroll">
+            <div class="msg msg--user">
+              <span class="msg__role">你</span>
+              <div class="msg__bubble">把这轮 UI 改造说清楚：改了哪几个文件、为什么这么改、有什么代价。</div>
+            </div>
+
+            <div class="msg">
+              <span class="msg__role">助手 · qwen3-max</span>
+              <p class="msg__text">改动集中在令牌层和三个外壳组件，24 个页面不需要逐页改。核心是把「多彩发光」换成「中性分层 + 单一强调色」。</p>
+
+              <div class="tool">
+                <span class="tool__dot"></span>
+                read_file · theme.css · 377 行 · 42ms
+              </div>
+
+              <pre class="code"><code><span class="c">/* 新版令牌：只动取值，不改结构 */</span>
+<span class="k">--dcdr-bg</span>: <span class="s">#0a0b0d</span>;      <span class="c">/* 原 #06070f（偏蓝紫）→ 中性石墨 */</span>
+<span class="k">--dcdr-accent</span>: <span class="s">#4c8dff</span>;   <span class="c">/* 青紫双色 → 品牌清单色 */</span>
+<span class="k">--dcdr-radius-card</span>: <span class="s">12px</span>; <span class="c">/* 16px → 12px */</span></code></pre>
+
+              <div class="msg__acts">
+                <button class="iconbtn" title="复制"><svg viewBox="0 0 24 24" width="14" height="14" fill="none"><rect x="8.4" y="8.4" width="11.2" height="11.2" rx="2.4" stroke="currentColor" stroke-width="1.7"/><path d="M15.6 5.6a2.2 2.2 0 0 0-2.2-2.2H6.6a3 3 0 0 0-3 3v6.8a2.2 2.2 0 0 0 2.2 2.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+                <button class="iconbtn" title="重新生成"><svg viewBox="0 0 24 24" width="14" height="14" fill="none"><path d="M20 12a8 8 0 1 1-2.6-5.9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M20 4.4V9h-4.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="composer">
+            <div class="composer__box">
+              <div class="composer__input">继续说，顺便把浅色主题的对比度也列一下…</div>
+              <div class="composer__bar">
+                <button class="chip">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none"><path d="M4 7.4h16M4 12h16M4 16.6h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                  qwen3-max
+                </button>
+                <button class="chip">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.7"/><path d="M4 12h16M12 4c2.4 2.4 2.4 13.6 0 16M12 4c-2.4 2.4-2.4 13.6 0 16" stroke="currentColor" stroke-width="1.5"/></svg>
+                  联网
+                </button>
+                <button class="chip is-on">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none"><path d="M12 3.4l2.2 5.6 5.6 2.2-5.6 2.2L12 19l-2.2-5.6L4.2 11.2l5.6-2.2L12 3.4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+                  深度思考
+                </button>
+                <button class="send" title="发送" aria-label="发送">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="M5 12h13M12.6 6.4L18.2 12l-5.6 5.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 屏 2：运维监控 ===================== -->
+  <div class="app" style="margin-top:20px">
+    <div class="deco" aria-hidden="true">
+      <div class="deco__glow deco__glow--a"></div>
+      <div class="deco__glow deco__glow--b"></div>
+      <div class="deco__grid"></div>
+    </div>
+
+    <header class="hdr">
+      <div class="brand">
+        <span class="brand__mark">
+          <svg viewBox="0 0 24 24" fill="none"><rect x="5" y="5" width="14" height="14" rx="3" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="2.6" fill="#000"/></svg>
+        </span>
+        <span class="brand__name">DCDR</span>
+        <span class="brand__ver">v4.0.0</span>
+      </div>
+      <div class="hdr__right">
+        <button class="hdr__icon" title="切换主题" aria-label="切换主题">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="M12 3.6a8.4 8.4 0 1 0 8.4 8.4A6.6 6.6 0 0 1 12 3.6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="user">
+          <span class="user__avatar">石</span>
+          <span class="user__name">shizhun</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="body">
+      <nav class="rail" aria-label="主导航">
+        <button class="rail__item" title="对话">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M4 6.6C4 5.2 5.2 4 6.6 4H17.4C18.8 4 20 5.2 20 6.6V14.4C20 15.8 18.8 17 17.4 17H10.4L6.2 20.4V17H6.6C5.2 17 4 15.8 4 14.4V6.6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="rail__item" title="空间">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M3.6 7.4C3.6 6.2 4.6 5.2 5.8 5.2H9.4L11.2 7.2H18.2C19.4 7.2 20.4 8.2 20.4 9.4V17.4C20.4 18.6 19.4 19.6 18.2 19.6H5.8C4.6 19.6 3.6 18.6 3.6 17.4V7.4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M7.4 12.2L9.6 14L7.4 15.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.4 15.8H15.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+        <button class="rail__item" title="创作">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 3.2L13.9 9.4L20 11.2L13.9 13L12 19.2L10.1 13L4 11.2L10.1 9.4L12 3.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M18.6 16.4L19.4 18.6L21.5 19.4L19.4 20.2L18.6 22.4L17.8 20.2L15.7 19.4L17.8 18.6L18.6 16.4Z" fill="currentColor"/></svg>
+        </button>
+        <button class="rail__item" title="知识库">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M5 5.2C5 4 6 3.2 7.2 3.2H18.6V17.4H7.2C6 17.4 5 18.2 5 19.4V5.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M18.6 17.4V21H7.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M9 7.6H14.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+        <button class="rail__item" title="专家">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 3L19 5.9V11.4C19 15.9 15.9 19.4 12 21C8.1 19.4 5 15.9 5 11.4V5.9L12 3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="10.4" r="2.2" stroke="currentColor" stroke-width="1.7"/><path d="M8.4 16.4C9 14.7 10.4 13.8 12 13.8C13.6 13.8 15 14.7 15.6 16.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+        <button class="rail__item" title="记忆">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 3.6L20 8L12 12.4L4 8L12 3.6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 12L12 16.4L20 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 16L12 20.4L20 16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="rail__item" title="自动化">
+          <svg viewBox="0 0 24 24" fill="none"><rect x="3.4" y="3.4" width="6.2" height="6.2" rx="1.8" stroke="currentColor" stroke-width="1.7"/><rect x="14.4" y="3.4" width="6.2" height="6.2" rx="1.8" stroke="currentColor" stroke-width="1.7"/><rect x="8.9" y="14.4" width="6.2" height="6.2" rx="1.8" stroke="currentColor" stroke-width="1.7"/><path d="M9.6 6.5H14.4M6.5 9.6V12.2C6.5 13.2 7.3 14 8.3 14H9M17.5 9.6V12.2C17.5 13.2 16.7 14 15.7 14H15" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+        <button class="rail__item is-active" title="运维">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M2.6 12H6.6L9.4 5.4L13.4 18.6L16 12H21.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </nav>
+
+      <div class="main">
+        <div class="page">
+          <div class="ph">
+            <div>
+              <h1 class="ph__title">监控与成本</h1>
+              <p class="ph__sub">近 24 小时 · 全部渠道 · 数据每 60 秒刷新</p>
+            </div>
+            <div class="ph__acts">
+              <button class="btn btn--ghost btn--sm">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                近 24 小时
+              </button>
+              <button class="btn btn--primary btn--sm">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none"><path d="M20 12a8 8 0 1 1-2.6-5.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M20 4.4V9h-4.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                刷新
+              </button>
+            </div>
+          </div>
+
+          <div class="stats">
+            <div class="stat">
+              <div class="stat__label">今日调用</div>
+              <div class="stat__value">12,486</div>
+              <div class="stat__delta is-up">+8.2% 较昨日</div>
+            </div>
+            <div class="stat">
+              <div class="stat__label">平均首字延迟</div>
+              <div class="stat__value">842<span style="font-size:12px;color:var(--t3)">ms</span></div>
+              <div class="stat__delta is-up">-126ms 较昨日</div>
+            </div>
+            <div class="stat">
+              <div class="stat__label">缓存命中率</div>
+              <div class="stat__value">63.4<span style="font-size:12px;color:var(--t3)">%</span></div>
+              <div class="stat__delta">持平</div>
+            </div>
+            <div class="stat">
+              <div class="stat__label">失败率</div>
+              <div class="stat__value">0.7<span style="font-size:12px;color:var(--t3)">%</span></div>
+              <div class="stat__delta is-down">+0.3% 较昨日</div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel__head">
+              <span class="panel__title">模型调用明细</span>
+              <span class="panel__hint">按 token 计费</span>
+              <div class="tabs">
+                <button class="tab is-on">全部</button>
+                <button class="tab">对话</button>
+                <button class="tab">创作</button>
+                <button class="tab">嵌入</button>
+              </div>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>模型</th>
+                  <th>渠道</th>
+                  <th>状态</th>
+                  <th style="text-align:right">调用</th>
+                  <th style="text-align:right">Token</th>
+                  <th style="text-align:right">平均耗时</th>
+                  <th style="text-align:right">成本</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">qwen3-max</td>
+                  <td>DashScope</td>
+                  <td><span class="badge badge--ok"><i class="badge__dot"></i>正常</span></td>
+                  <td class="num">8,214</td>
+                  <td class="num">2.41M</td>
+                  <td class="num">1,204ms</td>
+                  <td class="num">¥18.42</td>
+                </tr>
+                <tr>
+                  <td class="mono">text-embedding-v4</td>
+                  <td>DashScope</td>
+                  <td><span class="badge badge--ok"><i class="badge__dot"></i>正常</span></td>
+                  <td class="num">2,908</td>
+                  <td class="num">1.06M</td>
+                  <td class="num">86ms</td>
+                  <td class="num">¥0.32</td>
+                </tr>
+                <tr>
+                  <td class="mono">deepseek-v3</td>
+                  <td>自建代理</td>
+                  <td><span class="badge badge--warn"><i class="badge__dot"></i>限流</span></td>
+                  <td class="num">1,142</td>
+                  <td class="num">418K</td>
+                  <td class="num">2,860ms</td>
+                  <td class="num">¥3.10</td>
+                </tr>
+                <tr>
+                  <td class="mono">wanx-v2.1</td>
+                  <td>DashScope</td>
+                  <td><span class="badge badge--ok"><i class="badge__dot"></i>正常</span></td>
+                  <td class="num">186</td>
+                  <td class="num">—</td>
+                  <td class="num">9,420ms</td>
+                  <td class="num">¥12.80</td>
+                </tr>
+                <tr>
+                  <td class="mono">qwen-vl-max</td>
+                  <td>DashScope</td>
+                  <td><span class="badge badge--bad"><i class="badge__dot"></i>超时</span></td>
+                  <td class="num">36</td>
+                  <td class="num">12K</td>
+                  <td class="num">30,000ms</td>
+                  <td class="num">¥0.06</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 令牌说明 ===================== -->
+<section class="spec">
+  <div class="spec__inner">
+    <h2>新版令牌（此区固定为新版取值，不随上面的切换变化）</h2>
+
+    <div class="spec__grid">
+      <div class="card-spec">
+        <div class="swatches">
+          <div class="sw"><i style="background:#0a0b0d"></i>bg #0a0b0d</div>
+          <div class="sw"><i style="background:#15171b"></i>surface #15171b</div>
+          <div class="sw"><i style="background:#1b1e23"></i>surface-2 #1b1e23</div>
+          <div class="sw"><i style="background:#22262c"></i>surface-3 #22262c</div>
+          <div class="sw"><i style="background:#e9ecf1"></i>text-1 #e9ecf1</div>
+          <div class="sw"><i style="background:#a2aab8"></i>text-2 #a2aab8</div>
+          <div class="sw"><i style="background:#828b99"></i>text-3 #828b99</div>
+          <div class="sw"><i style="background:#4c8dff"></i>accent #4c8dff</div>
+          <div class="sw"><i style="background:#43b581"></i>success #43b581</div>
+          <div class="sw"><i style="background:#e0a23c"></i>warning #e0a23c</div>
+          <div class="sw"><i style="background:#e46b7a"></i>danger #e46b7a</div>
+          <div class="sw"><i style="background:#f7f8fa"></i>浅底 #f7f8fa</div>
+        </div>
+      </div>
+
+      <div class="card-spec">
+        <div class="type-row"><span>24px</span><b style="font-size:20px;letter-spacing:-0.02em">工作台主标题</b></div>
+        <div class="type-row"><span>16px</span><b style="font-size:16px;letter-spacing:-0.01em">页面标题</b></div>
+        <div class="type-row"><span>14px</span><span style="font-size:13px;color:#e9ecf1">正文基准，行高 1.55</span></div>
+        <div class="type-row"><span>12px</span><span style="font-size:12px;color:#a2aab8">表格与标签</span></div>
+        <div class="type-row"><span>11px</span><span style="font-size:11px;color:#828b99">说明与元信息</span></div>
+        <div class="type-row"><span>mono</span><span style="font-family:var(--font-mono);font-size:12px;color:#e9ecf1">1,204ms · ¥18.42</span></div>
+      </div>
+
+      <div class="card-spec">
+        <ul>
+          <li>基底由偏蓝紫的 #06070f 换成中性石墨 #0a0b0d，去掉三颗背景辉光球与网格</li>
+          <li>青紫双色强调收敛成一个品牌蓝 #4c8dff，渐变只保留在 logo</li>
+          <li>圆角从 16 / 10 / 999 三套收敛为 12 / 8 / 6，胶囊只用于状态</li>
+          <li>选中态不再用彩色描边包住整个元素，改为填充 + 2px 色条</li>
+          <li>顶栏 64 → 56，图标轨道 64 → 60，把高度还给内容</li>
+          <li>正文与弱化文字的对比度实测 15.0 / 7.6 / 4.8:1，均达 WCAG AA</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const root = document.documentElement
+
+  function apply(set, value) {
+    root.dataset[set] = value
+    document
+      .querySelectorAll(`.demo-seg button[data-set="${set}"]`)
+      .forEach((b) => b.classList.toggle('is-on', b.dataset.value === value))
+  }
+
+  // 支持 #scheme=old&theme=light 直接打开某个组合，方便分享对照
+  const params = new URLSearchParams(location.hash.replace(/^#/, ''))
+  if (params.has('scheme')) apply('scheme', params.get('scheme'))
+  if (params.has('theme')) apply('theme', params.get('theme'))
+
+  document.querySelectorAll('.demo-seg button').forEach((btn) => {
+    btn.addEventListener('click', () => apply(btn.dataset.set, btn.dataset.value))
+  })
+</script>
+</body>
+</html>

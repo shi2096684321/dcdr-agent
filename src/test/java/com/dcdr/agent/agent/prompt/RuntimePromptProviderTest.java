@@ -289,6 +289,7 @@ class RuntimePromptProviderTest {
             assertTrue(text.contains("未验证"), "契约第三条: 验证不了必须明说 — 这是本项目铁律, 不能随模板漂掉");
             assertTrue(text.contains("不可撤回"), "契约第六条: 命令与文件改动的关键区别");
             assertTrue(text.contains("相对路径"), "契约第四条: 最终回复要能独立读懂");
+            assertTrue(text.contains("present_files"), "契约第九条: 可查看结果必须显式声明交付, 否则产物卡为空");
         }
 
         @Test
@@ -308,6 +309,7 @@ class RuntimePromptProviderTest {
             assertTrue(text.contains("未验证"));
             assertTrue(text.contains("不可撤回"));
             assertTrue(text.contains("workspace_"));
+            assertTrue(text.contains("present_files"), "外置模板与内置默认要同步带上交付声明契约");
         }
     }
 }

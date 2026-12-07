@@ -1059,23 +1059,24 @@ async function switchSession(id) {
 }
 
 /**
- * 撤回(V3.3 F-49): 撤回该用户消息及其之后的一切。
- * 文件会按变更日志回滚到该轮之前, 消息一并截断;
- * 撤回前被外部改过的文件会被后端跳过并在提示里说明, 不会覆盖用户手改。
+ * 撤回一轮(V3.3 F-49): 回滚文件 + 截断消息 + 归档记忆; 被外部改过的文件后端会跳过。
+ * @param opts 文案覆盖 —— 「重新生成」复用本流程但用自己的确认/提示口径
+ * @returns {boolean} 是否真撤回(取消/失败都是 false, 调用方据此决定是否继续生成)
  */
-async function onRewind(msg) {
+async function onRewind(msg, opts = {}) {
   const sessionId = currentSessionId.value
-  if (!sessionId || !msg?.id) return
+  if (!sessionId || msg?.seq == null) return false
   try {
     await ElMessageBox.confirm(
-      '将撤回这条消息之后的所有对话, 并把这一轮产生的文件改动一起回滚（改动会先进回收区，可再恢复）。继续吗？',
-      '撤回此轮', { type: 'warning', confirmButtonText: '撤回', cancelButtonText: '取消' }
+      opts.confirm || '将撤回这条消息之后的所有对话, 并把这一轮产生的文件改动一起回滚（改动会先进回收区，可再恢复）。继续吗？',
+      opts.title || '撤回此轮',
+      { type: 'warning', confirmButtonText: opts.okText || '撤回', cancelButtonText: '取消' }
     )
   } catch (e) {
-    return
+    return false
   }
   try {
-    const rep = await rewindSession(sessionId, msg.id, 'ALL')
+    const rep = await rewindSession(sessionId, msg.id, 'ALL', msg.seq)
     const parts = [
       `回滚 ${rep?.reverted?.length || 0} 个文件`,
       `删除 ${rep?.messagesDeleted || 0} 条消息`
@@ -1083,10 +1084,13 @@ async function onRewind(msg) {
     // 记忆必须一起退, 否则撤完之后模型下一轮还能"记得"这段对话 —— 用户会直接感到没撤干净
     if (rep?.memoriesArchived) parts.push(`归档 ${rep.memoriesArchived} 条记忆`)
     if (rep?.skipped?.length) parts.push(`跳过 ${rep.skipped.length} 个（撤回前被外部修改）`)
-    ElMessage.success(parts.join('，'))
+    ElMessage.success(opts.successPrefix ? `${opts.successPrefix}：${parts.join('，')}` : parts.join('，'))
     messages.value = await getMessages(sessionId)
+    resetTodos()
+    return true
   } catch (e) {
     ElMessage.error(e?.message || '撤回失败')
+    return false
   }
 }
 
@@ -1617,14 +1621,14 @@ async function saveEdit(msg) {
 }
 
 /**
- * 重新生成助手回答(V4.0): 只替换这条回答 —— 提问留在库里, 不再删了重发。
- * <p>删不掉就中止。旧的实现是"按提问的 seq 删一整段再重发", 一旦 seq 拿不到或删除失败,
- * 就变成只发不删: 同一问题每点一次多一份, 正是"重新生成后满屏重复"的成因。
+ * 重新生成 = 撤回这一轮 + 重新发送。
+ * 撤回会回滚文件改动并删掉提问与回答, 因此生成时必须让提问重新落库 —— 不能带 regenerate;
+ * 撤销失败(取消 / 接口报错)就中止, 绝不"没撤成就又生成一份"。
  */
 async function retry(msg) {
   const idx = messages.value.indexOf(msg)
   if (idx < 0 || streaming.value) return
-  // 只允许最后一条回答: 中间轮次重新生成要把后面的对话整段截掉, 与主流产品语义不符
+  // 只允许最后一条回答: 中间轮次撤回会把后面的对话整段截掉, 与主流产品语义不符
   if (idx !== messages.value.length - 1) {
     ElMessage.warning('只能重新生成最后一条回答')
     return
@@ -1633,23 +1637,19 @@ async function retry(msg) {
   if (!userMsg || userMsg.role !== 'user') return
   if (!userMsg.content && !userMsg.images?.length) return
   if (!ensureChatModel()) return
-  if (msg.seq == null) {
-    ElMessage.error('这条回答还没有落库序号，请刷新页面后再重新生成')
+  if (userMsg.seq == null) {
+    ElMessage.error('这条消息还没有落库，请刷新页面后再重新生成')
     return
   }
-  try {
-    // 只删这条回答及其后的工具往返; 提问与它之前的历史原样保留
-    const rep = await deleteMessages(currentSessionId.value, msg.seq)
-    if (!rep || rep.deleted === 0) throw new Error('没有删除任何历史消息')
-  } catch (e) {
-    ElMessage.error('重新生成失败：' + extractMessage(e))
-    return
-  }
-  // 旧清单随消息作废(后端 deleteMessages 已清): 不等新回答调 todo_write 就先收起进度条
-  resetTodos()
-  messages.value = messages.value.slice(0, idx)
-  // 提问已在库里, 后端按 regenerate 跳过落库 —— 本地也不 push 第二条用户气泡
-  await send({ text: userMsg.content, images: userMsg.images, regenerate: true })
+  const ok = await onRewind(userMsg, {
+    confirm: '重新生成将先撤回这一轮对话，回滚它产生的文件改动（改动会先进回收区，可再恢复），再按原提问重新生成。继续吗？',
+    title: '重新生成',
+    okText: '撤回并生成',
+    successPrefix: '已撤回上一轮'
+  })
+  if (!ok) return
+  // 提问已随撤回删除, 普通发送让它重新落库; 输入框里刚选的文件属于下一条消息, 不混进来
+  await send({ text: userMsg.content, images: userMsg.images, reuseImages: true })
 }
 
 /**

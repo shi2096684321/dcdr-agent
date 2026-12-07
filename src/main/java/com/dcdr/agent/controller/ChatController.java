@@ -123,21 +123,23 @@ public class ChatController {
 
         // 用户已显式选择 Agent / 无消息 → 跳过路由, 尊重显式选择
         if (shouldSkipRouting(request)) {
-            return sseKeepAlive.wrap(orchestrator.chat(request, userId, trace)
-                    .map(TO_SSE)
-                    .doFinally(sig -> Schedulers.boundedElastic().schedule(() -> trace.summary(sig.name()))));
+            // doFinally 必须在心跳包装之外: SseKeepAlive 的 publish+takeUntilOther 会让上游
+            // 正常完成时也收到 CANCEL, 汇总会误判成"取消"
+            return sseKeepAlive.wrap(orchestrator.chat(request, userId, trace).map(TO_SSE))
+                    .doFinally(sig -> Schedulers.boundedElastic().schedule(() -> trace.summary(sig.name())));
         }
 
         return sseKeepAlive.wrap(
                 Mono.fromCallable(() -> intentRouter.route(request.getMessage(), userId, request.getSessionId(), trace))
                         .subscribeOn(Schedulers.boundedElastic())
                         .flatMapMany(route -> applyRouteStream(route, request, userId, trace))
-                        .map(TO_SSE)
-                        .doFinally(sig -> Schedulers.boundedElastic().schedule(() -> trace.summary(sig.name())))
-                        .onErrorResume(e -> {
-                            log.error("流式对话处理失败", e);
-                            return Flux.just(TO_SSE.apply(ChatChunk.error("对话处理失败: " + e.getMessage(), "CHAT_ERROR")));
-                        }));
+                        .map(TO_SSE))
+                // 同上放在心跳外, 但要留在 onErrorResume 内, 让错误路径仍以 ON_ERROR 收尾
+                .doFinally(sig -> Schedulers.boundedElastic().schedule(() -> trace.summary(sig.name())))
+                .onErrorResume(e -> {
+                    log.error("流式对话处理失败", e);
+                    return Flux.just(TO_SSE.apply(ChatChunk.error("对话处理失败: " + e.getMessage(), "CHAT_ERROR")));
+                });
     }
 
     /** 应用路由结果到流式对话 */

@@ -407,8 +407,8 @@ export function useChatStream(ctx) {
     const overrideImages = opts.images || null
     // opts.text: 点选项/跳过时由卡片直接给出文案, 不必先塞进输入框再读回来(会闪一下)
     const text = (opts.text != null ? String(opts.text) : ctx.getDraft()).trim()
-    // 重新生成只重跑回答: 输入框里刚选的文件属于"下一条消息", 不能混进这一次请求
-    const hasFiles = !opts.regenerate && ctx.selectedFiles.value.length > 0
+    // 重新生成(只跑回答) / 撤回后重生成(复用原图片)都不该把输入框里刚选的文件混进来
+    const hasFiles = !opts.regenerate && !opts.reuseImages && ctx.selectedFiles.value.length > 0
     // V4.0 重新生成: 提问已经在库里, 本轮只是重跑回答 —— 不重复插入用户气泡, 也不动输入框里的草稿
     const regenerate = !!opts.regenerate
 

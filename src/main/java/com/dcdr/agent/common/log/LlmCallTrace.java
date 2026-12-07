@@ -88,7 +88,7 @@ public final class LlmCallTrace {
      */
     public record CallSummary(String turnId, long totalMs, int llmCalls, int toolSteps,
                               long totalIn, long totalOut, String endSignal, String chain,
-                              String failedStep, String errorMessage,
+                              String failedStep, String errorMessage, String interruptReason,
                               List<java.util.Map<String, Object>> steps) {}
 
     /** 汇总完成回调 */
@@ -715,19 +715,21 @@ public final class LlmCallTrace {
     /** 输出汇总链路(幂等: 流式管线的多个终止路径只会触发一次) */
     public void summary(String signal) {
         if (!summaryLogged.compareAndSet(false, true)) return;
+        // Reactor 的 CANCEL 与既有 ON_CANCEL 取值不一致, 归一后再记录/落库
+        String endSignal = "CANCEL".equals(signal) ? "ON_CANCEL" : signal;
         synchronized (this) {
             long totalMs = (System.nanoTime() - startNanos) / 1_000_000;
             log.info("[llm-trace] turn={} SUMMARY 结束={} LLM={}次 工具={}步 tokens(入/出)={}/{} 总耗时={} 链路={}{}",
-                    turnId, signal, llmCalls, toolSteps, totalIn, totalOut,
+                    turnId, endSignal, llmCalls, toolSteps, totalIn, totalOut,
                     fmtMs(totalMs), String.join(" → ", chain),
                     errorMessage != null ? " 失败于=" + failedStep + " 错误=" + errorMessage
-                            : ("ON_CANCEL".equals(signal) ? " 中断原因=" + interruptReason.get() : ""));
+                            : ("ON_CANCEL".equals(endSignal) ? " 中断原因=" + interruptReason.get() : ""));
             // 回调持久化: 独立日志表存完整快照供前端查询
             CallSummaryListener listener = summaryListener;
             if (listener != null) {
                 listener.onSummary(new CallSummary(turnId, totalMs, llmCalls, toolSteps,
-                        totalIn, totalOut, signal, String.join(" → ", chain),
-                        failedStep, errorMessage, new ArrayList<>(steps)));
+                        totalIn, totalOut, endSignal, String.join(" → ", chain),
+                        failedStep, errorMessage, interruptReason.get(), new ArrayList<>(steps)));
             }
         }
     }

@@ -74,6 +74,8 @@
             </div>
 
             <template v-if="expanded.has(f.path)">
+              <FileVersionList :session-id="sessionId" :path="f.path" @changed="load" />
+
               <p v-if="f.note" class="wc-note">{{ f.note }}</p>
 
               <!-- 撤销之后 diff 展示的是"当初那次改动"，必须点明，否则会被当成文件现状 -->
@@ -177,6 +179,7 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getSessionChanges, undoSessionPath, rewindAll } from '@/api'
+import FileVersionList from '@/components/FileVersionList.vue'
 
 const props = defineProps({
   sessionId: { type: String, default: '' }

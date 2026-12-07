@@ -10,6 +10,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -72,7 +76,19 @@ public class LlmCallLogWriter {
                 entity.setTotalOutTokens(summary.totalOut());
                 entity.setTotalDurationMs(summary.totalMs());
                 entity.setChain(summary.chain());
-                entity.setStepsJson(objectMapper.writeValueAsString(summary.steps()));
+                List<Map<String, Object>> steps = new ArrayList<>(summary.steps());
+                // 取消可能发生在所有步骤都已正常收尾之后, 此时没有任何步骤带中断标记;
+                // 补一条请求级收尾步骤, 详情抽屉才看得到"是谁停的"
+                if ("ON_CANCEL".equals(summary.endSignal())
+                        && steps.stream().noneMatch(s -> Boolean.TRUE.equals(s.get("interrupted")))) {
+                    Map<String, Object> s = new LinkedHashMap<>();
+                    s.put("kind", "cancel");
+                    s.put("seq", steps.size() + 1);
+                    s.put("interrupted", true);
+                    s.put("interruptReason", summary.interruptReason());
+                    steps.add(s);
+                }
+                entity.setStepsJson(objectMapper.writeValueAsString(steps));
                 // 失败信息单独成列(而不是只躺在 steps_json 里): 列表页要按"是否失败"排序/筛选时不必解析 JSON
                 entity.setFailedStep(summary.failedStep());
                 entity.setErrorMessage(summary.errorMessage());

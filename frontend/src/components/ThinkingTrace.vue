@@ -12,7 +12,7 @@
       <svg class="tt-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10l4 4 4-4"/></svg>
     </button>
 
-    <div v-show="open" ref="bodyEl" class="tt-body">
+    <div v-show="open" ref="bodyEl" class="tt-body" @scroll.passive="onBodyScroll">
       <template v-for="(seg, i) in view" :key="i">
         <!-- 思考文本：每一轮思考独立成一个可折叠块（自带标题与收起态），与工具步骤同一条时间线。
              顺序就是模型"先想什么、再做什么"的真实顺序：轮次边界靠块的边界表达，不靠段间距 -->
@@ -178,6 +178,7 @@ watch(() => props.live, (v) => {
   if (v) {
     open.value = true
     manual.value = false
+    nearBottom.value = true
   } else if (!manual.value) {
     open.value = props.defaultOpen
   }
@@ -188,6 +189,15 @@ watch(() => props.live, (v) => {
 // 只有外层被用户手动收起过，才保持收起。
 
 const bodyEl = ref(null)
+/** 距底部多少像素以内算"贴底"：与消息区同一阈值，轻微滚动不算离开 */
+const BOTTOM_THRESHOLD = 120
+/** 是否贴着思考面板底部：用户上滚回看时不再把视口拽回最新内容 */
+const nearBottom = ref(true)
+function onBodyScroll() {
+  const el = bodyEl.value
+  if (el) nearBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_THRESHOLD
+}
+
 /** 内容尾部签名：思考文本按 token 增长、工具步骤按条增加，两者都要触发自动跟随 */
 const tail = computed(() => {
   const n = props.segments.length
@@ -196,7 +206,7 @@ const tail = computed(() => {
   return n * 100000 + (last.text ? last.text.length : 0) + (last.status === 'done' ? 1 : 0)
 })
 watch(tail, () => {
-  if (!props.live || !open.value) return
+  if (!props.live || !open.value || !nearBottom.value) return
   nextTick(() => {
     const el = bodyEl.value
     if (el) el.scrollTop = el.scrollHeight

@@ -34,9 +34,10 @@ export const getExecOutput = (sessionId, outputId) =>
 // 可撤回点: 会话内的用户消息列表
 export const getCheckpoints = (sessionId) => unwrap(api.get(`/api/sessions/${sessionId}/checkpoints`))
 
-// 撤回: scope=FILES 只回滚文件; ALL 同时删除该消息及其之后的消息
-export const rewindSession = (sessionId, messageId, scope = 'ALL') =>
-  unwrap(api.post(`/api/sessions/${sessionId}/rewind`, { messageId: String(messageId), scope }))
+// 撤回: scope=FILES 只回滚文件; ALL 同时删除该消息及其之后的消息。
+// seq 是会话内序号: 消息列表的 id 是 sessionId_seq 合成值, 不能当数据库主键传给后端
+export const rewindSession = (sessionId, messageId, scope = 'ALL', seq = null) =>
+  unwrap(api.post(`/api/sessions/${sessionId}/rewind`, { messageId: String(messageId), scope, seq }))
 
 // L1 单操作撤销: 只回滚某一次工具调用造成的文件改动, 不动对话与其它操作。
 // opId 由工具结果携带, 后端在消息接口里回填到 toolInvocations[i].opId

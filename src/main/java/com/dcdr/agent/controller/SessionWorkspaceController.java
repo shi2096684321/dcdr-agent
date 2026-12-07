@@ -7,10 +7,14 @@ import com.dcdr.agent.common.exception.BusinessException;
 import com.dcdr.agent.entity.SessionEntity;
 import com.dcdr.agent.entity.WorkspaceEntity;
 import com.dcdr.agent.repository.SessionRepository;
+import com.dcdr.agent.dto.FileVersionDtos.VersionList;
 import com.dcdr.agent.workspace.ArtifactRegistryService;
+import com.dcdr.agent.workspace.FileVersionService;
 import com.dcdr.agent.workspace.SessionRewindService;
 import com.dcdr.agent.workspace.WorkspaceArtifactService;
 import com.dcdr.agent.workspace.WorkspaceChangeService;
+import com.dcdr.agent.workspace.WorkspaceIntent;
+import com.dcdr.agent.workspace.WorkspacePathResolver;
 import com.dcdr.agent.workspace.WorkspaceService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -47,6 +51,9 @@ public class SessionWorkspaceController {
     private final WorkspaceService workspaceService;
     private final SessionRewindService rewindService;
     private final WorkspaceChangeService changeService;
+    /** version-inspect: 按文件列版本历史(只读) */
+    private final FileVersionService fileVersionService;
+    private final WorkspacePathResolver pathResolver;
     /** V4.0 产物卡: 会话内产出清单(不含 diff 正文) */
     private final WorkspaceArtifactService artifactService;
     /** V4.0 产物声明: 撤回入口 */
@@ -150,7 +157,18 @@ public class SessionWorkspaceController {
             SessionRewindService.Scope scope = "FILES".equalsIgnoreCase(body.get("scope"))
                     ? SessionRewindService.Scope.FILES
                     : SessionRewindService.Scope.ALL;
-            return Result.success(rewindService.rewind(id, messageId, scope));
+            // 对话页传 seq(消息列表的 id 是 sessionId_seq 合成值, 不是数据库主键);
+            // 文件版本列表等仍传 messageId, 二者取其一
+            String seqText = body.get("seq");
+            Integer seq = null;
+            if (seqText != null && !seqText.isBlank()) {
+                try {
+                    seq = Integer.valueOf(seqText);
+                } catch (NumberFormatException e) {
+                    throw new BusinessException(400, "非法的 seq: " + seqText);
+                }
+            }
+            return Result.success(rewindService.rewind(id, messageId, scope, seq));
         }));
     }
 
@@ -284,6 +302,32 @@ public class SessionWorkspaceController {
             int maxLines = full ? WorkspaceChangeService.maxLinesForFull() : 200;
             String onlyPath = path == null || path.isBlank() ? null : path;
             return Result.success(changeService.list(workspace, id, onlyPath, ctxLines, maxLines));
+        }));
+    }
+
+    @Operation(summary = "查看某个文件的版本历史(version-inspect)",
+            description = "按会话 + 相对路径列出该文件改过哪几版(按 journal seq 升序, 同一 opId 合并)。"
+                    + "传 version=<opId> 时额外返回该版相对上一版的 diff; 快照已清理则标注内容不可用。"
+                    + "纯只读: 不改动文件、journal 或回收区。"
+                    + "未绑定工作区时返回空清单")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = VersionList.class)))
+    @ApiResponse(responseCode = "404", description = "会话不存在或无权访问")
+    @GetMapping("/files/versions")
+    public Mono<Result<VersionList>> fileVersions(
+            @Parameter(description = "会话 ID", required = true) @PathVariable String id,
+            @Parameter(description = "工作区内的相对路径", required = true) @RequestParam String path,
+            @Parameter(description = "要看 diff 的版本 opId; 不传则只返回列表") @RequestParam(required = false) String version) {
+        return ownershipGuard.currentContext().flatMap(ctx -> onBlocking(() -> {
+            SessionEntity session = requireSession(id, ctx.userId(), ctx.admin());
+            VersionList empty = new VersionList(path, List.of(), null, null);
+            if (session.getWorkspaceId() == null || session.getWorkspaceId().isBlank()) {
+                return Result.success(empty);
+            }
+            WorkspaceEntity workspace = workspaceService.requireOwned(
+                    session.getWorkspaceId(), session.getUserId(), true);
+            // 路径校验必须先于读 journal: 越界/.. 统一 400, 沿用既有文案
+            pathResolver.resolve(workspace, path, WorkspaceIntent.READ);
+            return Result.success(fileVersionService.versions(workspace, id, path, version));
         }));
     }
 

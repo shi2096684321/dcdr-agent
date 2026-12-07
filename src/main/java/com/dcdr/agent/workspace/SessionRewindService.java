@@ -77,6 +77,23 @@ public class SessionRewindService {
     public record Checkpoint(String messageId, int seq, String preview, boolean rewindable) {
     }
 
+    /**
+     * 用户消息摘要: 折叠空白 + 截到 40 字。
+     * <p>版本列表与撤回点列表显示同一条消息时必须长得一样 —— 两处各写一份，改一处就会漂移。
+     */
+    public static String previewOf(String content) {
+        String preview = content == null ? "" : content.replaceAll("\\s+", " ").trim();
+        return preview.length() > 40 ? preview.substring(0, 40) + "…" : preview;
+    }
+
+    /**
+     * journal 条目是否属于某轮: ts 不早于「消息创建时刻 - 1 秒」。
+     * <p>1 秒误差是因为日志写入与消息落库的先后不保证严格有序(版本列表与 rewind 共用这一口径)。
+     */
+    public static boolean belongsToTurn(Instant entryTs, Instant messageCreatedAt) {
+        return entryTs != null && messageCreatedAt != null && !entryTs.isBefore(messageCreatedAt.minusSeconds(1));
+    }
+
     /** 列出可撤回点 */
     public List<Checkpoint> checkpoints(String sessionId, String userId, boolean isAdmin) {
         SessionEntity session = requireSession(sessionId, userId, isAdmin);
@@ -86,11 +103,15 @@ public class SessionRewindService {
         List<Checkpoint> result = new ArrayList<>();
         for (MessageEntity m : messages) {
             if (!"user".equals(m.getRole())) continue;
-            String preview = m.getContent() == null ? "" : m.getContent().replaceAll("\\s+", " ").trim();
-            if (preview.length() > 40) preview = preview.substring(0, 40) + "…";
-            result.add(new Checkpoint(String.valueOf(m.getId()), m.getSeq(), preview, hasWorkspace));
+            result.add(new Checkpoint(String.valueOf(m.getId()), m.getSeq(), previewOf(m.getContent()), hasWorkspace));
         }
         return result;
+    }
+
+    /** 兼容按数据库 id 定位的既有调用方(文件版本列表 / 单测); 注解放在入口上, 自调用不走代理 */
+    @Transactional
+    public Report rewind(String sessionId, String messageId, Scope scope) {
+        return rewind(sessionId, messageId, scope, null);
     }
 
     /**
@@ -98,21 +119,29 @@ public class SessionRewindService {
      *
      * @param messageId 撤回起点: 该消息及其之后的一切都退回
      * @param scope     FILES 只回滚文件; ALL 文件 + 消息
+     * @param seq       会话内序号, 非 null 时优先用它定位锚点 —— 消息列表的 id 是
+     *                  {@code sessionId_seq} 合成值, 不能直接当数据库主键解析
      */
     @Transactional
-    public Report rewind(String sessionId, String messageId, Scope scope) {
+    public Report rewind(String sessionId, String messageId, Scope scope, Integer seq) {
         SessionEntity session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new BusinessException(404, "会话不存在: " + sessionId));
 
         MessageEntity anchor;
-        try {
-            anchor = messageRepository.findById(Long.parseLong(messageId))
-                    .orElseThrow(() -> new BusinessException(404, "消息不存在: " + messageId));
-        } catch (NumberFormatException e) {
-            throw new BusinessException(400, "非法的消息 ID: " + messageId);
-        }
-        if (!sessionId.equals(anchor.getSessionId())) {
-            throw new BusinessException(404, "消息不属于该会话: " + messageId);
+        if (seq != null) {
+            anchor = messageRepository.findBySessionIdAndSeq(sessionId, seq)
+                    .orElseThrow(() -> new BusinessException(404, "消息不存在: seq=" + seq));
+        } else {
+            // 文件版本列表等入口拿到的是真实数据库 id, 保持原路径
+            try {
+                anchor = messageRepository.findById(Long.parseLong(messageId))
+                        .orElseThrow(() -> new BusinessException(404, "消息不存在: " + messageId));
+            } catch (NumberFormatException e) {
+                throw new BusinessException(400, "非法的消息 ID: " + messageId);
+            }
+            if (!sessionId.equals(anchor.getSessionId())) {
+                throw new BusinessException(404, "消息不属于该会话: " + messageId);
+            }
         }
 
         List<String> reverted = new ArrayList<>();
@@ -300,8 +329,8 @@ public class SessionRewindService {
             } catch (Exception ex) {
                 continue;
             }
-            // 允许 1 秒误差: 日志写入与消息落库的先后顺序不保证严格有序
-            if (ts.isBefore(boundary.minusSeconds(1))) continue;
+            // 与版本列表共用同一判定口径(含 1 秒误差的理由见 belongsToTurn)
+            if (!belongsToTurn(ts, boundary)) continue;
             scoped.add(e);
         }
         applyEarliest(workspace, sessionId, scoped, reverted, skipped);
