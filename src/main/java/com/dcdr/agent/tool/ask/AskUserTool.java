@@ -98,11 +98,6 @@ public class AskUserTool extends AbstractTool {
         return "提问失败: questions 不能为空, 每个问题都要有 question 字段。请重新组织问题后再调用一次。";
     }
 
-    @Override
-    public boolean supportsStreaming() {
-        return true;
-    }
-
     /**
      * 把模型给的 arguments 归一化成前端可直接渲染的问题列表。
      *

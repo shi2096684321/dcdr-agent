@@ -74,11 +74,6 @@ public class TaskTool extends AbstractTool {
                 .build();
     }
 
-    @Override
-    public boolean supportsStreaming() {
-        return true;
-    }
-
     /**
      * 报告由子智能体（同一平台的模型）产出，不是第三方内容 → 不包「外部数据」边界。
      * <p>包了反而有害：父模型读到一段被声明为"不可信数据"的自家报告，会开始质疑自己的子任务结论。

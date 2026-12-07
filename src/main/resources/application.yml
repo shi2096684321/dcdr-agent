@@ -988,6 +988,9 @@ agent-tools:
   #       (联网出网 / 代码沙箱 / 第三方服务), 与数据库连接串同级; 让用户勾选工具既无可理解性,
   #       也把"每轮该用哪个工具"这个属于模型的判断固化成了永久配置。
   # 平台机制工具(skill_load / tool_result_read)不受此开关影响。
+  # 与"能力开关默认 false"的分工: 本键只决定"已启用能力暴露给谁", 留空 = 不收窄;
+  #       能力是否启用看 agent.widget.enabled / agent.workspace.exec.enabled / agent.subagent.enabled,
+  #       写删权限看工作区档位(WorkspaceAccess), 所以留空全放行不等于无约束。
   # 示例(取消注释即生效, 也可用环境变量 AGENT_TOOLS_ENABLED 覆盖):
   # enabled:
   #   - web_search
@@ -1139,7 +1142,6 @@ mcp:
   servers: []
   # - name: web-search
   #   command: ["D:\\app\\nodejs\\npx.cmd", "-y", "tavily-mcp@0.2.1"]
-  #   streaming-tools: ["tavily-search", "tavily-extract"]
   #   aliases:
   #     tavily-search: web_search
   #     tavily-extract: web_extract

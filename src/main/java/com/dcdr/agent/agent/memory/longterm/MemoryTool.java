@@ -59,13 +59,6 @@ public class MemoryTool extends AbstractTool {
         return NAME;
     }
 
-    @Override
-    public boolean supportsStreaming() {
-        // 记忆要在对话里就能记, 所以暴露给流式对话。
-        // 仍受 Agent 工具白名单约束(见 ToolRegistry): 定义了白名单的 Agent 需显式列出本工具。
-        return true;
-    }
-
     /**
      * 工具说明 —— 相当于这个"自动记忆"能力的规则书, 模型据此决定何时调用。
      * <p>其中「必须真的调用本工具, 不要只用口头回答"我记住了"」这一句是刻意写死的:

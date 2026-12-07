@@ -43,8 +43,4 @@ public class TimeTool extends AbstractTool {
         };
     }
 
-    @Override
-    public boolean supportsStreaming() {
-        return true;
-    }
 }

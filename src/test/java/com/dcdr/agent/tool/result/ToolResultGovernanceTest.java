@@ -198,7 +198,6 @@ class ToolResultGovernanceTest {
         ToolResultReadTool tool = new ToolResultReadTool(spillStore, properties);
 
         assertEquals("tool_result_read", tool.getName());
-        assertTrue(tool.supportsStreaming(), "落盘发生在流式工具循环里, 该工具必须对流式可见");
         assertTrue(tool.execute(Map.of()).contains("请提供 path"));
 
         String path = spillStore.spill("calculator", "line1\nline2");

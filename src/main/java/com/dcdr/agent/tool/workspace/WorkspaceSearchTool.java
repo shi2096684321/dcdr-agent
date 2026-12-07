@@ -68,11 +68,6 @@ public class WorkspaceSearchTool extends AbstractWorkspaceTool {
     }
 
     @Override
-    public boolean supportsStreaming() {
-        return true;
-    }
-
-    @Override
     public boolean untrustedOutput() {
         // 命中的是文件里的片段(含上下文行), 与 workspace_read 同源
         return true;

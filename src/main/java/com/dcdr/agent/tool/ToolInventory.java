@@ -50,7 +50,7 @@ public class ToolInventory {
     public void report() {
         Audit audit = audit(
                 names(toolRegistry.getAllTools().stream().map(Tool::getName).toList()),
-                names(toolRegistry.getStreamingToolSpecifications().stream()
+                names(toolRegistry.getToolSpecifications().stream()
                         .map(dev.langchain4j.agent.tool.ToolSpecification::name).toList()),
                 // 必须用"不受部署白名单影响"的名单: 用 getToolSpecifications() 会把
                 // "故意不暴露"误判成"schema 构建失败"
@@ -102,7 +102,7 @@ public class ToolInventory {
      * 配置与实际注册情况的静态比对(纯函数, 便于单测)。
      *
      * @param registered 已注册的工具名(全部, 含 schema 坏的)
-     * @param exposed    实际注入给模型的工具名(已按部署开关 + supportsStreaming 过滤)
+     * @param exposed    实际注入给模型的工具名(已按部署开关 + 会话用途 + 档位过滤)
      * @param specNames  ToolSpecification 构建成功的工具名
      * @param allowed    部署白名单; null/空 = 不裁剪
      */

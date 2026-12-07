@@ -101,9 +101,4 @@ public class SkillLoadTool extends AbstractTool {
         return ToolInfo.text(execute(params));
     }
 
-    @Override
-    public boolean supportsStreaming() {
-        // 必须暴露给流式对话(chat 路径) —— 技能加载只发生在 Agentic 的流式链路里
-        return true;
-    }
 }

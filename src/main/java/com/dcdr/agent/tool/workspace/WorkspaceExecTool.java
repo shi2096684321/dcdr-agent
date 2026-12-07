@@ -78,11 +78,6 @@ public class WorkspaceExecTool extends AbstractWorkspaceTool {
     }
 
     @Override
-    public boolean supportsStreaming() {
-        return true;
-    }
-
-    @Override
     public boolean untrustedOutput() {
         // 命令输出可能来自仓库里的脚本、依赖的日志、README 拼接 —— 与文件内容同一类不可信输入
         return true;

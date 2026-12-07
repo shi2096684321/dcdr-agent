@@ -61,11 +61,9 @@ public class McpAutoConfiguration {
             List<McpClient.McpToolSpec> specs = client.listTools();
             int registered = 0;
             for (McpClient.McpToolSpec spec : specs) {
-                boolean streaming = server.getStreamingTools().isEmpty()
-                        || server.getStreamingTools().contains(spec.name);
                 // 若配置了别名, 把第三方工具名对齐到本项目约定(如 tavily-search -> web_search)
                 String registeredName = server.getAliases().getOrDefault(spec.name, spec.name);
-                McpTool tool = new McpTool(client, spec, objectMapper, streaming, registeredName);
+                McpTool tool = new McpTool(client, spec, objectMapper, registeredName);
                 registry.register(tool);
                 registered++;
             }

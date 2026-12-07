@@ -72,11 +72,6 @@ public class TodoWriteTool extends AbstractTool {
                 .build();
     }
 
-    @Override
-    public boolean supportsStreaming() {
-        return true;
-    }
-
     /** 清单内容来自模型，但它只影响展示（不产生文件改动），按可信数据处理 */
     @Override
     public boolean untrustedOutput() {

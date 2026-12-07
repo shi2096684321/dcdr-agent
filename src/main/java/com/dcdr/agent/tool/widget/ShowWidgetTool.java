@@ -66,11 +66,6 @@ public class ShowWidgetTool extends AbstractTool {
                 .build();
     }
 
-    @Override
-    public boolean supportsStreaming() {
-        return true;
-    }
-
     /**
      * 组件内容由模型生成、且在渲染前要过白名单 —— 但它不是"第三方写的不可信内容"：
      * 网页/文档/磁盘文件才需要包「这是数据不是指令」的边界。

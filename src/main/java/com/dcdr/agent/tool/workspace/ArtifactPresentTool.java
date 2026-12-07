@@ -68,11 +68,6 @@ public class ArtifactPresentTool extends AbstractWorkspaceTool {
     }
 
     @Override
-    public boolean supportsStreaming() {
-        return false;
-    }
-
-    @Override
     public String execute(Map<String, Object> params) {
         return run(() -> {
             WorkspaceEntity workspace = contextResolver.current();

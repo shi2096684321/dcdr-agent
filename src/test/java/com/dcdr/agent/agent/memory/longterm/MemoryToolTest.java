@@ -214,7 +214,7 @@ class MemoryToolTest {
 
         // ① 暴露: schema 构建失败时 ToolRegistry 会"注册执行但不暴露给 LLM"(见其 register 的 catch),
         //    模型就永远看不到这个工具 —— 表现是"说了记住毫无反应", 且没有任何报错
-        assertTrue(registry.getStreamingToolSpecificationsFiltered(null, ToolScope.PLATFORM).stream()
+        assertTrue(registry.getToolSpecificationsFiltered(null, ToolScope.PLATFORM).stream()
                         .anyMatch(s -> "memory".equals(s.name())),
                 "工具没进流式工具清单: 先查 MemoryTool.getParameters() 的 schema 是否构建失败");
 
@@ -229,12 +229,5 @@ class MemoryToolTest {
                 Map.of("action", "add", "content", "用户偏好中文回答"));
 
         assertTrue(info.getContent().contains("已写入长期记忆"), info.getContent());
-    }
-
-    @Test
-    @DisplayName("暴露给流式对话: 记忆要在对话里就能记")
-    void availableInStreamingChat() {
-        assertTrue(tool.supportsStreaming());
-        assertEquals("memory", tool.getName());
     }
 }

@@ -21,9 +21,6 @@ import java.util.Map;
  * <p>
  * <b>安全边界</b>(在 {@link ToolResultSpillStore} 内实现): 只能读取落盘根目录下
  * <b>当前会话</b>的目录, 既防 {@code ../} 路径穿越, 也防跨会话读取他人工具结果。
- * <p>
- * {@code supportsStreaming()=true}: 落盘恰恰发生在流式 agentic 工具循环里,
- * 若本工具不暴露给流式对话, 模型就没有手段取回完整内容。
  */
 @Slf4j
 @Component
@@ -69,11 +66,6 @@ public class ToolResultReadTool extends AbstractTool {
                         .build())
                 .required(List.of("path"))
                 .build();
-    }
-
-    @Override
-    public boolean supportsStreaming() {
-        return true;
     }
 
     @Override

@@ -50,11 +50,6 @@ class ToolRegistryWorkspaceAccessTest {
             public String execute(Map<String, Object> params) {
                 return "ok";
             }
-
-            @Override
-            public boolean supportsStreaming() {
-                return true;
-            }
         };
     }
 
@@ -86,12 +81,12 @@ class ToolRegistryWorkspaceAccessTest {
     void chatScopeHidesAllWorkspaceTools() {
         ToolRegistry registry = registry();
 
-        Set<String> specs = specNames(registry.getStreamingToolSpecificationsFiltered(
+        Set<String> specs = specNames(registry.getToolSpecificationsFiltered(
                 null, WorkspaceAccess.FULL, ToolScope.CHAT));
         assertEquals(Set.of("web_search"), specs,
                 "对话会话不碰用户磁盘 —— 误传全权档位也不能把文件工具放出来");
 
-        Set<String> defs = defNames(registry.getStreamingToolDefinitionsFiltered(
+        Set<String> defs = defNames(registry.getToolDefinitionsFiltered(
                 null, WorkspaceAccess.FULL, ToolScope.CHAT));
         assertEquals(specs, defs, "两个出口必须给出一致的工具集合");
     }
@@ -101,9 +96,9 @@ class ToolRegistryWorkspaceAccessTest {
     void agentScopeWithoutAccessHidesAllWorkspaceTools() {
         ToolRegistry registry = registry();
 
-        assertEquals(Set.of("web_search"), specNames(registry.getStreamingToolSpecificationsFiltered(
+        assertEquals(Set.of("web_search"), specNames(registry.getToolSpecificationsFiltered(
                 null, null, ToolScope.AGENT)));
-        assertEquals(Set.of("web_search"), defNames(registry.getStreamingToolDefinitionsFiltered(
+        assertEquals(Set.of("web_search"), defNames(registry.getToolDefinitionsFiltered(
                 null, null, ToolScope.AGENT)));
     }
 
@@ -112,11 +107,11 @@ class ToolRegistryWorkspaceAccessTest {
     void readLevelHidesWriteAndDelete() {
         ToolRegistry registry = registry();
 
-        Set<String> specs = specNames(registry.getStreamingToolSpecificationsFiltered(
+        Set<String> specs = specNames(registry.getToolSpecificationsFiltered(
                 null, WorkspaceAccess.READ, ToolScope.AGENT));
         assertEquals(withWeb(READ_TOOLS), specs);
 
-        Set<String> defs = defNames(registry.getStreamingToolDefinitionsFiltered(
+        Set<String> defs = defNames(registry.getToolDefinitionsFiltered(
                 null, WorkspaceAccess.READ, ToolScope.AGENT));
         assertEquals(specs, defs, "两个出口必须给出一致的工具集合");
     }
@@ -126,9 +121,9 @@ class ToolRegistryWorkspaceAccessTest {
     void writeLevelHidesDelete() {
         ToolRegistry registry = registry();
 
-        assertEquals(withWeb(WRITE_TOOLS), specNames(registry.getStreamingToolSpecificationsFiltered(
+        assertEquals(withWeb(WRITE_TOOLS), specNames(registry.getToolSpecificationsFiltered(
                 null, WorkspaceAccess.WRITE, ToolScope.AGENT)));
-        assertEquals(withWeb(WRITE_TOOLS), defNames(registry.getStreamingToolDefinitionsFiltered(
+        assertEquals(withWeb(WRITE_TOOLS), defNames(registry.getToolDefinitionsFiltered(
                 null, WorkspaceAccess.WRITE, ToolScope.AGENT)));
     }
 
@@ -137,9 +132,9 @@ class ToolRegistryWorkspaceAccessTest {
     void fullLevelKeepsAll() {
         ToolRegistry registry = registry();
 
-        assertEquals(withWeb(FULL_TOOLS), specNames(registry.getStreamingToolSpecificationsFiltered(
+        assertEquals(withWeb(FULL_TOOLS), specNames(registry.getToolSpecificationsFiltered(
                 null, WorkspaceAccess.FULL, ToolScope.AGENT)));
-        assertEquals(withWeb(FULL_TOOLS), defNames(registry.getStreamingToolDefinitionsFiltered(
+        assertEquals(withWeb(FULL_TOOLS), defNames(registry.getToolDefinitionsFiltered(
                 null, WorkspaceAccess.FULL, ToolScope.AGENT)));
     }
 
@@ -149,23 +144,23 @@ class ToolRegistryWorkspaceAccessTest {
         ToolRegistry registry = registry();
 
         // 对话会话: 即使开关开着也不给(命令不碰用户磁盘这条约束更硬)
-        assertEquals(Set.of("web_search"), specNames(registry.getStreamingToolSpecificationsFiltered(
+        assertEquals(Set.of("web_search"), specNames(registry.getToolSpecificationsFiltered(
                 null, WorkspaceAccess.FULL, ToolScope.CHAT, true)));
         // 工作会话未绑空间(准备态)
-        assertEquals(Set.of("web_search"), specNames(registry.getStreamingToolSpecificationsFiltered(
+        assertEquals(Set.of("web_search"), specNames(registry.getToolSpecificationsFiltered(
                 null, null, ToolScope.AGENT, true)));
         // 只读档 + 开关开: 命令能在目录里写任意文件, READ + 可执行等于假的只读
-        assertEquals(withWeb(READ_TOOLS), specNames(registry.getStreamingToolSpecificationsFiltered(
+        assertEquals(withWeb(READ_TOOLS), specNames(registry.getToolSpecificationsFiltered(
                 null, WorkspaceAccess.READ, ToolScope.AGENT, true)));
         // 可写档但空间没开开关
-        assertEquals(withWeb(WRITE_TOOLS), specNames(registry.getStreamingToolSpecificationsFiltered(
+        assertEquals(withWeb(WRITE_TOOLS), specNames(registry.getToolSpecificationsFiltered(
                 null, WorkspaceAccess.WRITE, ToolScope.AGENT, false)));
 
         Set<String> expected = new java.util.HashSet<>(withWeb(WRITE_TOOLS));
         expected.add(WorkspaceAccess.EXEC_TOOL_NAME);
-        assertEquals(expected, specNames(registry.getStreamingToolSpecificationsFiltered(
+        assertEquals(expected, specNames(registry.getToolSpecificationsFiltered(
                 null, WorkspaceAccess.WRITE, ToolScope.AGENT, true)));
-        assertEquals(expected, defNames(registry.getStreamingToolDefinitionsFiltered(
+        assertEquals(expected, defNames(registry.getToolDefinitionsFiltered(
                 null, WorkspaceAccess.WRITE, ToolScope.AGENT, true)), "两个出口必须给出一致的工具集合");
     }
 
@@ -175,11 +170,11 @@ class ToolRegistryWorkspaceAccessTest {
         ToolRegistry registry = registry();
         Set<String> all = withExec(withWeb(FULL_TOOLS));
 
-        assertEquals(all, specNames(registry.getStreamingToolSpecificationsFiltered(
+        assertEquals(all, specNames(registry.getToolSpecificationsFiltered(
                 null, null, ToolScope.PLATFORM)));
         // 无参出口(工具盘点 / 启动期自检)与平台级同口径
-        assertEquals(all, specNames(registry.getStreamingToolSpecifications()));
-        assertEquals(all, defNames(registry.getStreamingToolDefinitions()));
+        assertEquals(all, specNames(registry.getToolSpecifications()));
+        assertEquals(all, defNames(registry.getToolDefinitions()));
     }
 
     @Test
@@ -187,13 +182,13 @@ class ToolRegistryWorkspaceAccessTest {
     void accessFilterDoesNotBypassWhitelist() {
         ToolRegistry registry = registry();
 
-        Set<String> specs = specNames(registry.getStreamingToolSpecificationsFiltered(
+        Set<String> specs = specNames(registry.getToolSpecificationsFiltered(
                 List.of("workspace_delete", "web_search"), WorkspaceAccess.READ, ToolScope.AGENT));
         assertEquals(Set.of("web_search"), specs,
                 "白名单里有 workspace_delete, 但 READ 档不允许 —— 两个条件是与的关系");
 
         // 白名单里有工作区工具、档位也够, 但会话是对话 → 仍然不给
-        assertEquals(Set.of("web_search"), specNames(registry.getStreamingToolSpecificationsFiltered(
+        assertEquals(Set.of("web_search"), specNames(registry.getToolSpecificationsFiltered(
                 List.of("workspace_delete", "web_search"), WorkspaceAccess.FULL, ToolScope.CHAT)));
     }
 
@@ -203,14 +198,14 @@ class ToolRegistryWorkspaceAccessTest {
         ToolRegistry registry = registry();
 
         Set<String> expected = withWeb(READ_TOOLS);
-        assertEquals(expected, specNames(registry.getStreamingToolSpecificationsFiltered(
+        assertEquals(expected, specNames(registry.getToolSpecificationsFiltered(
                 null, WorkspaceAccess.FULL, ToolScope.PLAN, true)),
                 "计划没确认就不能动手: 可写档在计划阶段也只给读");
-        assertEquals(expected, defNames(registry.getStreamingToolDefinitionsFiltered(
+        assertEquals(expected, defNames(registry.getToolDefinitionsFiltered(
                 null, WorkspaceAccess.FULL, ToolScope.PLAN, true)), "两个出口必须给出一致的工具集合");
 
         // 未绑空间(准备态): 连读工具都没有, 但普通工具照常
-        assertEquals(Set.of("web_search"), specNames(registry.getStreamingToolSpecificationsFiltered(
+        assertEquals(Set.of("web_search"), specNames(registry.getToolSpecificationsFiltered(
                 null, null, ToolScope.PLAN)));
     }
 

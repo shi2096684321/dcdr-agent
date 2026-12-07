@@ -55,10 +55,6 @@ class ToolRegistryTest {
             return "ok";
         }
 
-        @Override
-        public boolean supportsStreaming() {
-            return true;
-        }
     }
 
     /** 动态 schema 工具(JSON 字符串, 模拟 MCP inputSchema) */
@@ -91,7 +87,7 @@ class ToolRegistryTest {
         registry.register(new StaticSchemaTool());
 
         // 框架规范格式
-        List<ToolSpecification> specs = registry.getStreamingToolSpecifications();
+        List<ToolSpecification> specs = registry.getToolSpecifications();
         assertEquals(1, specs.size());
         ToolSpecification spec = specs.get(0);
         assertEquals("static_tool", spec.name());
@@ -100,7 +96,7 @@ class ToolRegistryTest {
         assertEquals(1, spec.parameters().properties().size());
 
         // OpenAI 兼容 Map(legacy Provider 回退路径)
-        List<Map<String, Object>> defs = registry.getStreamingToolDefinitions();
+        List<Map<String, Object>> defs = registry.getToolDefinitions();
         assertEquals(1, defs.size());
         @SuppressWarnings("unchecked")
         Map<String, Object> function = (Map<String, Object>) defs.get(0).get("function");
@@ -120,16 +116,16 @@ class ToolRegistryTest {
         ToolRegistry registry = new ToolRegistry(new ToolsProperties());
         registry.register(new DynamicSchemaTool());
 
-        // 规范格式: JSON 解析转换
-        List<ToolSpecification> specs = registry.getStreamingToolSpecificationsFiltered(null, ToolScope.PLATFORM);
-        // DynamicSchemaTool 未标记 supportsStreaming(默认 false), 不出现在流式出口
-        assertTrue(specs.isEmpty());
+        // 规范格式: JSON 解析转换(动态 schema 工具与静态工具走同一出口)
+        List<ToolSpecification> specs = registry.getToolSpecificationsFiltered(null, ToolScope.PLATFORM);
+        assertEquals(1, specs.size());
+        assertEquals("dynamic_tool", specs.get(0).name());
+        assertTrue(specs.get(0).parameters().required().contains("q"));
 
-        // 非流式出口(getToolSpecifications)应有
+        // 平台清单出口同源
         List<ToolSpecification> all = registry.getToolSpecifications();
         assertEquals(1, all.size());
         assertEquals("dynamic_tool", all.get(0).name());
-        assertTrue(all.get(0).parameters().required().contains("q"));
 
         // legacy 定义保留原始 JSON(q 属性无 description, 反向派生会丢失/不同)
         List<Map<String, Object>> defs = registry.getToolDefinitions();
@@ -149,13 +145,13 @@ class ToolRegistryTest {
         registry.register(new DynamicSchemaTool());
 
         List<ToolSpecification> specs =
-                registry.getStreamingToolSpecificationsFiltered(List.of("nonexistent"), ToolScope.PLATFORM);
+                registry.getToolSpecificationsFiltered(List.of("nonexistent"), ToolScope.PLATFORM);
         assertTrue(specs.isEmpty());
         List<Map<String, Object>> defs =
-                registry.getStreamingToolDefinitionsFiltered(List.of("nonexistent"), ToolScope.PLATFORM);
+                registry.getToolDefinitionsFiltered(List.of("nonexistent"), ToolScope.PLATFORM);
         assertTrue(defs.isEmpty());
 
-        specs = registry.getStreamingToolSpecificationsFiltered(List.of("static_tool"), ToolScope.PLATFORM);
+        specs = registry.getToolSpecificationsFiltered(List.of("static_tool"), ToolScope.PLATFORM);
         assertEquals(1, specs.size());
     }
 
@@ -269,11 +265,6 @@ class ToolRegistryTest {
         public String execute(Map<String, Object> params) {
             return "ok";
         }
-
-        @Override
-        public boolean supportsStreaming() {
-            return true;
-        }
     }
 
     @Test
@@ -287,7 +278,7 @@ class ToolRegistryTest {
 
         List<String> whitelist = List.of("static_tool");
 
-        List<String> specNames = registry.getStreamingToolSpecificationsFiltered(whitelist, ToolScope.PLATFORM).stream()
+        List<String> specNames = registry.getToolSpecificationsFiltered(whitelist, ToolScope.PLATFORM).stream()
                 .map(ToolSpecification::name).toList();
         assertTrue(specNames.contains("static_tool"), "白名单内的工具必须可见");
         // 这两个是平台机制的一部分: 技能目录由平台注入(与白名单无关), 若加载工具被白名单挡住,
@@ -299,7 +290,7 @@ class ToolRegistryTest {
         assertFalse(specNames.contains("some_business_tool"), "普通工具不得豁免, 否则白名单形同虚设");
 
         // OpenAI 兼容出口(legacy Provider 路径)必须与框架出口口径一致
-        List<String> defNames = registry.getStreamingToolDefinitionsFiltered(whitelist, ToolScope.PLATFORM).stream()
+        List<String> defNames = registry.getToolDefinitionsFiltered(whitelist, ToolScope.PLATFORM).stream()
                 .map(d -> (String) ((Map<?, ?>) d.get("function")).get("name"))
                 .toList();
         assertTrue(defNames.contains("skill_load"));

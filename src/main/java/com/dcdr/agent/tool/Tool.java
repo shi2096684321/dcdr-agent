@@ -47,14 +47,6 @@ public interface Tool {
     }
 
     /**
-     * 是否允许在流式对话(chat)中被模型调用, 默认 false。
-     * 用于避免把仅适用于其它场景(如创作 / agent)的工具暴露给流式对话。
-     */
-    default boolean supportsStreaming() {
-        return false;
-    }
-
-    /**
      * 本工具的输出是否属于<b>不可信的外部内容</b>, 默认 false。
      * <p>
      * 声明为 true 后, 结果回灌模型时会被

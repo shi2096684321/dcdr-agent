@@ -22,8 +22,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * (schema 解析/转换只发生一次, 且坏 schema 在启动期暴露而非对话期),
  * LLM 工具定义有两个出口:
  * <ul>
- *   <li>{@link #getStreamingToolSpecificationsFiltered}: 框架原生格式(LangChain4j Provider 直连, 零转换)</li>
- *   <li>{@link #getToolDefinitions}/{@link #getStreamingToolDefinitionsFiltered}: OpenAI 兼容 Map
+ *   <li>{@link #getToolSpecificationsFiltered}: 框架原生格式(LangChain4j Provider 直连, 零转换)</li>
+ *   <li>{@link #getToolDefinitions}/{@link #getToolDefinitionsFiltered}: OpenAI 兼容 Map
  *       (legacy 手写 Provider 回退路径, 由缓存 spec 反向派生或保留动态工具原始 JSON)</li>
  * </ul>
  */
@@ -227,11 +227,11 @@ public class ToolRegistry {
      * 返回部署允许暴露的、全部已注册工具的框架原生 ToolSpecification(V3.0 主路径,
      * LangChain4j Provider 直接消费, 无 Map 往返转换)。
      * <p>
-     * V3.2 起含 {@code agent-tools.enabled} 的部署过滤 —— 与 {@link #getStreamingToolSpecifications()}
-     * 的差别只剩"是否要求 supportsStreaming"。
+     * V3.2 起含 {@code agent-tools.enabled} 的部署过滤。平台级清单, 不按会话裁工作区工具
+     * —— 真正注入某次对话必须走带 {@link ToolScope} 的重载。
      */
     public List<ToolSpecification> getToolSpecifications() {
-        return getStreamingToolSpecificationsFiltered(null, false, null, ToolScope.PLATFORM, false);
+        return getToolSpecificationsFiltered(null, null, ToolScope.PLATFORM, false);
     }
 
     /**
@@ -245,30 +245,20 @@ public class ToolRegistry {
     }
 
     /**
-     * 仅返回标记 supportsStreaming()=true 的工具规范, 供流式对话(chat)注入。
+     * V2.3 自定义 Agent 工具白名单过滤版本的工具规范(平台级清单, 不按会话裁)。
      * <p>
-     * <b>本签名给平台级清单用, 不按会话裁工作区工具</b>(工具盘点、启动期自检)。真正注入某次对话
-     * 必须走带 {@link ToolScope} 的重载 —— 会话有没有文件能力, 取决于它是什么用途的会话。
-     */
-    public List<ToolSpecification> getStreamingToolSpecifications() {
-        return getStreamingToolSpecificationsFiltered(null, ToolScope.PLATFORM);
-    }
-
-    /**
-     * V2.3 自定义 Agent 工具白名单过滤版本的流式工具规范(平台级清单, 不按会话裁)。
-     * <p>
-     * 当 {@code allowedToolNames} 为 null/空时, 返回全部 streaming 工具规范;
+     * 当 {@code allowedToolNames} 为 null/空时, 返回全部已部署放行的工具规范;
      * 否则仅返回名称在白名单中的工具。无论哪种情况, 都还要先过部署期白名单
      * ({@code agent-tools.enabled}, 见 {@link #deploymentAllowed}),
      * 且平台机制工具始终放行。
      */
-    public List<ToolSpecification> getStreamingToolSpecificationsFiltered(
+    public List<ToolSpecification> getToolSpecificationsFiltered(
             List<String> allowedToolNames, ToolScope scope) {
-        return getStreamingToolSpecificationsFiltered(allowedToolNames, true, null, scope, false);
+        return getToolSpecificationsFiltered(allowedToolNames, null, scope, false);
     }
 
     /**
-     * 追加"会话用途 + 工作区授权档位"过滤的流式工具规范(V3.3 F-49 / V4.0)。
+     * 追加"会话用途 + 工作区授权档位"过滤的工具规范(V3.3 F-49 / V4.0)。
      * <p>
      * 为什么要在注入期就裁掉, 而不是保留全部定义、等执行期由
      * {@code WorkspacePathResolver.requireAccess} 返回 403: 后者虽然同样安全, 但模型会先发起调用、
@@ -278,9 +268,9 @@ public class ToolRegistry {
      * {@code access} 为 {@code null} 且 {@code scope=AGENT} 表示"工作会话但没绑定空间",
      * 此时同样一个工作区工具都不给(那个会话此刻没有可操作的目录)。
      */
-    public List<ToolSpecification> getStreamingToolSpecificationsFiltered(
+    public List<ToolSpecification> getToolSpecificationsFiltered(
             List<String> allowedToolNames, WorkspaceAccess access, ToolScope scope) {
-        return getStreamingToolSpecificationsFiltered(allowedToolNames, access, scope, false);
+        return getToolSpecificationsFiltered(allowedToolNames, access, scope, false);
     }
 
     /**
@@ -290,18 +280,11 @@ public class ToolRegistry {
      * 命令是独立能力(见 {@link WorkspaceAccess#EXEC_TOOL_NAME} 的注释)。默认 {@code false}
      * 是"收紧要安全的那一侧" —— 忘传参数的后果是少给一个高危工具。
      */
-    public List<ToolSpecification> getStreamingToolSpecificationsFiltered(
+    public List<ToolSpecification> getToolSpecificationsFiltered(
             List<String> allowedToolNames, WorkspaceAccess access, ToolScope scope, boolean execEnabled) {
-        return getStreamingToolSpecificationsFiltered(allowedToolNames, true, access, scope, execEnabled);
-    }
-
-    private List<ToolSpecification> getStreamingToolSpecificationsFiltered(
-            List<String> allowedToolNames, boolean streamingOnly, WorkspaceAccess access, ToolScope scope,
-            boolean execEnabled) {
         boolean filter = allowedToolNames != null && !allowedToolNames.isEmpty();
         List<ToolSpecification> result = new ArrayList<>();
         for (Map.Entry<String, ToolSpecification> e : specifications.entrySet()) {
-            if (streamingOnly && !tools.get(e.getKey()).supportsStreaming()) continue;
             if (!deploymentAllowed(e.getKey())) continue;
             if (filter && !allowedToolNames.contains(e.getKey()) && !PLATFORM_TOOLS.contains(e.getKey())) {
                 continue;
@@ -365,49 +348,37 @@ public class ToolRegistry {
      * 返回全部已注册工具的 OpenAI tools 定义(legacy 手写 Provider 兼容路径)。
      */
     public List<Map<String, Object>> getToolDefinitions() {
-        return getStreamingToolSpecificationsFiltered(null, false, null, ToolScope.PLATFORM, false).stream()
-                .map(spec -> openAiDefinitions.get(spec.name()))
-                .filter(Objects::nonNull)
-                .collect(ArrayList::new, ArrayList::add, ArrayList::addAll);
-    }
-
-    /**
-     * 仅返回标记 supportsStreaming()=true 的工具定义, 供流式对话(chat)注入。
-     * <p>平台级清单, 不按会话裁 —— 理由同 {@link #getStreamingToolSpecifications()}。
-     */
-    public List<Map<String, Object>> getStreamingToolDefinitions() {
-        return getStreamingToolDefinitionsFiltered(null, ToolScope.PLATFORM);
+        return getToolDefinitionsFiltered(null, null, ToolScope.PLATFORM, false);
     }
 
     /**
      * V2.3 自定义 Agent 工具白名单过滤版本(OpenAI 兼容格式), 平台级清单(不按会话裁)。
      * <p>
-     * 当 {@code allowedToolNames} 为 null/空时, 返回全部 streaming 工具定义 (与
-     * {@link #getStreamingToolDefinitions()} 等价); 否则仅返回名称在白名单中的工具。
+     * 当 {@code allowedToolNames} 为 null/空时, 返回全部已部署放行的工具定义;
+     * 否则仅返回名称在白名单中的工具。
      */
-    public List<Map<String, Object>> getStreamingToolDefinitionsFiltered(
+    public List<Map<String, Object>> getToolDefinitionsFiltered(
             List<String> allowedToolNames, ToolScope scope) {
-        return getStreamingToolDefinitionsFiltered(allowedToolNames, null, scope);
+        return getToolDefinitionsFiltered(allowedToolNames, null, scope);
     }
 
     /**
-     * 追加"会话用途 + 工作区授权档位"过滤的流式工具定义(OpenAI 兼容格式), 与
-     * {@link #getStreamingToolSpecificationsFiltered(List, WorkspaceAccess, ToolScope)}
+     * 追加"会话用途 + 工作区授权档位"过滤的工具定义(OpenAI 兼容格式), 与
+     * {@link #getToolSpecificationsFiltered(List, WorkspaceAccess, ToolScope)}
      * 保持同一套判定 —— 两条注入路径(框架原生 / legacy Map)必须给出同样的工具集合,
      * 否则换个 Provider 就换了权限。
      */
-    public List<Map<String, Object>> getStreamingToolDefinitionsFiltered(
+    public List<Map<String, Object>> getToolDefinitionsFiltered(
             List<String> allowedToolNames, WorkspaceAccess access, ToolScope scope) {
-        return getStreamingToolDefinitionsFiltered(allowedToolNames, access, scope, false);
+        return getToolDefinitionsFiltered(allowedToolNames, access, scope, false);
     }
 
-    /** 追加命令开关的版本(V4.0), 判定与 {@link #getStreamingToolSpecificationsFiltered(List, WorkspaceAccess, ToolScope, boolean)} 同源 */
-    public List<Map<String, Object>> getStreamingToolDefinitionsFiltered(
+    /** 追加命令开关的版本(V4.0), 判定与 {@link #getToolSpecificationsFiltered(List, WorkspaceAccess, ToolScope, boolean)} 同源 */
+    public List<Map<String, Object>> getToolDefinitionsFiltered(
             List<String> allowedToolNames, WorkspaceAccess access, ToolScope scope, boolean execEnabled) {
         boolean filter = allowedToolNames != null && !allowedToolNames.isEmpty();
         List<Map<String, Object>> defs = new ArrayList<>();
         for (Map.Entry<String, Tool> e : tools.entrySet()) {
-            if (!e.getValue().supportsStreaming()) continue;
             if (!deploymentAllowed(e.getKey())) continue;
             if (filter && !allowedToolNames.contains(e.getKey()) && !PLATFORM_TOOLS.contains(e.getKey())) {
                 continue;

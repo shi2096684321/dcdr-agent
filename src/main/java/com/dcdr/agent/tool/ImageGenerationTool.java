@@ -43,11 +43,6 @@ public class ImageGenerationTool extends AbstractTool {
     }
 
     @Override
-    public boolean supportsStreaming() {
-        return true;   // 允许在流式对话中被模型调用(自动文生图)
-    }
-
-    @Override
     public String getParameterSchema() {
         return chatImageService.getParameterSchemaJson();
     }

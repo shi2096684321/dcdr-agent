@@ -155,12 +155,6 @@ public class KnowledgeSearchTool extends AbstractTool {
     }
 
     @Override
-    public boolean supportsStreaming() {
-        // 暴露给流式对话(chat 路径), 使 LLM 在对话中可自主调用
-        return properties.isEnabled();
-    }
-
-    @Override
     public boolean untrustedOutput() {
         // 检索片段来自用户上传的文档 / OCR / 网页抓取, 作者不是平台, 与 RAG 注入处的 <<<DOC>>> 同源
         return true;

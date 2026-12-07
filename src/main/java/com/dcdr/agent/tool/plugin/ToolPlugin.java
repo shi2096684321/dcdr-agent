@@ -52,21 +52,17 @@ public interface ToolPlugin {
          */
         default String parameterSchema() { return null; }
 
-        /** 是否允许在流式对话中被调用 */
-        default boolean supportsStreaming() { return false; }
-
         /** 执行工具: params 为参数 Map, 返回纯文本结果 */
         String execute(Map<String, Object> params);
     }
 
     /** 函数式便捷构造 (供插件内部 lambda 使用) */
     static PluginTool tool(String name, String description, String schema,
-                           boolean supportsStreaming, Function<Map<String, Object>, String> executor) {
+                           Function<Map<String, Object>, String> executor) {
         return new PluginTool() {
             @Override public String name() { return name; }
             @Override public String description() { return description; }
             @Override public String parameterSchema() { return schema; }
-            @Override public boolean supportsStreaming() { return supportsStreaming; }
             @Override public String execute(Map<String, Object> params) { return executor.apply(params); }
         };
     }

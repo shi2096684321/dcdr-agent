@@ -30,22 +30,19 @@ public class McpTool implements Tool {
     private final McpClient client;
     private final McpClient.McpToolSpec spec;
     private final ObjectMapper mapper;
-    private final boolean streaming;
     /**
      * 对外注册到 ToolRegistry 的名字(可经 alias 映射, 与实际调用名 spec.name 不同)
      */
     private final String registeredName;
 
-    public McpTool(McpClient client, McpClient.McpToolSpec spec, ObjectMapper mapper, boolean streaming) {
-        this(client, spec, mapper, streaming, spec.name);
+    public McpTool(McpClient client, McpClient.McpToolSpec spec, ObjectMapper mapper) {
+        this(client, spec, mapper, spec.name);
     }
 
-    public McpTool(McpClient client, McpClient.McpToolSpec spec, ObjectMapper mapper,
-                   boolean streaming, String registeredName) {
+    public McpTool(McpClient client, McpClient.McpToolSpec spec, ObjectMapper mapper, String registeredName) {
         this.client = client;
         this.spec = spec;
         this.mapper = mapper;
-        this.streaming = streaming;
         this.registeredName = registeredName;
     }
 
@@ -71,11 +68,6 @@ public class McpTool implements Tool {
             log.warn("MCP 工具 {} 的 inputSchema 序列化失败", spec.name, e);
             return "{\"type\":\"object\",\"properties\":{}}";
         }
-    }
-
-    @Override
-    public boolean supportsStreaming() {
-        return streaming;
     }
 
     @Override

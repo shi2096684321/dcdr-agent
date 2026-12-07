@@ -602,8 +602,7 @@ public class AgentOrchestrator {
                             sink.next(ChatChunk.status("正在识别图片内容，请稍候…"));
                         }
 
-                        // 若模型支持函数调用, 注入标记 supportsStreaming 的工具定义(默认仅 image_generation;
-                        // Weather/Calculator 等不会暴露给流式对话)
+                        // 若模型支持函数调用, 注入工具定义(按部署白名单 + Agent 白名单 + 会话用途 + 档位过滤)
                         // V2.3: 若指定了自定义 Agent, 仅注入 Agent 工具白名单中的工具
                         // V3.0: 双格式注入 — 框架原生 ToolSpecification(LangChain4j Provider 直连)
                         // + OpenAI Map(legacy 手写 Provider 回退), 各 Provider 按需取用
@@ -618,14 +617,14 @@ public class AgentOrchestrator {
                                 : (ctx.sessionMode() == SessionMode.AGENT ? ToolScope.AGENT : ToolScope.CHAT);
                         // V4.0: 命令开关是独立一维 —— 不在档位清单里, 也不等于"档位够就能跑"
                         final boolean execEnabled = ctx.execEnabled();
-                        List<Map<String, Object>> toolDefs = toolRegistry.getStreamingToolDefinitionsFiltered(
+                        List<Map<String, Object>> toolDefs = toolRegistry.getToolDefinitionsFiltered(
                                 ctx.agentAllowedTools(), workspaceAccess, toolScope, execEnabled);
                         // V3.2: 工具定义是每轮重发的上下文成本, 超阈值说明该做合并/裁剪了
                         toolInventory.warnIfContextTooLarge(toolDefs.size());
                         if (provider.supportsFunctionCalling() && !toolDefs.isEmpty()) {
                             request.setTools(toolDefs);
                             request.setToolSpecifications(
-                                    toolRegistry.getStreamingToolSpecificationsFiltered(
+                                    toolRegistry.getToolSpecificationsFiltered(
                                             ctx.agentAllowedTools(), workspaceAccess, toolScope, execEnabled));
                         }
 

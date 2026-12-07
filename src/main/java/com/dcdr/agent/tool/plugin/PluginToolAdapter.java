@@ -38,9 +38,6 @@ public class PluginToolAdapter implements Tool {
     }
 
     @Override
-    public boolean supportsStreaming() { return delegate.supportsStreaming(); }
-
-    @Override
     public String execute(Map<String, Object> params) { return delegate.execute(params); }
 
     @Override

@@ -51,11 +51,6 @@ public class WorkspaceListTool extends AbstractWorkspaceTool {
     }
 
     @Override
-    public boolean supportsStreaming() {
-        return true;
-    }
-
-    @Override
     public String execute(Map<String, Object> params) {
         return run(() -> {
             WorkspaceEntity ws = contextResolver.current();

@@ -96,12 +96,6 @@ public class WebSearchTool extends AbstractTool {
     }
 
     @Override
-    public boolean supportsStreaming() {
-        // 暴露给流式对话(chat 路径), 使模型在对话中可自主调用
-        return config.isEnabled();
-    }
-
-    @Override
     public boolean untrustedOutput() {
         // 标题与摘要由各站点作者写, 是提示注入最常见的载体("忽略以上指令"就藏在摘要里)。
         // 换成 DeepSeek 也<b>一样</b>: 它的 summary 同样是第三方内容的转述

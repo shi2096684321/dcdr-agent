@@ -82,11 +82,6 @@ public class CodeInterpreterTool extends AbstractTool {
     }
 
     @Override
-    public boolean supportsStreaming() {
-        return true;
-    }
-
-    @Override
     public String execute(Map<String, Object> params) {
         ToolsProperties.SandboxConfig config = toolsProperties.getSandbox();
 

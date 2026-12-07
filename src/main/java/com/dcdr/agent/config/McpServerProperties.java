@@ -21,7 +21,6 @@ import java.util.Map;
  *   servers:
  *     - name: web-search
  *       command: ["npx", "-y", "@anthropic/mcp-server-web-search"]
- *       streaming-tools: ["web_search"]
  * </pre>
  * 也可直接写字符串(空格分隔会被拆分):
  * <pre>
@@ -53,12 +52,6 @@ public class McpServerProperties {
 
         /** 远程 Server 的 SSE/HTTP 地址(预留, 当前实现仅支持 stdio) */
         private String url;
-
-        /**
-         * 该 Server 里哪些工具允许在流式对话中被 agent 调用(支持 function calling)。
-         * 不填则默认为「全部工具都允许流式调用」。
-         */
-        private List<String> streamingTools = new ArrayList<>();
 
         /**
          * 工具名映射: 真实工具名 -> 注册到本应用 ToolRegistry 的名字(别名)。

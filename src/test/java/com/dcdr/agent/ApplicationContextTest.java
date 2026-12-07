@@ -96,14 +96,13 @@ class ApplicationContextTest {
     }
 
     @Test
-    @DisplayName("所有流式工具都能成功构建 schema 并对 LLM 可见")
-    void allStreamingToolsExposedToLlm() {
+    @DisplayName("所有已注册工具都能成功构建 schema 并对 LLM 可见")
+    void allRegisteredToolsExposedToLlm() {
         // 工具注册期会把参数 schema 转换为 ToolSpecification(对 LLM 可见的定义)。
         // 该转换失败时 ToolRegistry 只记 ERROR 日志、不阻断启动: 工具仍可按名执行,
         // 但"对 LLM 不可见" —— 模型永远不知道它存在, 功能等于废掉却毫无报错。
         // 这是最隐蔽的一类缺陷(编译期无感、启动成功、仅日志里一行 ERROR), 必须由测试兜住。
         Set<String> expected = context.getBeansOfType(Tool.class).values().stream()
-                .filter(Tool::supportsStreaming)
                 .map(Tool::getName)
                 // V3.2: 部署白名单(agent-tools.enabled)是"故意不暴露", 不算 schema 构建失败。
                 // 平台机制工具(skill_load / tool_result_read)不受白名单约束。
@@ -113,7 +112,7 @@ class ApplicationContextTest {
                             || ToolRegistry.platformToolNames().contains(name);
                 })
                 .collect(Collectors.toSet());
-        Set<String> exposed = toolRegistry.getStreamingToolSpecifications().stream()
+        Set<String> exposed = toolRegistry.getToolSpecifications().stream()
                 .map(ToolSpecification::name)
                 .collect(Collectors.toSet());
         assertEquals(expected, exposed,
