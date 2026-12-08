@@ -18,6 +18,14 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
 
     Optional<MessageEntity> findTopBySessionIdOrderBySeqDesc(String sessionId);
 
+    /**
+     * 会话内某角色的最后一条消息（追问建议取"本轮问了什么 / 答了什么"用）。
+     * <p><b>为什么按角色单独查、而不是按 seq 取相邻两条</b>：user 与 assistant 之间可能夹
+     * {@code role=tool} 的消息，且"重新生成"时不写新的 user 消息 —— 相邻位置与条数都不可信。
+     * <p><b>为什么按 seq 而不是 createdAt</b>：同一毫秒落两条会撞（见本接口里撤回方法的注释）。
+     */
+    Optional<MessageEntity> findFirstBySessionIdAndRoleOrderBySeqDesc(String sessionId, String role);
+
     /** V3.1 F-48: 按会话内序号精确定位消息(反馈提交时需要读取被评价回答的模型/工具等上下文) */
     Optional<MessageEntity> findBySessionIdAndSeq(String sessionId, int seq);
 

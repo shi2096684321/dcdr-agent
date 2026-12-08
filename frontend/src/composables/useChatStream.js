@@ -683,6 +683,16 @@ export function useChatStream(ctx) {
             })
             .catch(() => {})
         }
+        // 追问建议: 只在正常结束、且仍停在归属会话时通知上层。
+        // 中断不触发 —— 用户已经表达了"别说了", 这时再递三个建议是打扰。
+        // 用可选回调而不是让本 composable import 新接口: 谁要用谁接, 关掉后完全不动。
+        if (!interruptedRef.value && stillOnOwnerSession && typeof ctx.onRoundDone === 'function') {
+          try {
+            ctx.onRoundDone({ sessionId: ctx.currentSessionId.value })
+          } catch {
+            // 建议是增强项: 回调抛错不能反过来打断收尾
+          }
+        }
       },
       (e) => { streaming.value = false; streamFailed.value = true; streamSessionId.value = null; streamContent.value = ''; reasoningContent.value = ''; failRunningTools(); statusHint.value = ''; ElMessage.error('对话请求失败：' + (e?.message || '网络异常')) },
       onStreamIdle

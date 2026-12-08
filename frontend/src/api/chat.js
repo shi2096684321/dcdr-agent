@@ -97,6 +97,16 @@ export const streamChat = (request, onChunk, onDone, onError, onIdleTimeout) =>
 export const streamChatImage = (request, onChunk, onDone, onError, onIdleTimeout) =>
   readSseStream('/api/chat/image', request, onChunk, onDone, onError, onIdleTimeout)
 
+// ===== 追问建议 =====
+/**
+ * 一轮回答结束后异步取「用户接下来可能想问的问题」。
+ * <p>
+ * 独立接口而不是流里多一种块：建议不是回答的一部分，慢了就该干脆不显示，
+ * 塞进 done 之前会把"回答结束"的体感拖后一个小模型往返。
+ * 后端开关关闭或生成失败都返回空数组，前端按"不渲染"处理即可。
+ */
+export const getFollowUps = (sessionId) => unwrap(api.post('/api/chat/follow-ups', { sessionId }))
+
 /** 中断当前会话(停止生成) */
 export { stopChat }
 

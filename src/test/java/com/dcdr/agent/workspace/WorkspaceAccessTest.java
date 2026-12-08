@@ -4,6 +4,7 @@ import com.dcdr.agent.tool.workspace.ArtifactPresentTool;
 import com.dcdr.agent.tool.workspace.WorkspaceDeleteTool;
 import com.dcdr.agent.tool.workspace.WorkspaceEditTool;
 import com.dcdr.agent.tool.workspace.WorkspaceListTool;
+import com.dcdr.agent.tool.workspace.WorkspacePdfReadTool;
 import com.dcdr.agent.tool.workspace.WorkspaceReadTool;
 import com.dcdr.agent.tool.workspace.WorkspaceSearchTool;
 import com.dcdr.agent.tool.workspace.WorkspaceWriteTool;
@@ -29,12 +30,12 @@ class WorkspaceAccessTest {
     void toolNamesMatchRegisteredTools() {
         Set<String> declared = Set.of(
                 WorkspaceListTool.NAME, WorkspaceReadTool.NAME, WorkspaceSearchTool.NAME,
-                WorkspaceWriteTool.NAME, WorkspaceEditTool.NAME, WorkspaceDeleteTool.NAME,
-                ArtifactPresentTool.NAME);
+                WorkspacePdfReadTool.NAME, WorkspaceWriteTool.NAME, WorkspaceEditTool.NAME,
+                WorkspaceDeleteTool.NAME, ArtifactPresentTool.NAME);
 
         assertEquals(declared, Set.copyOf(WorkspaceAccess.FULL.toolNames()),
-                "FULL 档必须是全部 7 个工作区工具");
-        assertEquals(7, WorkspaceAccess.FULL.toolNames().size());
+                "FULL 档必须是全部 8 个工作区工具");
+        assertEquals(8, WorkspaceAccess.FULL.toolNames().size());
     }
 
     @Test
@@ -69,6 +70,7 @@ class WorkspaceAccessTest {
     @DisplayName("isWorkspaceTool 只认工作区工具族, 非工作区工具不受档位影响")
     void isWorkspaceToolScopedToFamily() {
         assertTrue(WorkspaceAccess.isWorkspaceTool(WorkspaceReadTool.NAME));
+        assertTrue(WorkspaceAccess.isWorkspaceTool(WorkspacePdfReadTool.NAME));
         assertFalse(WorkspaceAccess.isWorkspaceTool("web_search"));
         assertFalse(WorkspaceAccess.isWorkspaceTool("calculator"));
         assertFalse(WorkspaceAccess.isWorkspaceTool(null));

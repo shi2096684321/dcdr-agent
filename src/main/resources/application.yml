@@ -127,6 +127,15 @@ agent:
     max-read-chars: ${AGENT_WORKSPACE_MAX_READ_CHARS:20000}
     read-default-limit: ${AGENT_WORKSPACE_READ_DEFAULT_LIMIT:400}
     read-max-limit: ${AGENT_WORKSPACE_READ_MAX_LIMIT:2000}
+    # ── 工作区内 PDF 读取（workspace_pdf_read）────────────────────────────
+    # 文字版 PDF 直接抽文本；扫描版默认不调 OCR，只返回「没有可提取文本」的明确提示。
+    # ocr-enabled 默认 false：逐页调 qwen3.5-ocr 有真实费用，且仍需 agent.rag.ocr.enabled=true 才生效。
+    # 关掉 = 只抽文本层，不会多出一笔账单；打开 = 扫描版也能读，代价是费用与耗时。
+    pdf-read:
+      ocr-enabled: ${AGENT_WORKSPACE_PDF_READ_OCR:false}
+      # 20MB：对齐知识库单文档上限。workspace_read 的 2MB 是"正文塞进工具结果"的限额，
+      #   真实 PDF 很少小于 2MB，沿用那个值等于工具形同虚设。
+      max-file-size: ${AGENT_WORKSPACE_PDF_READ_MAX_FILE_SIZE:20971520}
     # 搜索命中行前后附带的上下文行数。只回「文件:行号: 该行」时，模型判断不出这行属于哪个方法，
     #   唯一能做的就是整个文件读一遍 —— 搜索变成读取，省下的 token 又还回去。
     #   3 行足够看清 if/for/方法签名这一层的归属；0 = 退回只有命中行。
@@ -445,6 +454,27 @@ agent:
   # 设为 0 = 退回上一版(无心跳), 长思考期间仍有被误判为空闲的可能。
   stream:
     sse-heartbeat-seconds: ${AGENT_STREAM_SSE_HEARTBEAT_SECONDS:15}
+
+  # ── 对话辅助: 追问建议 ──────────────────────────────────────────────────
+  # 一轮回答结束后, 前端异步请求一次, 生成 3 条"用户接下来可能想问的问题"显示在输入框上方。
+  # 点击只填入草稿、不自动发送 —— 本机会改文件、跑命令, 建议草稿不该替用户按下发送。
+  # 为什么仓库覆盖为 true: 一次小调用、失败静默([]), 不改变主链路任何行为, 用户开箱即见;
+  #   代码默认 false, 关掉后 = 前端拿空数组不渲染、后端不调用模型, 行为回到上一版。
+  # 代价: 每轮多一次小请求(约 400 输入 + 60 输出 token), 单独记在成本报表的 follow_up 来源里。
+  chat:
+    followup:
+      enabled: ${AGENT_CHAT_FOLLOWUP_ENABLED:true}
+      # 条数: 3 正好占满一行 chip, 再多就换行, 用户也不会读完
+      count: 3
+      # 单条字符上限(汉字)。提示词管"别写长", 这里管"写长了截断";
+      #   截断后不足 8 字直接丢弃 —— 半句话比没有更干扰判断
+      max-chars: 16
+      # 超时(秒)。小模型正常 1~2s; 6s 未回即放弃, 由响应式链路的 timeout 兜底, 不占用事件循环
+      timeout-seconds: 6
+      # 生成用模型(空 = 默认对话模型)。只写 3 条短句, 建议指向便宜的小模型
+      model: ""
+      # 提示词外置(项目约定); 文件缺失时服务内走兜底, 不阻断
+      prompt-location: classpath:prompts/followup.md
 
   # ── 工具循环轮次与预算 ───────────────────────────────────────────────────
   loop:

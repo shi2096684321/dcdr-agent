@@ -195,7 +195,7 @@ public class ToolResultCompressor {
      */
     private static final java.util.Set<String> RECLAIMABLE_TOOLS = java.util.Set.of(
             "web_search", "web_extract", "knowledge_base_search",
-            "workspace_list", "workspace_read", "workspace_search",
+            "workspace_list", "workspace_read", "workspace_search", "workspace_pdf_read",
             "tool_result_read", "skill_load",
             "weather", "time", "calculator");
 

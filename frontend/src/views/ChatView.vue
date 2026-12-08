@@ -326,16 +326,14 @@
                 </div>
               </div>
             </div>
-            <!-- 没有时间线可展示时(准备阶段), 状态提示单独一行; 已有时间线时提示跟在时间线末尾 -->
-            <div v-else-if="statusHint && !streamTrace.length" class="msg-status">
-              <span class="status-dot"></span>{{ statusHint }}
-            </div>
-            <!-- 等待首个内容块期间的思考动画: 覆盖准备阶段(记忆召回/知识库检索/图片识别/路由)与首 token 等待 -->
+            <!-- 阶段提示: 整个 streaming 期间常驻, 不再随 status / 时间线 / 正文出现而消失 -->
+            <StreamingState
+              :hint="streamTrace.length ? '' : statusHint"
+              :seconds="thinkSeconds"
+              :has-trace="!!streamTrace.length"
+              :has-content="!!streamContent"
+            />
             <div v-if="streamContent" class="msg-bubble streaming" v-html="streamHtml" @click="onStreamClick"></div>
-            <div v-else-if="!statusHint && !pipeline && !streamTrace.length" class="msg-thinking">
-              <span class="think-dots"><i></i><i></i><i></i></span>
-              <span class="think-label">思考中<template v-if="thinkSeconds > 0">（{{ thinkSeconds }}s）</template></span>
-            </div>
           </div>
         </div>
       </div>
@@ -363,6 +361,9 @@
         </button>
       </transition>
       </div>
+
+      <!-- 追问建议: 一轮结束后出现。流式中隐藏 —— 上一轮的建议对新问题已经过时 -->
+      <FollowUpChips v-if="!streaming" :items="followUps" @pick="applyFollowUp" />
 
       <!-- 输入区域(第 15 项拆到 ChatInputBox): 打字只重渲染这一层, 不再带着整棵消息列表 -->
       <ChatInputBox
@@ -422,7 +423,7 @@
          状态全部留在本组件，子组件只负责画 + 抛事件。 -->
     <ChatContextPanel
       v-model:open="panelOpen"
-      :model="currentModel"
+      :model-label="chatModelLabel"
       :web-search="webSearch"
       :thinking-enabled="thinkingEnabled"
       :thinking-effort="thinkingEffort"
@@ -471,8 +472,10 @@ import ChatDialogs from '@/components/ChatDialogs.vue'
 import MessageBubble from '@/components/MessageBubble.vue'
 import ChatContextPanel from '@/components/ChatContextPanel.vue'
 import ChatInputBox from '@/components/ChatInputBox.vue'
+import FollowUpChips from '@/components/FollowUpChips.vue'
 import ArtifactSlot from '@/components/ArtifactSlot.vue'
 import ThinkingTrace from '@/components/ThinkingTrace.vue'
+import StreamingState from '@/components/StreamingState.vue'
 import WidgetFrame from '@/components/WidgetFrame.vue'
 import AskUserCard from '@/components/AskUserCard.vue'
 import ExecApprovalCard from '@/components/ExecApprovalCard.vue'
@@ -491,6 +494,7 @@ import { useTodoList } from '@/composables/useTodoList'
 import { useContextUsage } from '@/composables/useContextUsage'
 import { useMessageScroll } from '@/composables/useMessageScroll'
 import { useChatStream } from '@/composables/useChatStream'
+import { useFollowUpSuggestions } from '@/composables/useFollowUpSuggestions'
 import { useSpaceHome } from '@/composables/useSpaceHome'
 import QuestionNav from '@/components/QuestionNav.vue'
 import { buildTraceSegments } from '@/utils/toolTrace'
@@ -1501,8 +1505,25 @@ const {
   loadTodos,
   loadSessions,
   loadSummary,
-  loadPendingApprovals
+  loadPendingApprovals,
+  // 追问建议: 一轮正常结束后异步请求。可选回调 —— composable 不认识这个功能时什么都不发生
+  onRoundDone: ({ sessionId }) => requestFollowUps(sessionId)
 })
+
+/**
+ * 追问建议：一轮结束后异步取，点一条只填草稿、不发送。
+ * <p>声明在 useChatStream 之后没问题：回调是闭包，真正执行时这些 const 早已初始化。
+ * 会话切换与重新发送都要清空，否则会把上一条会话的建议贴到当前对话上。
+ */
+const { items: followUps, request: requestFollowUps, clear: clearFollowUps } = useFollowUpSuggestions()
+watch(currentSessionId, () => clearFollowUps())
+
+/** 点一条追问: 填进输入框、收起这一排、把光标放回输入框(不发送) */
+function applyFollowUp(text) {
+  setDraft(text)
+  clearFollowUps()
+  inputBoxRef.value?.focus?.()
+}
 
 /**
  * 滚动度量、"回到最新"、导航高亮与跳转都在 useMessageScroll。
@@ -1572,6 +1593,8 @@ function ensureChatModel() {
 function onSendClick() {
   if (streaming.value && interjectEnabled.value) { interject(getDraft()); return }
   if (streaming.value) { stop(); return }
+  // 新一轮开始前先收起上一轮的建议: 它们对新问题已经过时
+  clearFollowUps()
   send()
 }
 
@@ -1855,9 +1878,6 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 /* 代码块内的 <code> 让位给语法高亮(与 MessageBubble 一致) */
 /* 宽表格横向滚动容器(与 MessageBubble 一致) */
 /* 代码块: 语言标签 + 复制 / 运行预览 工具条(与 MessageBubble 内的历史消息保持一致) */
-.msg-status { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: var(--dcdr-radius-inner); background: var(--dcdr-accent-wash); color: var(--dcdr-accent); font-size: var(--dcdr-fs-md); }
-.msg-status .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dcdr-accent); animation: statusPulse 1s ease-in-out infinite; }
-@keyframes statusPulse { 0%, 100% { opacity: 0.3; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.2); } }
 /* 联网搜索三步流水线面板 */
 .search-pipeline { background: linear-gradient(135deg, var(--dcdr-surface) 0%, var(--dcdr-bg-subtle) 100%); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); padding: 14px 16px; margin-bottom: 4px; }
 .pipeline-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
@@ -1873,23 +1893,6 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .pstep-text { display: flex; flex-direction: column; line-height: 1.35; }
 .pstep-text b { font-size: var(--dcdr-fs-sm); color: var(--dcdr-text-1); }
 .pstep-text i { font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); font-style: normal; }
-/* 思考中动画: 等待首个内容块期间显示(替代原先的单个闪烁光标)。
-   三个圆点依次弹跳 + 文字渐变扫光, 让"模型正在工作"这件事在长时间准备阶段(记忆召回/检索/路由)可见 */
-.msg-thinking { display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: var(--dcdr-radius-inner); background: var(--dcdr-accent-wash); border: 1px solid var(--dcdr-accent-wash); }
-.think-dots { display: inline-flex; gap: 4px; }
-.think-dots i { width: 7px; height: 7px; border-radius: 50%; background: linear-gradient(135deg, var(--dcdr-accent) 0%, var(--dcdr-accent-2) 100%); animation: thinkBounce 1.2s ease-in-out infinite; }
-.think-dots i:nth-child(2) { animation-delay: 0.15s; }
-.think-dots i:nth-child(3) { animation-delay: 0.3s; }
-@keyframes thinkBounce {
-  0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
-  30% { transform: translateY(-5px); opacity: 1; }
-}
-.think-label { font-size: var(--dcdr-fs-sm); background: linear-gradient(90deg, #9aa7c2 0%, var(--dcdr-accent) 50%, #9aa7c2 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: thinkShimmer 2s linear infinite; }
-@keyframes thinkShimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-
 
 /* 上下文警告 */
 .context-warning { max-width: 900px; margin: 12px auto 0; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: linear-gradient(135deg, var(--dcdr-surface) 0%, var(--dcdr-surface) 100%); border: 1px solid var(--dcdr-border); border-radius: var(--dcdr-radius-inner); font-size: var(--dcdr-fs-sm); color: var(--dcdr-warning); animation: fadeInUp 0.3s ease; }

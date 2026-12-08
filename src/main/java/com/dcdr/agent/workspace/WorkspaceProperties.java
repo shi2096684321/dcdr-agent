@@ -87,6 +87,12 @@ public class WorkspaceProperties {
      */
     private int readMaxLimit = 2000;
 
+    /**
+     * 工作区内 PDF 读取工具的配置, 见 {@link PdfReadConfig}。
+     * <p>工具本身随工作区一起注册, 只有"扫描版走 OCR"这一步默认关闭。
+     */
+    private PdfReadConfig pdfRead = new PdfReadConfig();
+
     /** 单次目录遍历条目上限, 超出早停 */
     private int maxEntries = 5000;
 
@@ -209,6 +215,32 @@ public class WorkspaceProperties {
 
     /** 产物显式声明(V4.0 产物落盘), 见 {@link ArtifactRegistryConfig} */
     private ArtifactRegistryConfig artifactRegistry = new ArtifactRegistryConfig();
+
+    /**
+     * 工作区内 PDF 读取({@code workspace_pdf_read})配置。
+     * <p>
+     * 文字版 PDF 的抽取免费且无副作用, 所以工具随工作区一起开放; 真正需要闸门的是扫描版 OCR。
+     */
+    @Data
+    public static class PdfReadConfig {
+
+        /**
+         * 是否允许扫描版 PDF 逐页走 OCR, 默认 false。
+         * <p>
+         * <b>为什么默认关</b>: OCR 每页调一次 qwen3.5-ocr, 会产生真实费用; 打开后仍受
+         * {@code agent.rag.ocr.enabled} 总闸约束(未开时只能用文本层)。关掉时扫描版明确报错,
+         * 行为可退回, 不会悄悄多出一笔账单。
+         */
+        private boolean ocrEnabled = false;
+
+        /**
+         * PDF 单文件大小上限, 对齐知识库单文档上限(20MB)。
+         * <p>
+         * 不复用 {@link #maxFileSize}(2MB): 那是 workspace_read 把正文塞进工具结果的限额,
+         * 真实 PDF 很少小于 2MB, 用同一个值等于工具形同虚设。
+         */
+        private long maxFileSize = 20L * 1024 * 1024;
+    }
 
     /**
      * 产物显式声明配置。

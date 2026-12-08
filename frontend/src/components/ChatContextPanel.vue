@@ -29,23 +29,23 @@
 
       <div class="ctx-card">
         <div class="ctx-card-title">运行参数</div>
-      <div class="ctx-row">
-        <span class="ctx-k">模型</span>
-        <span class="ctx-v mono">{{ model || '未选择' }}</span>
+        <div class="ctx-row">
+          <span class="ctx-k">模型</span>
+          <span class="ctx-v mono">{{ modelLabel || '未选择' }}</span>
+        </div>
+        <div class="ctx-row">
+          <span class="ctx-k">联网搜索</span>
+          <span class="ctx-v" :class="{ on: webSearch }">{{ webSearch ? '已开启' : '关闭' }}</span>
+        </div>
+        <div class="ctx-row">
+          <span class="ctx-k">深度思考</span>
+          <span class="ctx-v" :class="{ on: thinkingEnabled }">{{ thinkingEnabled ? (effortLabel ? '已开启 · ' + effortLabel : '已开启') : '关闭' }}</span>
+        </div>
+        <div class="ctx-row">
+          <span class="ctx-k">对话消息</span>
+          <span class="ctx-v mono">{{ turns }} 轮</span>
+        </div>
       </div>
-      <div class="ctx-row">
-        <span class="ctx-k">联网搜索</span>
-        <span class="ctx-v" :class="{ on: webSearch }">{{ webSearch ? '已开启' : '关闭' }}</span>
-      </div>
-      <div class="ctx-row">
-        <span class="ctx-k">深度思考</span>
-        <span class="ctx-v" :class="{ on: thinkingEnabled }">{{ thinkingEnabled ? (effortLabel ? '已开启 · ' + effortLabel : '已开启') : '关闭' }}</span>
-      </div>
-      <div class="ctx-row">
-        <span class="ctx-k">对话消息</span>
-        <span class="ctx-v mono">{{ turns }} 轮</span>
-      </div>
-    </div>
 
     <div class="ctx-card">
       <div class="ctx-card-title">本轮增强</div>
@@ -119,7 +119,8 @@ import { computed, onBeforeUnmount, watch } from 'vue'
 const props = defineProps({
   /** 面板是否展开; 用 v-model:open 双向绑定 */
   open: { type: Boolean, default: true },
-  model: { type: String, default: '' },
+  /** 模型展示名(label), 不是模型 id —— id 只在请求体里用, 面板给用户看名字 */
+  modelLabel: { type: String, default: '' },
   webSearch: { type: Boolean, default: false },
   thinkingEnabled: { type: Boolean, default: false },
   /** 思考强度档位 low/medium/high; 空串=模型默认 */

@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
  */
 public enum WorkspaceAccess {
 
-    /** 只读: list / read / search */
+    /** 只读: list / read / search / pdf_read */
     READ,
 
     /** 可写: 上述 + write / edit */
@@ -99,7 +99,7 @@ public enum WorkspaceAccess {
     }
 
     private static final List<String> READ_TOOLS =
-            List.of("workspace_list", "workspace_read", "workspace_search", "present_files");
+            List.of("workspace_list", "workspace_read", "workspace_search", "workspace_pdf_read", "present_files");
 
     private static final List<String> WRITE_TOOLS = with(READ_TOOLS, "workspace_write", "workspace_edit");
 

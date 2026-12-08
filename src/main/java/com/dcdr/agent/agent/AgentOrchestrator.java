@@ -3117,6 +3117,20 @@ public class AgentOrchestrator {
      * 收尾阶段: 根据是否有工具调用与生成结果, 保存助手消息(普通文本 / 带图),
      * 并下发 done 分块与 finish_reason 相关提示。
      */
+    /**
+     * 上游报错、但流式正常结束（error 块 + complete）时，已生成正文要不要标「不完整」。
+     *
+     * <p>这条路径会照常走收尾并把已生成正文落库；不打标记的话，刷新后它就是一条看起来完整、
+     * 其实被截断的回答 —— 用户只会觉得"后半段丢了"。与"空回答兜底"分支互斥：
+     * 那边把错误文案写进正文，这里保留用户当时看到的原文，只加一个标记。
+     */
+    static boolean isTruncatedByModelError(String modelErrorMessage, Message assistantMessage, boolean askUserPending) {
+        return !askUserPending
+                && modelErrorMessage != null && !modelErrorMessage.isBlank()
+                && assistantMessage != null
+                && assistantMessage.getContent() != null && !assistantMessage.getContent().isBlank();
+    }
+
     private Flux<ChatChunk> finalizeAssistant(String sessId, ChatModelProvider provider,
                                              StringBuilder accumulated, StringBuilder reasoning,
                                              List<ChatChunk> toolCalls, List<String> urls, String[] toolError,
@@ -3250,6 +3264,11 @@ public class AgentOrchestrator {
                     assistantMessage.setError(true);
                     trace.fail("模型生成", "空回答（无正文、无思考、无图片）");
                 }
+            }
+            // 上游报错后正常收尾: 正文已落库但只说了一半, 打标记让刷新后也能看出不完整。
+            // 不改写 content —— 流式期间用户看到的就是这段, 刷新前后必须一致。
+            if (isTruncatedByModelError(modelErrorMessage, assistantMessage, askUserPending)) {
+                assistantMessage.setError(true);
             }
             if ("insufficient_system_resource".equals(fr) || "content_filter".equals(fr)) {
                 assistantMessage.setError(true);

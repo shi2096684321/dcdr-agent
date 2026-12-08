@@ -28,11 +28,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class ToolRegistryWorkspaceAccessTest {
 
     private static final Set<String> READ_TOOLS =
-            Set.of("workspace_list", "workspace_read", "workspace_search");
+            Set.of("workspace_list", "workspace_read", "workspace_search", "workspace_pdf_read");
     private static final Set<String> WRITE_TOOLS = Set.of("workspace_list", "workspace_read", "workspace_search",
-            "workspace_write", "workspace_edit");
+            "workspace_pdf_read", "workspace_write", "workspace_edit");
     private static final Set<String> FULL_TOOLS = Set.of("workspace_list", "workspace_read", "workspace_search",
-            "workspace_write", "workspace_edit", "workspace_delete");
+            "workspace_pdf_read", "workspace_write", "workspace_edit", "workspace_delete");
 
     private static Tool stub(String name) {
         return new Tool() {
@@ -53,7 +53,7 @@ class ToolRegistryWorkspaceAccessTest {
         };
     }
 
-    /** 六个工作区工具 + 一个普通工具: 覆盖 READ ⊂ WRITE ⊂ FULL 三档 */
+    /** 七个文件族工作区工具 + 一个普通工具: 覆盖 READ ⊂ WRITE ⊂ FULL 三档 */
     private static ToolRegistry registry() {
         ToolRegistry registry = new ToolRegistry(new ToolsProperties());
         for (String name : FULL_TOOLS) {
@@ -128,7 +128,7 @@ class ToolRegistryWorkspaceAccessTest {
     }
 
     @Test
-    @DisplayName("全权档: 六个工作区工具都在")
+    @DisplayName("全权档: 七个文件族工作区工具都在")
     void fullLevelKeepsAll() {
         ToolRegistry registry = registry();
 

@@ -48,7 +48,17 @@ public enum CostSource {
      * <p><b>注意</b>: 单列<b>不等于</b>与父任务解耦 —— 累加进父任务 {@code taskTokens} 是另一件事,
      * 两者缺一: 只落库不累加, 父任务的上限永不触发(见 {@code docs/24} §15.7.6)。
      */
-    SUBAGENT("subagent", "子智能体");
+    SUBAGENT("subagent", "子智能体"),
+
+    /**
+     * 追问建议（一轮回答结束后，为前端生成几条"接下来可以问什么"）。
+     * <p><b>为什么要单列</b>：这是每轮都发生的小调用，混进"对话"里就永远说不清
+     * 这笔钱换来的点击值不值 —— 与 {@link #RAG_REWRITE} 单列的理由相同。
+     * <p><b>取值为什么是 9 个字符</b>：落库列 {@code llm_usage_logs.source} 是
+     * {@code VARCHAR(16)}（见 {@code docs/sql/v3.0_schema.sql}），超长会被静默截断，
+     * 报表就会把同一类费用拆成两行且不报错。改名即等于改报表口径，不要顺手"写得更清楚"。
+     */
+    FOLLOW_UP("follow_up", "追问建议");
 
     /** 落库取值; 与 enum 名分开写死: 改名即等于改报表口径与历史数据 */
     private final String value;

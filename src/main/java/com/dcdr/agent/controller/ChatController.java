@@ -8,13 +8,16 @@ import com.dcdr.agent.agent.prompt.ContextLimitPreference;
 import com.dcdr.agent.agent.router.IntentRouter;
 import com.dcdr.agent.agent.session.SessionManager;
 import com.dcdr.agent.agent.session.SessionMode;
+import com.dcdr.agent.agent.suggestion.FollowUpSuggestionService;
 import com.dcdr.agent.agent.workflow.WorkflowEngine;
 import com.dcdr.agent.auth.SecurityContext;
 import com.dcdr.agent.auth.ownership.AuthContext;
 import com.dcdr.agent.auth.ownership.OwnershipGuard;
 import com.dcdr.agent.auth.ownership.ResourceType;
 import com.dcdr.agent.common.Result;
+import com.dcdr.agent.common.exception.BusinessException;
 import com.dcdr.agent.common.log.LlmCallTrace;
+import com.dcdr.agent.config.FollowUpProperties;
 import com.dcdr.agent.config.V3Properties;
 import com.dcdr.agent.dto.*;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,6 +36,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -70,6 +74,10 @@ public class ChatController {
     private final ContextLimitPreference contextLimitPreference;
     /** SSE 空转保活: 长思考期间没有字节输出时, 反代与前端看门狗会判连接已死(见 SseKeepAlive 类注释) */
     private final com.dcdr.agent.common.util.SseKeepAlive sseKeepAlive;
+    /** 追问建议: 一轮结束后独立调用, 不塞进流式链路(见 FollowUpSuggestionService 类注释) */
+    private final FollowUpSuggestionService followUpSuggestionService;
+    /** 追问建议的条数/超时/提示词位置; 超时用它, 保证"关掉或超时都不拖住前端" */
+    private final FollowUpProperties followUpProperties;
 
     /** V4.0 批 5: 中途插话开关(部署级), 前端据此决定流式期间是否出现「插话」入口 */
     @org.springframework.beans.factory.annotation.Value("${agent.interject.enabled:false}")
@@ -230,6 +238,51 @@ public class ChatController {
                 .map(Result::success)
                 .doFinally(sig -> Schedulers.boundedElastic().schedule(() -> trace.summary(sig.name())));
     }
+
+    /**
+     * 追问建议：一轮回答结束后，前端异步来取「用户接下来可能想问的问题」。
+     * <p>
+     * <b>为什么是独立接口而不是 SSE 里多一种块</b>：这次调用不是回答的一部分，慢了就该干脆不显示；
+     * 塞进 {@code done} 之前会把"回答结束"的体感拖后一个小模型往返，还要动 {@code ChatChunk} 契约。
+     * <p>
+     * <b>为什么用户传 sessionId 而不是问题/回答正文</b>：正文由客户端传等于让调用方决定给模型看什么，
+     * 且白跑一次大请求体。服务端按会话取最后一条 user / assistant —— 回答保证在 {@code done} 之前落库。
+     */
+    @Operation(
+            summary = "追问建议",
+            description = "按会话最近一轮问答生成至多 3 条追问建议。开关关闭、上下文缺失或生成失败均返回空数组。"
+    )
+    @PostMapping("/follow-ups")
+    public Mono<Result<List<String>>> followUps(@RequestBody(required = false) FollowUpRequest body,
+                                                ServerWebExchange exchange) {
+        String sessionId = body == null || body.sessionId() == null ? "" : body.sessionId().strip();
+        if (sessionId.isEmpty()) {
+            throw new BusinessException(400, "sessionId 不能为空");
+        }
+        String userId = SecurityContext.getUserId(exchange);
+        return Mono.fromCallable(() -> {
+                    // 归属校验必须早于"取内容": ChatController 其余端点都不做会话归属,
+                    // 漏掉这一步, 这个端点就成了用任意 sessionId 读别人对话正文的口子(越权统一 404)
+                    ownershipGuard.checkRead(ResourceType.SESSION, sessionId, exchange);
+                    return followUpSuggestionService.suggest(userId, sessionId);
+                })
+                .subscribeOn(Schedulers.boundedElastic())
+                // 超时在响应式层兜底, 不在 Service 里自建线程池(项目禁止第二套线程池);
+                // 超时后底层调用仍会自然结束, 只是结果没人要
+                .timeout(Duration.ofSeconds(Math.max(1, followUpProperties.getTimeoutSeconds())))
+                .onErrorResume(error -> {
+                    // 越权/不存在要继续冒泡成 404, 其余一律降级成"没有建议"
+                    if (error instanceof BusinessException business) {
+                        return Mono.error(business);
+                    }
+                    log.warn("追问建议请求失败, 本轮不显示: session={}, err={}", sessionId, error.getMessage());
+                    return Mono.just(List.of());
+                })
+                .map(Result::success);
+    }
+
+    /** 追问建议请求体：只有一个字段，不值得单开一个 dto 文件 */
+    public record FollowUpRequest(String sessionId) {}
 
     /** 应用路由结果到同步对话 */
     private ChatResponse applyRouteSync(RoutingDtos.RouteResult route, ChatRequest request, String userId,

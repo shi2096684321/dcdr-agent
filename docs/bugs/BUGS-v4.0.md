@@ -452,3 +452,35 @@ SELECT session_id, seq, created_at FROM messages
 - **防复发**：字段名以契约为准（后端 record 就是契约），前端不要"猜层级"；空数组一律走"说明原因"分支，
   不渲染空容器 —— 空白容器和"加载失败"在用户眼里没有区别。
   验证：`npm run lint` / `npm run test` / `npm run build`（须在 `frontend/` 目录内执行）。
+
+### [对话] 上游报错但流正常结束时，已生成的后半段看起来"丢了"（2026-12-08）
+
+- **状态**：✅ 已修复（标记层）/ ⬜ 待做（error 信号路径的 partial 落库）
+- **现象**：模型吐了一半正文后上游报错（余额不足 / 鉴权失败 / 上游 5xx）。前端当时能看到正文 +
+  `[错误]`，但刷新后只剩一条看起来完整的回答；多轮工具往返后尤其明显，用户以为后半段被丢了。
+- **根因**：这类错误被 provider 转成 `error` chunk 后**正常 complete**，所以 `finalizeAssistant`
+  照常把已生成正文落库了；但 `modelErrorMessage` 的处理只覆盖"整轮内容为空"的分支（写错误文案 +
+  `setError(true)`），**已有正文时不打任何标记**。而 `MessageDTO.error` 虽然下发前端，`MessageBubble`
+  又只认 `msg.interrupted`，所以 `error=true` 从头到尾没有任何消费者 —— 落了库也看不出是残稿。
+  另一类真正的 `error` 信号走 `AgentOrchestrator:1091` 的错误回调，只落一句"模型调用失败: ..."，
+  已累积正文确实没进库；那是另一条路径，本次未动。
+- **修复**：收尾处新增 `isTruncatedByModelError(...)` 判定 —— 有正文 + 有模型侧错误 + 非提问挂起轮，
+  就给落库消息 `setError(true)`，**不改写正文**（流式期间用户看到的就是这段，刷新前后必须一致）；
+  `MessageBubble` 在「已中断」旁补 `v-else-if="msg.error"` 的「生成失败，内容可能不完整」提示。
+- **防复发**：错误标记必须有消费者；只写 `error=true` 不渲染等于没做。另一条路径（error 信号）
+  不能简单照搬：收尾时 `tool_calls` / usage / finishReason / seq 竞争都有既有约束
+  （见 `AgentOrchestrator:990`、`:1099`、`:3139`），要先定"残稿进下一轮上下文时怎么标注"再动。
+  回归用例：`AgentOrchestratorTruncationTest`（4 项：有正文+报错标记 / 空回答交给兜底 /
+  正常回答不标 / 提问轮不标）。
+
+### [前端] ask_user 单选选项点第二下取消不了（2026-12-08）
+
+- **状态**：✅ 已修复（本轮提交）
+- **现象**：Agent 提问卡片里单选类型的选项，选中后再次点击没有任何反应；选错了只能改选别的，
+  或点「跳过」——而「跳过」会被当成"用户不想回答"发给模型，语义完全不同。
+- **根因**：`AskUserCard.onOption` 的多选分支是真 toggle，单选分支却是 `selected[q.id] = [opt.value]`
+  无条件赋值，从未判断"这一项已经选过"。
+- **修复**：单选也走 toggle —— `current.includes(opt.value) ? [] : [opt.value]`，取消后 `allAnswered`
+  变 false、「完成」按钮随之置灰。
+- **防复发**：同一组里"多选能取消、单选不能"这种不对称，通常是某条分支漏了判断，不是设计差异。
+

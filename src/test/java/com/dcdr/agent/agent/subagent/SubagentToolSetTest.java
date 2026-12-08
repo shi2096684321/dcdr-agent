@@ -35,7 +35,7 @@ class SubagentToolSetTest {
     /** 父会话可能拿到的全集（含子智能体绝不该有的那几个） */
     private static List<ToolSpecification> parentSpecs() {
         return List.of(spec("workspace_list"), spec("workspace_read"), spec("workspace_search"),
-                spec("workspace_write"), spec("workspace_edit"), spec("workspace_delete"),
+                spec("workspace_pdf_read"), spec("workspace_write"), spec("workspace_edit"), spec("workspace_delete"),
                 spec("web_search"), spec(TaskTool.NAME), spec(WorkspaceAccess.EXEC_TOOL_NAME));
     }
 
@@ -55,7 +55,7 @@ class SubagentToolSetTest {
         Set<String> names = SubagentToolSet.names(SubagentToolSet.resolve(parentSpecs(), null));
 
         assertEquals(Set.of("workspace_list", "workspace_read", "workspace_search",
-                "workspace_write", "workspace_edit"), names,
+                "workspace_pdf_read", "workspace_write", "workspace_edit"), names,
                 "delete / web_search / task / workspace_exec 都不该留下");
 
         // 父会话是只读档时, 子智能体也只剩读类 —— 这是「不扩大权限」的一半

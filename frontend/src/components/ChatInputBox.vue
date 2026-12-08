@@ -275,6 +275,8 @@ defineExpose({
   setText: (text) => { draft.value = text || '' },
   /** 清空草稿(发送后) */
   clear: () => { draft.value = '' },
+  /** 聚焦输入框: 点追问建议填入后调用 —— 否则光标还在别处, 用户按 Enter 以为没反应 */
+  focus: () => inputEl.value?.focus(),
   /** 流式结束后由 ChatView 调用: 变更 / 命令输出面板的计数要跟着刷新 */
   refreshPanels() {
     changePanelRef.value?.refresh()

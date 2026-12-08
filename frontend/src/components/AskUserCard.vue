@@ -114,7 +114,9 @@ function onOption(q, opt) {
       ? current.filter(v => v !== opt.value)
       : [...current, opt.value]
   } else {
-    selected[q.id] = [opt.value]
+    // 单选: 再点一次同一个选项 = 取消这一题的作答。
+    // 只赋值不给出口的话, 点错一次就只能改选别的或"跳过" —— 而跳过会被当成"用户不想回答"发出去。
+    selected[q.id] = current.includes(opt.value) ? [] : [opt.value]
   }
 }
 

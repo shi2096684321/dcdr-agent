@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 费用来源取值域的契约测试。
@@ -25,6 +26,16 @@ class CostSourceTest {
         // V4.0 批 4: 子智能体单独一行(与父会话同一个 session_id), 报表才能回答"派子任务值不值"
         assertEquals("subagent", CostSource.SUBAGENT.value());
         assertEquals("子智能体", CostSource.labelOf("subagent"));
+    }
+
+    @Test
+    @DisplayName("追问建议: 取值长度必须放得进 llm_usage_logs.source VARCHAR(16)")
+    void followUpValueFitsColumn() {
+        assertEquals("follow_up", CostSource.FOLLOW_UP.value());
+        assertEquals("追问建议", CostSource.labelOf("follow_up"));
+        // 列宽是 16(docs/sql/v3.0_schema.sql): 超长会被 MySQL/PG 之外的路径静默截断,
+        // 报表从此把同一类费用拆成两行且不报错 —— 这条断言是防止有人把取值"写得更清楚"。
+        assertTrue(CostSource.FOLLOW_UP.value().length() <= 16);
     }
 
     @Test

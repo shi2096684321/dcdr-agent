@@ -95,6 +95,12 @@
           已中断，以下为已生成的内容
         </div>
 
+        <!-- 上游报错后正常收尾: 正文已落库但只有一半。文案对"空回答兜底"那条路径也成立 -->
+        <div v-else-if="msg.error" class="msg-interrupted">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>
+          生成失败，内容可能不完整
+        </div>
+
         <!-- 元信息已并入角色行（UI Demo）：耗时 / token 与名字同排，不再压在正文下面 -->
         <!-- 操作区与反馈区(第 4 批拆到 MessageActions: 反馈面板的交互不再牵动正文渲染) -->
         <MessageActions
