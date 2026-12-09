@@ -31,9 +31,9 @@
   - Files: `components/FollowUpChips.vue`（新）、`views/ChatView.vue`（改，≤20 行）、`utils/followUpSuggestions.test.js`（新，纯函数：截断/去重/清空时机）
 
 - [x] **T6 — 文档同步（项目约定）**
-  - Acceptance: `docs/11-代码地图.md` 补 `FollowUpSuggestionService` 与端点归属（放在对话链路 / 模型调用相关小节）；`docs/24-V4.0规划文档.md` 施工状态总览补一条本能力（未发版），顺带把 `CostSource.source` 列 `VARCHAR(16)` 与 `memory_compaction` 17 字符的既有隐患登记到第 17 节待优化项；不新建 docs 文件、不改 docs 文件名。
+  - Acceptance: `docs/03-设计与实现/02-代码地图.md` 补 `FollowUpSuggestionService` 与端点归属（放在对话链路 / 模型调用相关小节）；`docs/02-版本规划/V4.0-规划.md` 施工状态总览补一条本能力（未发版），顺带把 `CostSource.source` 列 `VARCHAR(16)` 与 `memory_compaction` 17 字符的既有隐患登记到第 17 节待优化项；不新建 docs 文件、不改 docs 文件名。
   - Verify: 人工核对引用；`mvn -q -o compile -DskipTests`
-  - Files: `docs/11-代码地图.md`、`docs/24-V4.0规划文档.md`
+  - Files: `docs/03-设计与实现/02-代码地图.md`、`docs/02-版本规划/V4.0-规划.md`
 
 ---
 

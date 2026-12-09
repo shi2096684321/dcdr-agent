@@ -120,7 +120,7 @@ public class WorkspaceController {
     @Operation(summary = "空间产物聚合(只读)",
             description = "跨会话按空间聚合 `changeType=added` 且未撤回的文件(口径同改动面板的产物分组)。"
                     + "条目带会话 ID 与时间, 前端据此跳回对应会话。**不提供撤回** —— "
-                    + "跨会话撤回会遇到'谁撤谁'的归属问题(docs/21 第 6.4 节)")
+                    + "跨会话撤回会遇到'谁撤谁'的归属问题(docs/03-设计与实现/03-工作区与本地文件操作设计 第 6.4 节)")
     @ApiResponse(responseCode = "200", description = "产物列表(时间倒序)")
     @ApiResponse(responseCode = "404", description = "空间不存在或无权访问")
     @GetMapping("/{id}/artifacts")
@@ -212,7 +212,7 @@ public class WorkspaceController {
     @Operation(summary = "跨会话改动汇总(只读)",
             description = "按会话聚合近 N 天的改动条目: [{sessionId, sessionTitle, at, items:[{path, changeType, opId}]}], "
                     + "时间倒序。与产物接口的区别: 产物只认 added, 这里包含 modified/deleted。"
-                    + "**不提供撤回** —— 撤回是会话粒度的操作, 跨会话会遇到'谁撤谁'(docs/21 第 6.4 节)")
+                    + "**不提供撤回** —— 撤回是会话粒度的操作, 跨会话会遇到'谁撤谁'(docs/03-设计与实现/03-工作区与本地文件操作设计 第 6.4 节)")
     @ApiResponse(responseCode = "200", description = "会话分组列表(时间倒序)")
     @ApiResponse(responseCode = "404", description = "空间不存在或无权访问")
     @GetMapping("/{id}/activity")

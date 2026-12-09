@@ -4,7 +4,7 @@ import { createPinia } from 'pinia'
 // unplugin-vue-components (vite.config.js) 在编译期自动 import, 未用到的组件不进包。
 // 样式仍整包引入一次: element.css / theme.css 里有 41 条 .el-* 覆盖规则依赖
 // "EP 样式先于我们的样式加载" 这个顺序, 按需注入样式会打乱顺序导致覆盖失效。
-// (见 docs/frontend-optimization.md 第 10 项)
+// (见 docs/04-测试与质量/04-前端优化清单.md 第 10 项)
 import 'element-plus/dist/index.css'
 // Element Plus 暗色变量：靠 <html class="dark"> 生效，具体色值在 theme.css 里被覆盖成我们的令牌
 import 'element-plus/theme-chalk/dark/css-vars.css'

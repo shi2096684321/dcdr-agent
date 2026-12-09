@@ -31,7 +31,7 @@ Object.keys(HLJS_LANGS).forEach((name) => hljs.registerLanguage(name, HLJS_LANGS
 
 /**
  * 按需注册: 出现频率较低的语言拆成独立 chunk, 第一次遇到时才下载
- * (见 docs/frontend-optimization.md 第 13 项)。
+ * (见 docs/04-测试与质量/04-前端优化清单.md 第 13 项)。
  * <p>键是代码块里可能写的名字(含常见别名), 值是语言定义的 loader。
  * 未注册前 highlight.js 不认识别名, 所以别名必须在这里显式登记。
  */
@@ -142,7 +142,7 @@ md.renderer.rules.table_open = () => '<div class="table-wrap"><table>\n'
 md.renderer.rules.table_close = () => '</table></div>\n'
 
 // 正文图片懒加载 + 异步解码: 长对话里模型输出的图片(![alt](url))滚到附近才下载,
-// 解码不阻塞主线程; 第三方图床不带 Referer(见 docs/frontend-optimization.md 第 18 项)
+// 解码不阻塞主线程; 第三方图床不带 Referer(见 docs/04-测试与质量/04-前端优化清单.md 第 18 项)
 const defaultImage = md.renderer.rules.image
 md.renderer.rules.image = function (tokens, idx, options, env, self) {
   const token = tokens[idx]

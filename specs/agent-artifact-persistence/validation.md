@@ -70,7 +70,7 @@ Linux/管理员环境会真实执行。
 | AC-27 | `WorkspaceArtifactServiceTest#sessionQueryIndependentOfOtherSessions` | 已证 |
 | AC-28 | `ArtifactPresentToolTest#runsOnCallerThread` | 已证（工具不自行切线程） |
 | AC-29 | 见第 1 节命令 | 已证 |
-| AC-30 | 文档已改：`docs/24` §8、18.2.4、`docs/27` §2/§3/§4、`docs/29` 指针页、`docs/11:89`、`docs/README:43` | 已证 |
+| AC-30 | 文档已改：`docs/02-版本规划/V4.0-规划` §8、18.2.4、`docs/03-设计与实现/04-产物管理设计` §2/§3/§4、`docs/29` 指针页、`docs/03-设计与实现/02-代码地图:89`、`docs/README:43` | 已证 |
 | AC-31 | `ArtifactRegistryServiceTest#storesExplanation` | 已证 |
 | AC-32 | `#withdrawIsIdempotentAndCapped` | 后端已证；**前端无撤回入口** |
 | AC-33 | `#redeclareResetsReverted` | 已证 |

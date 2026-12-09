@@ -318,7 +318,7 @@ public class LangChain4jChatProvider implements ChatModelProvider {
         return Flux.create(sink -> {
             // 上游取消句柄(1.8+ 才有): 只从带 context 的回调里下发, 且要等首个 chunk 才出现 —— 先用 cancelled
             // 记号兜住"首 token 前就中断", 句柄一到立刻补一次 cancel。只 dispose 下游订阅不够: 框架仍在读 SSE,
-            // 模型会一路生成到自然结束, 这段 token 照常计费(见 docs/11-代码地图.md 第 7 节)
+            // 模型会一路生成到自然结束, 这段 token 照常计费(见 docs/03-设计与实现/02-代码地图.md 第 7 节)
             AtomicReference<StreamingHandle> upstreamHandle = new AtomicReference<>();
             AtomicBoolean cancelled = new AtomicBoolean(false);
             sink.onCancel(() -> {

@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * 而用户群就是 Windows —— 按"只有 Linux 能用"交付等于没做。
  *
  * <p>能测的只有"挂载定义"和"地址解析"这类不联网、不起容器的逻辑；真实创建沙箱 / 容器内执行 /
- * 超时销毁仍以 TODO.md 记录的实测结论为准，不能用单测冒充。
+ * 超时销毁仍以 docs/archive/TODO-施工流水-至2026-11-25.md 记录的实测结论为准，不能用单测冒充。
  */
 class OpenSandboxSessionFactoryTest {
 

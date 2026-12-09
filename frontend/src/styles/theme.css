@@ -64,10 +64,10 @@
   --dcdr-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dcdr-dur: 180ms;
   /* 过渡只动颜色/投影/透明度/位移。不要写 transition: all —— 会把 width/padding 也带进来,
-     hover 时触发重排(见 docs/frontend-optimization.md 第 1 项) */
+     hover 时触发重排(见 docs/04-测试与质量/04-前端优化清单.md 第 1 项) */
   --dcdr-transition-props: color, background-color, border-color, box-shadow, opacity, transform, filter;
 
-  /* 层级: 新浮层从这里取, 别再手写数字(见 docs/frontend-optimization.md 第 6 项)。
+  /* 层级: 新浮层从这里取, 别再手写数字(见 docs/04-测试与质量/04-前端优化清单.md 第 6 项)。
      Element Plus 弹层(ElDialog / ElMessage 等)自 2000 起递增, 普通抽屉/遮罩放在它之上 */
   --dcdr-z-viewer: 200;    /* 生成结果查看器 GenerationDetailDialog */
   --dcdr-z-modal: 3000;    /* 抽屉 / 遮罩: ExecOutputPanel、WorkspaceChangePanel、WorkspaceCreate/SettingsDialog */

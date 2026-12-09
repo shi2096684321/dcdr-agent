@@ -11,7 +11,7 @@ import java.util.function.Function;
  * 经 {@code META-INF/services/com.dcdr.agent.tool.plugin.ToolPlugin} 声明 (标准 ServiceLoader),
  * 由 {@link PluginLoader} 启动时扫描加载并注册到 {@code ToolRegistry}。
  * <p>
- * 示例实现见 {@code docs/plugin-demo.md} 的插件骨架。
+ * 示例实现见 {@code com.dcdr.agent.tool.plugin} 包下的插件骨架。
  */
 public interface ToolPlugin {
 

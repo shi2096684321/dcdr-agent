@@ -41,7 +41,7 @@ const appVersionPlugin = {
 }
 
 /**
- * 第三方依赖分包(见 docs/frontend-optimization.md 第 14 项)。
+ * 第三方依赖分包(见 docs/04-测试与质量/04-前端优化清单.md 第 14 项)。
  * <p>
  * 目的: 业务代码改动时, 这些很少变的库文件名 hash 不变, 浏览器缓存继续命中。
  * <p>

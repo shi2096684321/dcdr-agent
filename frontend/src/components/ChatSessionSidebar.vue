@@ -433,7 +433,7 @@ function exportSession(s, format) {
   .sidebar > * { min-width: 240px; }
 }
 
-/* 窄屏(≤768px): 侧栏改浮层抽屉(见 docs/frontend-optimization.md 第 8 项) ——
+/* 窄屏(≤768px): 侧栏改浮层抽屉(见 docs/04-测试与质量/04-前端优化清单.md 第 8 项) ——
    视觉位置由这里给, 折叠/自动收回由父组件管 */
 @media (max-width: 768px) {
   .sidebar { position: absolute; top: 0; left: 0; bottom: 0; z-index: 60; background: var(--dcdr-surface); box-shadow: var(--dcdr-shadow-pop); }

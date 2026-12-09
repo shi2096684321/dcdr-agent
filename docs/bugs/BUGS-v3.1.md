@@ -108,7 +108,7 @@
   - `ProjectEntity` 补 `userId` 归属列 + PG DDL 脚本 `docs/sql/v3.1_schema.sql（归属段落，原 v3.1_ownership_schema.sql）`。
   - 已验证（H2 启动 + 端到端）：**会话域 9 项 + 创作项目域 8 项**横向越权矩阵全部符合预期 ——
     用户 A 访问/删除自己的资源返回 200；用户 B 跨用户读取/改名/改人设/读消息/删消息/导出/删除一律 404。
-    详见 `docs/10-完整测试用例文档.md` 第 2.1 节。
+    详见 `docs/04-测试与质量/01-完整测试用例.md` 第 2.1 节。
   - **迁移状态（全部完成）**：12 类受保护资源的 HTTP 入口均已切换到
     `@PreAuthorize` + `OwnershipGuard.currentContext()`，Controller 方法**不再声明 `ServerWebExchange` 参数**。
     覆盖 SessionController / ProjectController / GenerationController / VideoController / ImageController /
@@ -126,7 +126,7 @@
       需继续显式传 userId —— 现有 Service 签名均保留 userId 参数正是为此。
   - **实测发现一个 V3.0 遗留缺陷（非本次引入）**：市场分享只写 `template_share` 记录，
     未把被分享资源置为 `isPublic`，导致他人**无法克隆**已分享的模板（迁移前 403，现统一 404）。
-    已记入 `docs/10-完整测试用例文档.md` 第 2.1 节的 TC-OWN-29，建议后续修复。
+    已记入 `docs/04-测试与质量/01-完整测试用例.md` 第 2.1 节的 TC-OWN-29，建议后续修复。
 
 ## 治理与成本
 

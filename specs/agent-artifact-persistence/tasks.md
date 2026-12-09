@@ -102,7 +102,7 @@
 
 - [x] **TASK-14** 文档核对与收尾（AC-30）
   - Depends on: TASK-08
-  - Modifies: `docs/24-V4.0规划文档.md`, `docs/27-产物管理设计.md`, `docs/11-代码地图.md`
+  - Modifies: `docs/02-版本规划/V4.0-规划.md`, `docs/03-设计与实现/04-产物管理设计.md`, `docs/03-设计与实现/02-代码地图.md`
   - Test first: 先跑 `grep -rn "不引入 \`present_files\`" docs/*.md docs/*/*.md | grep -v archive/`，确认当前无命中
   - Done when: 代码地图补上 `ArtifactRegistryService` / `ArtifactPresentTool` / `workspace_artifacts`；第 17 节 P13 状态改为已实现
 

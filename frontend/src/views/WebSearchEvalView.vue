@@ -325,7 +325,7 @@ onMounted(async () => {
   await loadReports(true)
 })
 
-// KeepAlive 切走时停止轮询, 切回来若评测仍在跑则立即刷新并恢复(见 docs/frontend-optimization.md 第 16 项)。
+// KeepAlive 切走时停止轮询, 切回来若评测仍在跑则立即刷新并恢复(见 docs/04-测试与质量/04-前端优化清单.md 第 16 项)。
 // 注意: 本视图当前不在 App.vue 的 KeepAlive 里(只有 ChatView 在), 这两个钩子暂时不会触发,
 // 是给将来纳入缓存预留的。本页的轮询仍走本地 pollTimer, 没接 usePolling, 所以标签页隐藏时
 // 照旧会跑 —— 那是第 16 项剩下的工作, 不在这里顺手改。

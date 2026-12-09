@@ -329,7 +329,7 @@ public class WorkspaceArtifactService {
         return slash < 0 ? path : path.substring(slash + 1);
     }
 
-    /** 单个会话内的产物(旧判据; 与 docs/24 第 8 节的历史口径一致) */
+    /** 单个会话内的产物(旧判据; 与 docs/02-版本规划/V4.0-规划 第 8 节的历史口径一致) */
     private List<Artifact> artifactsOf(WorkspaceEntity workspace, String sessionId,
                                        String title, Instant cutoff) {
         List<WorkspaceJournal.Entry> entries;

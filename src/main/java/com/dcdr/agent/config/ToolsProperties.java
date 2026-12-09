@@ -57,7 +57,7 @@ public class ToolsProperties {
      * V3.1 F-43 代码执行沙箱配置(OpenSandbox 自托管沙箱中间件客户端)。
      * <p>
      * <b>默认关闭</b>: 启用前需先部署 opensandbox-server 并提供 API Key,
-     * 选型理由与已知坑见仓库根目录 TODO.md「V3.1 F-43 代码执行沙箱」。
+     * 选型理由与已知坑见 docs/archive/TODO-施工流水-至2026-11-25.md「V3.1 F-43 代码执行沙箱」。
      * <p>
      * 应用侧只连 Sandbox Server 的 HTTP, <b>不持有 docker.sock</b>;
      * 沙箱的资源限额 / 网络策略 / 生命周期均由服务端实施。

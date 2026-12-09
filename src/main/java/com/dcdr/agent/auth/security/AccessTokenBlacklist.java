@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentMap;
  *   <li>用 Refresh Token 换发 → 刷新前签发的 Access Token 立即失效(防止旧令牌继续被使用)。</li>
  * </ul>
  * <p>
- * 进程内实现(单实例够用); 多实例部署时需迁移至 Redis 共享(见 docs/13-部署与高可用.md)。
+ * 进程内实现(单实例够用); 多实例部署时需迁移至 Redis 共享(见 docs/05-部署与运维/02-部署与高可用.md)。
  * 仅保留用户->边界映射, 天然随用户量受限, 无需主动清理; token 自然按 access-ttl 过期。
  */
 @Component

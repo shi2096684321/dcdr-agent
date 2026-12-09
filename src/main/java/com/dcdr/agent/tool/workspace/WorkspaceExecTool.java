@@ -29,7 +29,7 @@ import java.util.Map;
  * 与 {@code agent.workspace.exec.enabled}。空间级开关与档位由注入期过滤
  * ({@code ToolRegistry})与执行期再校({@link WorkspaceExecService})共同保证。
  * <p>
- * <b>描述不写死"一定会执行"</b>(见 {@code docs/24} 第 15.4 节): 批 2 会加审批门,
+ * <b>描述不写死"一定会执行"</b>(见 {@code docs/02-版本规划/V4.0-规划} 第 15.4 节): 批 2 会加审批门,
  * 描述若断言"立刻执行", 加了审批后模型会以为能绕过确认。
  */
 @Slf4j

@@ -200,7 +200,7 @@ public class OpenSandboxSessionFactory implements SandboxSessionFactory {
      * <p>
      * <b>命令经 {@code RunCommandRequest#command} 传给 execd</b>: 与 {@code OpenSandboxService}
      * 的用法一致。注意这条尚未在真实容器里验证过 —— 若 execd 不走 shell, {@code &&} 与管道会失效;
-     * 首次真容器验收时应先跑 {@code echo a && echo b} 确认(已记入 TODO.md 的待验证项)。
+     * 首次真容器验收时应先跑 {@code echo a && echo b} 确认(已记入 docs/archive/TODO-施工流水-至2026-11-25.md 的待验证项)。
      */
     private final class SdkSession implements SandboxSession {
 

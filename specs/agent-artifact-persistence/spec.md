@@ -2,7 +2,7 @@
 
 Status: Planned（Gate 1 批准 2026-12-03 · Gate 2 契约已冻结）
 Mode: Delta
-Baseline: docs/24-V4.0规划文档.md 第 8 节的推导式交付（2026-12-03 前的实现口径）+ specs/research.md 第 3 节
+Baseline: docs/02-版本规划/V4.0-规划.md 第 8 节的推导式交付（2026-12-03 前的实现口径）+ specs/research.md 第 3 节
 Version: 1.3.0 —— AC 改为可被 sdd-check 解析的标题格式，每条 MUST 带 Proof
 Constitution: specs/constitution.md
 
@@ -269,7 +269,7 @@ Given 交付工具在反应式链路中执行，Then 文件统计与数据库写
 
 ### AC-30: [SHOULD] [ADDED]
 
-文档同步：`docs/24-V4.0规划文档.md` 第 8 节只保留现行方案（旧推导结论已删除）；旧设计稿 `docs/29` 已删除，索引不再引用；`docs/README.md` 与实际一致。
+文档同步：`docs/02-版本规划/V4.0-规划.md` 第 8 节只保留现行方案（旧推导结论已删除）；旧设计稿 `docs/29` 已删除，索引不再引用；`docs/README.md` 与实际一致。
 
 **Proof:** `grep -rn "不引入 \`present_files\`" docs/*.md docs/*/*.md | grep -v archive/`（应无输出）
 

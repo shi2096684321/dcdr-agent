@@ -934,7 +934,7 @@ public class AgentOrchestrator {
                                                         ctx.planState().planning(), provider);
                                             });
                                             // V4.0 批 4 子智能体: task 不进 executeTools —— 它要一条可取消的
-                                            // 嵌套异步链, 而 executeTools 是同步 for(见 docs/24 §15.7.7)。
+                                            // 嵌套异步链, 而 executeTools 是同步 for(见 docs/02-版本规划/V4.0-规划 §15.7.7)。
                                             // 开关关着时不接这个分支: 让 task 落回"工具不存在", 行为等于批 3。
                                             ChatChunk taskCall = subagentService.enabled()
                                                     ? SubagentToolSet.firstTaskCall(currentRound) : null;

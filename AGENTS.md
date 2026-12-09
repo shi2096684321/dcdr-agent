@@ -18,7 +18,7 @@
 
 产品形态：对话即入口，背后是专家（Agent）/ 知识库 RAG / 工作流 DAG / 定时任务 / 多模态生成 /
 成本与链路治理。**V4.0.0 已发布（2026-12-09）**，26 个施工项（批 1–5）全部交付
-（状态表见 `docs/24-V4.0规划文档.md` 的"施工状态总览"，发布说明见 `docs/release/RELEASE-v4.0.0.md`）。
+（状态表见 `docs/02-版本规划/V4.0-规划.md` 的"施工状态总览"，发布说明见 `docs/release/RELEASE-v4.0.0.md`）。
 
 ---
 
@@ -69,7 +69,7 @@ tools/                   仓库维护脚本（sync-skills.mjs：技能本体 →
 tests/api-smoke.mjs      真实 HTTP 接口回归（不 mock）
 ```
 
-后端包职责的完整版（含每个类的用途、核心链路图）在 **`docs/11-代码地图.md`** —— 找代码先看它，
+后端包职责的完整版（含每个类的用途、核心链路图）在 **`docs/03-设计与实现/02-代码地图.md`** —— 找代码先看它，
 不要一上来全局搜索。
 
 ---
@@ -85,7 +85,7 @@ $env:PATH = "D:\app\jdk17\bin;$env:PATH"
 # Maven: D:\Maven\apache-maven-3.9.0\bin\mvn
 ```
 
-项目要求 **Java 17**（见 `pom.xml` 的 `java.version`）。注意 `docs/11-代码地图.md` 第 6 节仍写着
+项目要求 **Java 17**（见 `pom.xml` 的 `java.version`）。注意 `docs/03-设计与实现/02-代码地图.md` 第 6 节仍写着
 "必须 JDK21"，那是过时信息，以 `pom.xml` 为准。
 
 ### 4.2 常用命令
@@ -154,7 +154,7 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
    pgvector 维度锁死 1536，换 embedding 模型必须同步改 schema。
 8. **前端**：页面放 `views/`，接口封装放 `api/`（每模块一个文件），不要在组件里直接写 axios。
 9. **文档同步**：新增/变更能力同步更新 `docs/` 对应文件与 `docs/README.md` 索引；
-   `docs/` 文件名**不改**（全仓 140+ 处引用）。
+   文档分层、命名与状态见 `docs/00-文档规范.md`，发布后不再改名（v4.0 已完成一次按阶段的目录重组）。
 10. **提交前**跑 `mvn -q -o compile -DskipTests`（后端）与 `npm run lint && npm run test && npm run build`（动过前端）；
     动到样式或依赖时再补一次 `npm run size`（需先 build）。
 11. **文件粒度**（到线就拆，拆时只搬家不改行为）：`views/*.vue` ≤ 800 行（`<script setup>` ≤ 450）、
@@ -170,9 +170,9 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 - 不擅自重写大文件或做无关重构；改哪里读哪里，用最小 diff。
 - 不硬编码版本号、单价、外部 URL —— 走配置项，并在 yml 里说明。
 - 不为了"更干净"而改动既有的包结构与命名。
-- 不往 `TODO.md` 里写东西：它只剩一页指引。bug 与踩坑按版本号写进 `docs/bugs/` 对应分卷（索引见 `BUGS.md`，模板在索引页）；
-  待优化项写 `docs/24-V4.0规划文档.md` 第 17 节；V4.0 进度看同一文件的"施工状态总览"。
-  2026-11-25 之前的施工流水在 `docs/archive/TODO-施工流水-至2026-11-25.md`，只读。
+- bug 与踩坑按版本号写进 `docs/bugs/` 对应分卷（索引见 `BUGS.md`，模板在索引页）；
+  待优化项写 `docs/02-版本规划/V4.0-规划.md` 第 17 节；V4.0 进度看同一文件的"施工状态总览"。
+  2026-11-25 之前的施工流水在 `docs/archive/TODO-施工流水-至2026-11-25.md`，只读，不再维护根目录 TODO 清单。
 
 ---
 
@@ -192,7 +192,7 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 - **Windows 下容器后端执行命令恒不可用**（宿主路径与容器内路径无法一致），属设计结论不是配置问题。
 
 其余坑（工具调用 thinking 开关、`SecurityContextWebFilter` 非 `@Component`、
-`ResponseHandle.cancel()` 空实现、记忆/上下文策略）见 `docs/11-代码地图.md` 第 7 节；
+`ResponseHandle.cancel()` 空实现、记忆/上下文策略）见 `docs/03-设计与实现/02-代码地图.md` 第 7 节；
 搜不到类时也先看它的第 2 节包结构速查，再全局搜索。
 
 ---
@@ -201,16 +201,19 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 
 | 我要… | 看 |
 |---|---|
-| 找某个功能在哪个类 | `docs/11-代码地图.md` |
-| 把项目跑起来 / 部署 / 升级 | `docs/18-本地运行与部署教程.md` |
-| 知道产品做什么、边界在哪 | `docs/15-产品定位.md` |
-| 理解架构与选型理由 | `docs/02-设计说明书.md` |
-| 查某个版本改了什么 | `docs/RELEASE-*.md` |
-| 看规划（当前 V4.0） | `docs/24-V4.0规划文档.md`（第 18 节是批 1 交付记录） |
+| 文档怎么管 / 新文档放哪 | `docs/00-文档规范.md` |
+| 用户怎么用（最终用户） | `docs/01-产品与需求/03-用户手册.md` |
+| 项目计划 / 里程碑 / 风险 | `docs/01-产品与需求/04-项目计划与里程碑.md` |
+| 找某个功能在哪个类 | `docs/03-设计与实现/02-代码地图.md` |
+| 把项目跑起来 / 部署 / 升级 | `docs/05-部署与运维/01-本地运行与部署教程.md` |
+| 知道产品做什么、边界在哪 | `docs/01-产品与需求/01-产品定位.md` |
+| 理解架构与选型理由 | `docs/03-设计与实现/01-设计说明书.md` |
+| 查某个版本改了什么 | `docs/release/RELEASE-*.md` |
+| 看规划（当前 V4.0） | `docs/02-版本规划/V4.0-规划.md`（第 18 节是批 1 交付记录） |
 | 查 bug 与踩坑 | `BUGS.md`（索引）→ `docs/bugs/`（按版本分卷） |
-| 查待优化项 | `docs/24-V4.0规划文档.md` 第 17 节 |
+| 查待优化项 | `docs/02-版本规划/V4.0-规划.md` 第 17 节 |
 | 查 2026-11-25 之前的历史决策 | `docs/archive/TODO-施工流水-至2026-11-25.md`（按主题搜） |
-| 多实例 / 高可用 / 备份恢复 | `docs/13-部署与高可用.md`（含备份恢复与灾备演练）/ `docs/16-多实例与高可用演练.md` |
+| 多实例 / 高可用 / 备份恢复 | `docs/05-部署与运维/02-部署与高可用.md`（含备份恢复与灾备演练）/ `docs/05-部署与运维/03-多实例与高可用演练.md` |
 | 全部文档索引 | `docs/README.md` |
 
 ---
@@ -218,7 +221,7 @@ docker compose up -d     # postgres 5432 / redis 6379 / zipkin 9411 / searxng 88
 ## 9. 开发辅助技能（给 IDE 用；勿直接改壳）
 
 > **边界**：本节技能只服务于开发/评审/发布流程（CodeBuddy、Trae 等 IDE），**不是产品运行时的技能**。
-> 产品运行时技能在数据库 `skill_definitions` 表，由 `SkillInitializer` / `SkillService` 管理（见 `docs/17-专家与技能体系.md`）。
+> 产品运行时技能在数据库 `skill_definitions` 表，由 `SkillInitializer` / `SkillService` 管理（见 `docs/03-设计与实现/05-专家与技能体系.md`）。
 
 技能按「本体 / 壳」两层放：
 

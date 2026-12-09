@@ -16,7 +16,7 @@
 #   docker compose -f docker-compose.yml -f docker-compose.app.yml -f docker-compose.ha.yml \
 #       --profile ha up -d --build postgres redis agent agent-2 nginx
 #   即不带 zipkin / searxng / opensandbox-server —— 它们不是任何服务的依赖，不会被拉起。
-#   pg-standby 只在演练主从时再加（省 256MB）。详见 docs/16 §2。
+#   pg-standby 只在演练主从时再加（省 256MB）。详见 docs/05-部署与运维/03-多实例与高可用演练 §2。
 #
 # 本文件做四件事：
 #   1. 给主 agent 打开集中式集群协调（backend=redis）+ 限住内存
@@ -34,7 +34,7 @@
 #   （compose 2.24+ 有 `!override` 标签可以真正覆盖，但本机 Docker 20.10.8 附带的
 #     compose 版本不保证支持，故选择版本无关的写法。）
 #
-# 本文件不解决的两件事（属"只能真环境验证"，见 docs/16）：
+# 本文件不解决的两件事（属"只能真环境验证"，见 docs/05-部署与运维/03-多实例与高可用演练）：
 #   - Patroni/etcd 自动选主与 VIP 漂移
 #   - 跨机房/跨可用区复制
 
@@ -61,7 +61,7 @@ services:
   # ── 2. 第二个应用实例 ──
   # 与 agent 完全同构，仅实例标识与宿主端口不同。
   # 注意：两边共用同一个 ./data 挂载（上传文件/知识库原文）—— 真实多实例应换共享存储(NFS/对象存储)，
-  # 本地演练用同一目录是可接受的近似（见 docs/13 的部署约束）。
+  # 本地演练用同一目录是可接受的近似（见 docs/05-部署与运维/02-部署与高可用 的部署约束）。
   agent-2:
     build:
       context: .

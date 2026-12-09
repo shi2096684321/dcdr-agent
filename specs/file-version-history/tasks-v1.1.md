@@ -23,9 +23,9 @@
   - Files: `fileVersions.js`、`fileVersions.test.js`、`FileVersionList.vue`（3）
 
 - [ ] **T3 — 文档同步**
-  - Acceptance: `docs/21` 6.4.9 补 V1.1 一句（版本关联轮次 + 复用 rewind，无新恢复逻辑）
+  - Acceptance: `docs/03-设计与实现/03-工作区与本地文件操作设计` 6.4.9 补 V1.1 一句（版本关联轮次 + 复用 rewind，无新恢复逻辑）
   - Verify: 人工核对 + `mvn -o compile -DskipTests`
-  - Files: `docs/21-工作区与本地文件操作设计.md`
+  - Files: `docs/03-设计与实现/03-工作区与本地文件操作设计.md`
 
 ---
 

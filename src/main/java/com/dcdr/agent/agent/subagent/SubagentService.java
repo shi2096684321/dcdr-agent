@@ -58,7 +58,7 @@ import java.util.stream.Collectors;
  * 父被 dispose 时它跟着停；{@link #cancel(String)} 还能在同步工具执行的空档里把它按住。
  *
  * <h2>串行</h2>
- * {@link #active} 按父会话保存"当前唯一在跑的子任务"。串行的三条硬理由见 {@code docs/24} §15.7.4
+ * {@link #active} 按父会话保存"当前唯一在跑的子任务"。串行的三条硬理由见 {@code docs/02-版本规划/V4.0-规划} §15.7.4
  * （journal 快照会交错 / 改动面板无法归属 / 记账是单任务累加器）。
  */
 @Slf4j

@@ -1,20 +1,20 @@
 ---
 name: "java-agent-navigator"
-description: "Navigates the java-agent codebase via the project code map (docs/11-代码地图.md) to locate classes, modules, links, and configs without full-repo searches. Invoke FIRST when the user asks about any code location, module responsibility, call chain, or config key in this project."
+description: "Navigates the java-agent codebase via the project code map (docs/03-设计与实现/02-代码地图.md) to locate classes, modules, links, and configs without full-repo searches. Invoke FIRST when the user asks about any code location, module responsibility, call chain, or config key in this project."
 summary: |
-  回答「XX 在哪 / 怎么实现 / 调用链是什么」之前，先读 `docs/11-代码地图.md` 定位，再局部 Read / 精确 Grep。
+  回答「XX 在哪 / 怎么实现 / 调用链是什么」之前，先读 `docs/03-设计与实现/02-代码地图.md` 定位，再局部 Read / 精确 Grep。
   地图已覆盖包结构、核心链路、配置键 —— 有它就不该全库搜索。
   产出：带文件路径（必要时行号）的定位结果；地图与代码不符时以代码为准，并提醒更新地图。
 ---
 
 # Java Agent 项目导航
 
-本项目（d:\Projects\java-agent，一人公司多模态 AI 助手工作台）有一份权威代码地图：`docs/11-代码地图.md`。
+本项目（d:\Projects\java-agent，一人公司多模态 AI 助手工作台）有一份权威代码地图：`docs/03-设计与实现/02-代码地图.md`。
 回答任何"XX 在哪 / XX 怎么实现 / 调用链路"类问题前，**先读该地图**，按图索骥直接定位文件，只对地图未覆盖的新改动做局部 Grep/Read，避免全库搜索。
 
 ## 使用步骤
 
-1. 读 `docs/11-代码地图.md`（一次 Read 全量即可，文件不大）
+1. 读 `docs/03-设计与实现/02-代码地图.md`（一次 Read 全量即可，文件不大）
 2. 按问题模块查"包结构速查"或"核心链路"小节，得到目标类路径
 3. 仅当需要具体行号/实现细节时，再对已定位的文件做 Read / 精确 Grep
 4. 若发现地图与实际代码不符（用户改了结构），以代码为准，并提醒用户更新地图
@@ -33,7 +33,7 @@ summary: |
 
 ## 维护约定
 
-- 用户改动架构/新增模块后说"更新地图"时：同步修改 `docs/11-代码地图.md`，保持 7 个小节结构（布局/包结构/链路/配置/地址/构建/已知缺口）
+- 用户改动架构/新增模块后说"更新地图"时：同步修改 `docs/03-设计与实现/02-代码地图.md`，保持 7 个小节结构（布局/包结构/链路/配置/地址/构建/已知缺口）
 - 地图中"已知缺口"小节记录未实现的配置与框架限制，是排障第一入口
 
 ## 注意

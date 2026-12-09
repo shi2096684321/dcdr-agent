@@ -76,7 +76,7 @@ public class SessionEntity implements OwnedEntity {
      * <p>
      * <b>为什么单独一列而不是 {@code mode=plan}</b>: 批 1 的不变量是「用途创建后不可改」,
      * 而"确认计划后转执行"必须让同一个会话换一种能力边界。计划态是 agent 会话的一个<b>阶段</b>,
-     * 不是第二种用途 —— 见 {@code com.dcdr.agent.agent.session.PlanState} 与 docs/24 表 2 的偏差说明。
+     * 不是第二种用途 —— 见 {@code com.dcdr.agent.agent.session.PlanState} 与 docs/02-版本规划/V4.0-规划 表 2 的偏差说明。
      */
     @Schema(description = "计划态 (V4.0): none=未开计划; planned=只出计划待确认; approved=已确认, 按计划执行",
             allowableValues = {"none", "planned", "approved"})

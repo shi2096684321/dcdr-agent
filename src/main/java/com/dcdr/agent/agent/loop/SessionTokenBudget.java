@@ -4,7 +4,7 @@ package com.dcdr.agent.agent.loop;
  * 单会话 token 预算(V4.0 批 2)。
  *
  * <h2>为什么是 token 而不是金额</h2>
- * `docs/24` 表 2 原写作 `max-cost-per-session`。落地为 **token** 口径，原因是金额依赖
+ * `docs/02-版本规划/V4.0-规划` 表 2 原写作 `max-cost-per-session`。落地为 **token** 口径，原因是金额依赖
  * {@code agent.v3.cost.pricing} 里的模型单价：未配置单价的模型 {@code costAmount} 为空，
  * 按金额求和恒为 0 —— 预算看起来开着，实际上永远不会触发。token 是每次调用都有的数字，
  * 是这里唯一可靠的计价基础。金额口径留给报表（V3.1 F-44.2），两者不冲突。

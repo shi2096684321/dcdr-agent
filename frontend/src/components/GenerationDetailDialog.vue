@@ -98,7 +98,7 @@ function onApplyParams() {
 
 <style scoped>
 /* 颜色全部取自 theme.css 的 --dcdr-viewer-* 令牌: 深色取值等于原硬编码值(外观不变),
-   浅色下右侧信息面板变浅; 左侧看图舞台两套主题都保持偏暗(见 docs/frontend-optimization.md 第 5 项) */
+   浅色下右侧信息面板变浅; 左侧看图舞台两套主题都保持偏暗(见 docs/04-测试与质量/04-前端优化清单.md 第 5 项) */
 .img-viewer {
   position: fixed; inset: 0; z-index: var(--dcdr-z-viewer);
   background: var(--dcdr-viewer-backdrop); display: flex;

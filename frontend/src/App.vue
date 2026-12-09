@@ -34,7 +34,7 @@
           <main id="app-main" class="app-main">
             <!-- 对话页切走时只停用、不卸载：保留 SSE 读取与流式状态，返回后继续展示。
                  V4.0: 「对话」与「空间」是同一个 ChatView 的两种用途, 由 session-mode 区分:
-                 对话零文件工具, 空间按授权档位给文件与命令能力(见 docs/24 第 10 节)。
+                 对话零文件工具, 空间按授权档位给文件与命令能力(见 docs/02-版本规划/V4.0-规划 第 10 节)。
                  key 不能省: KeepAlive 按 vnode key 缓存, 同类型组件不给 key 会共用一个实例 ——
                  表现为切到「空间」后会话列表、流式状态、当前会话全是「对话」那边的。 -->
             <KeepAlive>
@@ -103,7 +103,7 @@ import PageLoadError from '@/components/PageLoadError.vue'
 
 // 首屏视图（对话页 / 登录页）也走异步加载：它们是入口 chunk 里最大的一块，
 // 同步引入会让首屏 JS 长期卡在预算线上。其余视图同样按需拆包，
-// 第一次切过去时才下载对应 chunk（见 docs/frontend-optimization.md 第 9 项）。
+// 第一次切过去时才下载对应 chunk（见 docs/04-测试与质量/04-前端优化清单.md 第 9 项）。
 //
 // 拆包有个代价: chunk 到货之前组件并不存在, 切过去那一下内容区是空的 —— 点了像没反应。
 // 所以统一套一层 asyncView: 下载超过 120ms 才显示加载画面(更快的不要闪一下);

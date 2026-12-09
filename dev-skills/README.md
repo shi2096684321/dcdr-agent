@@ -1,7 +1,7 @@
 # 开发辅助技能（IDE skill）：怎么装、怎么改
 
 > **边界**：本目录是给 CodeBuddy / Trae 等开发环境用的辅助技能，**不是产品运行时的技能**。
-> 产品运行时技能在数据库里，由 `SkillInitializer` / `SkillService` 管理（见 `docs/17-专家与技能体系.md`）。
+> 产品运行时技能在数据库里，由 `SkillInitializer` / `SkillService` 管理（见 `docs/03-设计与实现/05-专家与技能体系.md`）。
 
 本目录是技能的**唯一真值源**。`.codebuddy/skills/`、`.trae/skills/` 下的 `SKILL.md` 都是
 `tools/sync-skills.mjs` 生成的壳，**不要直接改壳**（下次同步会被覆盖）。

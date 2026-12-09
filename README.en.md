@@ -4,11 +4,11 @@
 
 A production-grade Agent orchestration platform based on Spring Boot + Java 17 + LangChain4j, featuring intelligent routing, visual DAG workflow orchestration, fault-tolerant execution, knowledge base RAG, multimodal generation, and full observability (tracing / metrics / audit).
 
-Current version: **v3.3.0** (Release Notes: [`docs/release/RELEASE-v3.3.0.md`](docs/release/RELEASE-v3.3.0.md)) — local workspace file operations with three-level rewind (F-49), scheduled-task result push to WeCom / DingTalk group bots (F-50), plus a round of web-retrieval quality and cost-accounting fixes.
+Current version: **v4.0.0** (Release Notes: [`docs/release/RELEASE-v4.0.0.md`](docs/release/RELEASE-v4.0.0.md)) — chat/space dual modes, in-workspace command execution with approvals, Plan mode, sub-agents, artifact delivery, container sandbox, plus creative-mode custom image/video models.
 
 > Version note: v3.1.0 delivers the unified ownership framework (F-41), the expert & skill system (F-45, scope changed from the planned remote template market), the code execution sandbox (F-43), governance completion — agent versioning + cost report (F-44), multi-instance cluster coordination plus backup/restore drills (F-46), tool-result size governance (F-47), answer feedback (F-48), and long-term memory (P0 + P1 auto-extraction). Voice STT/TTS (F-42) and the remote template repository are **not** delivered in this release. See [`docs/release/RELEASE-v3.1.0.md`](docs/release/RELEASE-v3.1.0.md).
 >
-> Previous milestone: v3.0.0 unified the v3.0.0-alpha milestone (intelligent routing F-30 / trigger layer F-31 / execution fault tolerance F-33) with visual DAG orchestration (F-32), template market (F-35), cost & quota (F-39), production hardening (F-40 partial), and the LangChain4j framework migration. See [`docs/07-V3.0规划文档.md`](docs/07-V3.0规划文档.md).
+> Previous milestone: v3.0.0 unified the v3.0.0-alpha milestone (intelligent routing F-30 / trigger layer F-31 / execution fault tolerance F-33) with visual DAG orchestration (F-32), template market (F-35), cost & quota (F-39), production hardening (F-40 partial), and the LangChain4j framework migration. See [`docs/02-版本规划/V3.0-规划.md`](docs/02-版本规划/V3.0-规划.md).
 
 ## ✨ Features
 
@@ -287,20 +287,25 @@ Adding a tool: implement the `Tool` interface and annotate with `@Component`; it
 ## 📚 Documentation
 
 - [`AGENTS.md`](AGENTS.md) (AI assistant entry point: project overview, build commands, coding conventions, known pitfalls)
-- [`docs/01-需求文档.md`](docs/01-需求文档.md)
-- [`docs/02-设计说明书.md`](docs/02-设计说明书.md)
-- [`docs/18-本地运行与部署教程.md`](docs/18-本地运行与部署教程.md) (local run & deployment tutorial)
-- [`docs/14-V3.1规划文档.md`](docs/14-V3.1规划文档.md) (security / expert & skill / sandbox / governance / HA / memory)
-- [`docs/07-V3.0规划文档.md`](docs/07-V3.0规划文档.md) (intelligent routing / DAG / fault tolerance / hardening)
-- [`docs/release/RELEASE-v3.3.0.md`](docs/release/RELEASE-v3.3.0.md) (current release)
+- [`docs/00-文档规范.md`](docs/00-文档规范.md) (documentation structure, naming and maintenance)
+- [`docs/README.md`](docs/README.md) (full documentation index)
+- [`docs/01-产品与需求/02-需求规格说明书.md`](docs/01-产品与需求/02-需求规格说明书.md) (requirements)
+- [`docs/01-产品与需求/03-用户手册.md`](docs/01-产品与需求/03-用户手册.md) (user manual)
+- [`docs/01-产品与需求/04-项目计划与里程碑.md`](docs/01-产品与需求/04-项目计划与里程碑.md) (plan, milestones, risks)
+- [`docs/03-设计与实现/01-设计说明书.md`](docs/03-设计与实现/01-设计说明书.md) (design)
+- [`docs/05-部署与运维/01-本地运行与部署教程.md`](docs/05-部署与运维/01-本地运行与部署教程.md) (local run & deployment tutorial)
+- [`docs/02-版本规划/V4.0-规划.md`](docs/02-版本规划/V4.0-规划.md) (current version plan)
+- [`docs/release/RELEASE-v4.0.0.md`](docs/release/RELEASE-v4.0.0.md) (current release)
+- [`docs/release/RELEASE-v3.4.0.md`](docs/release/RELEASE-v3.4.0.md) (previous milestone)
+- [`docs/release/RELEASE-v3.3.0.md`](docs/release/RELEASE-v3.3.0.md) (previous milestone)
 - [`docs/release/RELEASE-v3.2.0-ui.md`](docs/release/RELEASE-v3.2.0-ui.md) (previous milestone)
 - [`docs/release/RELEASE-v3.1.0.md`](docs/release/RELEASE-v3.1.0.md) (previous milestone)
 - [`docs/release/RELEASE-v3.0.0.md`](docs/release/RELEASE-v3.0.0.md) (previous release)
 - [`docs/release/RELEASE-v3.0.0-alpha-self-impl.md`](docs/release/RELEASE-v3.0.0-alpha-self-impl.md) (v3.0 alpha milestone)
-- [`docs/03-V2.0规划文档.md`](docs/03-V2.0规划文档.md) (knowledge base / auth / multi-agent)
-- [`docs/04-V1.1规划文档.md`](docs/04-V1.1规划文档.md) (voice STT/TTS / video generation)
-- [`docs/05-语言对话模块（未来可扩展项）.md`](docs/05-语言对话模块（未来可扩展项）.md) (pure conversation / voice, future)
-- [`docs/release/RELEASE-v1.0.0.md`](docs/release/RELEASE-v1.0.0.md) and other historical release notes under `docs/`
+- [`docs/02-版本规划/V2.0-规划.md`](docs/02-版本规划/V2.0-规划.md) (knowledge base / auth / multi-agent)
+- [`docs/02-版本规划/V1.1-规划.md`](docs/02-版本规划/V1.1-规划.md) (voice STT/TTS / video generation)
+- [`docs/01-产品与需求/06-语言对话模块（未来可扩展项）.md`](docs/01-产品与需求/06-语言对话模块（未来可扩展项）.md) (pure conversation / voice, future)
+- [`docs/release/RELEASE-v1.0.0.md`](docs/release/RELEASE-v1.0.0.md) and other historical release notes under `docs/release/`
 
 ## 🤝 Contributing
 

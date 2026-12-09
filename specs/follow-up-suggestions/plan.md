@@ -146,7 +146,7 @@ agent:
    - Checkpoint：SC1（契约）、SC4（越权 404、缺参 400）通过；`mvn -q -o compile -DskipTests` 干净
 3. **T3 前端**：`api/chat.js` + `useFollowUpSuggestions.js` + `useChatStream` 回调 + `FollowUpChips.vue` + `ChatView` 挂载 + 单测
    - Checkpoint：`npm run lint && npm run test && npm run build`；SC6/SC7 手工验证（真实一轮对话 → chips 出现 → 点击只填充 → 再发一轮清空 → 中断那轮不请求）
-4. **T4 文档**：`docs/11-代码地图.md` 对应段落 + `docs/24-V4.0规划文档.md` 施工状态（按 AGENTS.md §5.9，不新建 docs 文件）
+4. **T4 文档**：`docs/03-设计与实现/02-代码地图.md` 对应段落 + `docs/02-版本规划/V4.0-规划.md` 施工状态（按 AGENTS.md §5.9，不新建 docs 文件）
 
 每步人工过一次再进下一步。
 

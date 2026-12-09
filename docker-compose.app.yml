@@ -21,7 +21,7 @@
 # ⚠️ 跨文件不能写 depends_on：compose 只校验**当前合并后的模型**里的服务，
 #    postgres/redis 定义在另一个文件里，`depends_on: postgres` 会直接报
 #    "depends on undefined service postgres"。故此处不声明依赖，
-#    由 docs/18 的启动顺序保证（先 infra 后 app）。
+#    由 docs/05-部署与运维/01-本地运行与部署教程 的启动顺序保证（先 infra 后 app）。
 
 name: dcdr-agent
 

@@ -660,7 +660,7 @@ const editBuffer = ref('')
 // 文件相关
 const selectedFiles = ref([])
 const previewImageUrl = ref(null)
-// 窄屏(≤768px)下侧栏是浮层抽屉: 默认收起, 选中会话后自动收回(见 docs/frontend-optimization.md 第 8 项)
+// 窄屏(≤768px)下侧栏是浮层抽屉: 默认收起, 选中会话后自动收回(见 docs/04-测试与质量/04-前端优化清单.md 第 8 项)
 const isNarrow = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches
 const sidebarCollapsed = ref(isNarrow())
 // 窗口被拖进窄屏时自动收起, 否则展开着的侧栏会直接糊在消息区上;
@@ -852,7 +852,7 @@ async function loadSessions() {
  */
 async function newSession(plan = false, workspaceId = '') {
   // 用途必须显式传: 后端缺省是 chat, 走默认会在「空间」里建出一条对话会话,
-  // 表现为"文件工具突然都没了"(见 docs/24 第 10.2 节)
+  // 表现为"文件工具突然都没了"(见 docs/02-版本规划/V4.0-规划 第 10.2 节)
   const s = await createSession({
     title: plan === true ? '新计划' : (isAgent.value ? '新工作' : 'New Chat'),
     model: props.currentModel,
@@ -1788,7 +1788,7 @@ watch(currentSessionId, (id) => { loadPendingApprovals(id) })
 .context-warning .cw-close svg { width: 13px; height: 13px; }
 .context-warning .cw-close:hover { background: var(--dcdr-bg-subtle); border-radius: 6px; }
 
-/* ---------- 窄屏(≤768px): 侧栏改浮层抽屉(见 docs/frontend-optimization.md 第 8 项) ----------
+/* ---------- 窄屏(≤768px): 侧栏改浮层抽屉(见 docs/04-测试与质量/04-前端优化清单.md 第 8 项) ----------
    1240px 断点已隐藏右侧面板; 这里再处理侧栏与内边距。脚本侧: 窄屏默认收起侧栏, 选中会话后自动收回。 */
 @media (max-width: 768px) {
   .messages { padding: 16px 14px; }

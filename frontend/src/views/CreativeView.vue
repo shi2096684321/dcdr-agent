@@ -963,7 +963,7 @@ onUnmounted(() => { stopVideoPolling() })
 
 <style scoped>
 /* ===== 设计令牌 =====
-   这页早于全站令牌层，自带一套 --surface / --text。现在通用色值直接用全局 --dcdr-*，只剩本页特有的 --cv-* 令牌(见 docs/frontend-optimization.md 第 4 项)，
+   这页早于全站令牌层，自带一套 --surface / --text。现在通用色值直接用全局 --dcdr-*，只剩本页特有的 --cv-* 令牌(见 docs/04-测试与质量/04-前端优化清单.md 第 4 项)，
    两套主题自动跟随 —— 不要再写 `:global(:root[data-theme='light']) .creative-mode`
    那种覆盖块：scoped 样式里那个写法会被错误解析，选择器落不到本页元素上
    （同一个错误之前把 <html> 的 opacity 打成了 0.1，整站发灰）。 */

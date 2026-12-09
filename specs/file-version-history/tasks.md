@@ -21,9 +21,9 @@
   - Files: `api/fileVersions.js`（新）、`components/FileVersionList.vue`（新）、`components/WorkspaceChangePanel.vue`（改）、`utils/fileVersions.test.js`（新）
 
 - [ ] **T4 — 文档同步（项目约定）**
-  - Acceptance: `docs/27-产物管理设计.md` 或对应文档补一句版本历史入口；`docs/11-代码地图.md` 补 `FileVersionService`；`docs/README.md` 索引无需改（文件不改）。
+  - Acceptance: `docs/03-设计与实现/04-产物管理设计.md` 或对应文档补一句版本历史入口；`docs/03-设计与实现/02-代码地图.md` 补 `FileVersionService`；`docs/README.md` 索引无需改（文件不改）。
   - Verify: 人工核对文档引用；`mvn -o compile -DskipTests` 确认无编译错误
-  - Files: `docs/11-代码地图.md`、`docs/27-产物管理设计.md`
+  - Files: `docs/03-设计与实现/02-代码地图.md`、`docs/03-设计与实现/04-产物管理设计.md`
 
 ---
 

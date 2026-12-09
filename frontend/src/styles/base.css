@@ -190,7 +190,7 @@ html.theme-switching * {
 
 /* 毛玻璃降级：系统要求减少透明度，或窄屏（多为移动端 / 低端 GPU）时关掉实时模糊。
    各组件的玻璃底色本身是半透明的，去掉 blur 后仍可读。
-   用 !important 是因为组件 scoped 选择器优先级更高（见 docs/frontend-optimization.md 第 2 项） */
+   用 !important 是因为组件 scoped 选择器优先级更高（见 docs/04-测试与质量/04-前端优化清单.md 第 2 项） */
 @media (prefers-reduced-transparency: reduce), (max-width: 768px) {
   *, *::before, *::after {
     -webkit-backdrop-filter: none !important;

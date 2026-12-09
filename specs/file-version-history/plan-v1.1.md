@@ -48,7 +48,7 @@ GET /files/versions?path=...
 | `workspace/FileVersionService.java` | + `MessageRepository` 注入，关联轮次 |
 | `frontend/src/components/FileVersionList.vue` | 显示轮次摘要 + 撤回按钮 + 确认 + 刷新 |
 | `frontend/src/utils/fileVersions.js` | + `turnLabel(seq, preview)` |
-| `docs/21-工作区与本地文件操作设计.md` | 6.4.9 补一句 V1.1 轮次关联 |
+| `docs/03-设计与实现/03-工作区与本地文件操作设计.md` | 6.4.9 补一句 V1.1 轮次关联 |
 
 **测试（3）**
 | 文件 | 覆盖 |
@@ -101,7 +101,7 @@ for (VersionItem v : versions) {
 2. **T2 前端轮次展示 + 撤回按钮**
    - Checkpoint：`npm run test && npm run build`；SC1.4–1.6
 3. **T3 文档同步**
-   - Checkpoint：`docs/21` 6.4.9 补 V1.1 说明；编译通过
+   - Checkpoint：`docs/03-设计与实现/03-工作区与本地文件操作设计` 6.4.9 补 V1.1 说明；编译通过
 
 每步人工过一次再进入下一步。
 

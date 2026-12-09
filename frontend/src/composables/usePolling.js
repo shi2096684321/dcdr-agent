@@ -7,7 +7,7 @@ import { onActivated, onDeactivated, onMounted, onUnmounted } from 'vue'
  * <p>
  * onActivated / onDeactivated 是为「视图被 KeepAlive 缓存」预留的: 缓存的组件切走时只是
  * deactivated、不会 unmounted, 只在 onUnmounted 里清理的 setInterval 会在后台一直跑。
- * 但当前全项目只有 App.vue 一处 KeepAlive 且只包 ChatView(见 docs/frontend-optimization.md
+ * 但当前全项目只有 App.vue 一处 KeepAlive 且只包 ChatView(见 docs/04-测试与质量/04-前端优化清单.md
  * 第 16 项的更正记录), 使用本 composable 的 4 个视图都不在里面 —— 所以这条分支现在不会触发,
  * 只有将来把它们纳入 KeepAlive 才生效, 不要以为"切走就停了"。
  *

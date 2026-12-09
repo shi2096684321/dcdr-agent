@@ -283,7 +283,7 @@ function renderBubble(text) {
 }
 // 缓存成 computed: 原先模板里直接调 renderBubble(...), 组件任何一次更新(反馈状态、来源展开、
 // 父级重渲染)都会重跑一遍 markdown-it + 高亮。现在只有正文或来源变化才重新解析
-// (见 docs/frontend-optimization.md 第 11 项)
+// (见 docs/04-测试与质量/04-前端优化清单.md 第 11 项)
 const bubbleHtml = computed(() => (displayContent.value ? renderBubble(displayContent.value) : ''))
 
 // ===== 富内容(mermaid 图表 / 数学公式) =====

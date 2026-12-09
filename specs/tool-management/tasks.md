@@ -51,9 +51,9 @@
   - Files: `resources/application.yml`
 
 - [ ] **T9 — 文档收尾**
-  - Acceptance: delta spec 状态标 `implemented`；master spec 的验证记录更新为改动后重跑结果；`docs/11-代码地图.md` 的 tool/ 段落去掉 `ToolScope` 描述中的流式过滤含义（若有）；V4.0 发布说明记录 `ToolPlugin` SPI 破坏性变更与 MCP `streaming-tools` 删除。
+  - Acceptance: delta spec 状态标 `implemented`；master spec 的验证记录更新为改动后重跑结果；`docs/03-设计与实现/02-代码地图.md` 的 tool/ 段落去掉 `ToolScope` 描述中的流式过滤含义（若有）；V4.0 发布说明记录 `ToolPlugin` SPI 破坏性变更与 MCP `streaming-tools` 删除。
   - Verify: 人工核对文档引用；全量定点测试最后一次通过
-  - Files: `specs/tool-management/SPEC-remove-supports-streaming.md`、`specs/tool-management/spec.md`、`docs/11-代码地图.md`、`docs/RELEASE-V4.0.md`（若存在，否则记入 `docs/24-V4.0规划文档.md`）
+  - Files: `specs/tool-management/SPEC-remove-supports-streaming.md`、`specs/tool-management/spec.md`、`docs/03-设计与实现/02-代码地图.md`、`docs/release/RELEASE-v4.0.0.md`（若不存在则记入 `docs/02-版本规划/V4.0-规划.md`）
 
 ---
 

@@ -25,20 +25,20 @@ export const sessions = [
         reasoning: {
           duration: '2.4s',
           steps: [
-            '问题指向发布状态，先定位 docs/24-V4.0规划文档.md 的施工状态总览',
+            '问题指向发布状态，先定位 docs/02-版本规划/V4.0-规划.md 的施工状态总览',
             '区分「已实现」与「已发版」两个口径',
             '按批 1–5 归纳，避免与 V3.4 混淆'
           ]
         },
         tools: [
           { name: '检索知识库', detail: 'kb/工程文档 · top 3', duration: '640ms', state: 'done' },
-          { name: '读取文档', detail: 'docs/24-V4.0规划文档.md', duration: '220ms', state: 'done' },
+          { name: '读取文档', detail: 'docs/02-版本规划/V4.0-规划.md', duration: '220ms', state: 'done' },
           { name: '生成摘要', detail: '结构化输出 · 4 段', duration: '1.1s', state: 'done' }
         ],
         text: 'V4.0 的 26 个施工项（批 1–5）全部实现，但还没有发版。V3.4 是最后一个已发布版本，pom 里的 4.0.0 只是当前坐标。\n\n未发版的部分集中在三处：数据库 schema 的 v4.0 脚本尚未随版本归档、桌面宠物仍是独立子项目、发布说明还没有生成。',
         sources: [
-          { label: '24-V4.0规划文档.md', kind: '知识库' },
-          { label: '11-代码地图.md', kind: '知识库' },
+          { label: 'docs/02-版本规划/V4.0-规划.md', kind: '知识库' },
+          { label: 'docs/03-设计与实现/02-代码地图.md', kind: '知识库' },
           { label: 'RELEASE-V3.4.md', kind: '发布记录' }
         ],
         artifact: {
@@ -131,8 +131,8 @@ export const sessions = [
 ]
 
 export const contextItems = [
-  { id: 'doc', label: 'docs/24-V4.0规划文档.md', kind: '知识库', tone: 'doc' },
-  { id: 'map', label: 'docs/11-代码地图.md', kind: '知识库', tone: 'doc' },
+  { id: 'doc', label: 'docs/02-版本规划/V4.0-规划.md', kind: '知识库', tone: 'doc' },
+  { id: 'map', label: 'docs/03-设计与实现/02-代码地图.md', kind: '知识库', tone: 'doc' },
   { id: 'code', label: 'AgentOrchestrator.java', kind: '代码', tone: 'code' },
   { id: 'session', label: '本会话 2 条消息', kind: '会话', tone: 'session' }
 ]
@@ -154,7 +154,7 @@ export const knowledgeStats = [
 export const knowledgeDocs = [
   {
     id: 'd1',
-    name: '24-V4.0规划文档.md',
+    name: 'docs/02-版本规划/V4.0-规划.md',
     path: 'docs/',
     kb: '工程文档',
     chunks: 86,
@@ -165,7 +165,7 @@ export const knowledgeDocs = [
   },
   {
     id: 'd2',
-    name: '11-代码地图.md',
+    name: 'docs/03-设计与实现/02-代码地图.md',
     path: 'docs/',
     kb: '工程文档',
     chunks: 54,
