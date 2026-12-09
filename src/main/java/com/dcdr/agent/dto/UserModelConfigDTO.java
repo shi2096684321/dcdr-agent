@@ -22,7 +22,11 @@ public class UserModelConfigDTO {
     @Schema(description = "展示名称", example = "我的 DeepSeek")
     private String name;
 
-    @Schema(description = "厂商/类型标识", example = "openai-compatible")
+    /** 模型类型: CHAT(对话) / IMAGE(图片) / VIDEO(视频); 存量请求不带时按 CHAT。 */
+    @Schema(description = "模型类型", allowableValues = {"CHAT", "IMAGE", "VIDEO"}, defaultValue = "CHAT")
+    private String modelType = "CHAT";
+
+    @Schema(description = "厂商/协议标识", example = "openai-compatible")
     private String provider;
 
     @Schema(description = "OpenAI 兼容端点 base-url", example = "https://api.deepseek.com")
@@ -30,6 +34,10 @@ public class UserModelConfigDTO {
 
     @Schema(description = "模型名", example = "deepseek-chat")
     private String model;
+
+    /** 图生视频模型名(仅视频 + wan 协议); 空则沿用 model。 */
+    @Schema(description = "图生视频模型名(仅 wan 视频协议使用)")
+    private String i2vModel;
 
     @Schema(description = "API Key (仅写入时有效, 响应恒为 null)", example = "sk-xxx")
     private String apiKey;

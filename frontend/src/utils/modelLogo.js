@@ -49,6 +49,8 @@ const BY_KEYWORD = [
   ['qwen', 'qwen'],
   ['tongyi', 'qwen'],
   ['dashscope', 'qwen'],
+  // 通义万相没有独立图标，按厂商口径复用通义（与 BY_PROVIDER.wan 一致）
+  ['wan', 'qwen'],
   ['chatglm', 'zai'],
   ['glm', 'zai'],
   ['zhipu', 'zai'],

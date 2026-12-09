@@ -49,10 +49,15 @@ public class WanVideoProvider implements VideoModelProvider {
     private final boolean demo;
 
     public WanVideoProvider(String baseUrl, String apiKey, String model, String name, String modelI2v) {
-        this.webClient = WebClient.builder().baseUrl(baseUrl)
+        this(WebClient.builder().baseUrl(baseUrl)
                 .defaultHeader("Authorization", "Bearer " + apiKey)
                 .defaultHeader("Content-Type", "application/json")
-                .build();
+                .build(), apiKey, model, name, modelI2v);
+    }
+
+    /** 复用外部 WebClient（自定义模型由 WebClientFactory 统一连接池） */
+    public WanVideoProvider(WebClient webClient, String apiKey, String model, String name, String modelI2v) {
+        this.webClient = webClient;
         this.model = model;
         this.modelI2v = (modelI2v != null && !modelI2v.isBlank()) ? modelI2v : model;
         this.name = name != null ? name : "wan-video";

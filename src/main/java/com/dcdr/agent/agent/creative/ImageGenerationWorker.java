@@ -8,6 +8,7 @@ import com.dcdr.agent.dto.ImageRequest;
 import com.dcdr.agent.dto.ImageResponse;
 import com.dcdr.agent.model.provider.ImageModelProvider;
 import com.dcdr.agent.model.registry.ModelRegistry;
+import com.dcdr.agent.service.UserModelService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
@@ -34,6 +35,8 @@ import org.springframework.stereotype.Component;
 public class ImageGenerationWorker {
 
     private final ModelRegistry registry;
+    /** 自定义图片模型(custom: 前缀)按 userId 动态构建 */
+    private final UserModelService userModelService;
     private final ProjectManager projectManager;
     private final ReferImageStorage referImageStorage;
     private final GeneratedImageStorage generatedImageStorage;
@@ -44,14 +47,15 @@ public class ImageGenerationWorker {
      *
      * @param generationId 生成记录 ID (提交阶段已入库, 状态为 pending)
      * @param request      图片生成请求
+     * @param userId       提交人 ID, 解析用户自定义图片模型时校验归属
      */
     @Async("generationExecutor")
-    public void process(String generationId, ImageRequest request) {
+    public void process(String generationId, ImageRequest request, String userId) {
         long start = System.currentTimeMillis();
         GenerationDTO update = new GenerationDTO();
         update.setId(generationId);
         try {
-            ImageModelProvider provider = registry.getImageProvider(request.getModel());
+            ImageModelProvider provider = imageProvider(userId, request.getModel());
             ImageResponse response = provider.generate(request);
 
             List<String> urls = response.getImageUrls();
@@ -79,6 +83,19 @@ public class ImageGenerationWorker {
         }
         update.setDurationMs(System.currentTimeMillis() - start);
         projectManager.updateGeneration(update);
+    }
+
+    /**
+     * 图片 Provider 解析：自定义模型按提交人构建（归属校验在 service 内），内置模型走注册中心。
+     */
+    private ImageModelProvider imageProvider(String userId, String model) {
+        if (!userModelService.isCustomModelName(model)) {
+            return registry.getImageProvider(model);
+        }
+        if (userId == null) {
+            throw new IllegalArgumentException("未登录用户无法使用自定义模型");
+        }
+        return userModelService.resolveImageProvider(userId, model);
     }
 
     /** 为 n>1 的额外图片构建一条生成记录 */

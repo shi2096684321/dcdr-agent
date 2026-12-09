@@ -2,11 +2,33 @@
   <div class="model-card">
     <div class="model-avatar"><img :src="logoUrl" class="avatar-img" alt="DCDR" /></div>
     <div class="model-select-wrap">
-      <el-select :model-value="selectedVideoModel" @update:model-value="$emit('update:selectedVideoModel', $event)" placeholder="选择视频模型" size="default" style="width:100%">
-        <el-option v-for="m in videoModels" :key="m.name" :label="m.label" :value="m.name" />
+      <el-select :model-value="selectedVideoModel" @update:model-value="onModelChange" placeholder="选择视频模型" size="default" style="width:100%">
+        <template #prefix>
+          <span v-if="currentIcon" class="cm-ico trigger-ico" aria-hidden="true" v-html="currentIcon" />
+        </template>
+        <el-option-group label="内置模型">
+          <el-option v-for="m in builtinModels" :key="m.name" :label="m.label" :value="m.name">
+            <span class="cm-opt">
+              <span v-if="iconOf(m)" class="cm-ico" aria-hidden="true" v-html="iconOf(m)" />
+              <span class="cm-label">{{ m.label }}</span>
+              <span v-if="descOf(m)" class="cm-desc" :title="descOf(m)">{{ descOf(m) }}</span>
+            </span>
+          </el-option>
+        </el-option-group>
+        <el-option-group v-if="customModels.length" label="我的自定义模型">
+          <el-option v-for="m in customModels" :key="m.name" :label="m.label" :value="m.name">
+            <span class="cm-opt">
+              <span v-if="iconOf(m)" class="cm-ico" aria-hidden="true" v-html="iconOf(m)" />
+              <span class="cm-label">{{ m.label }}</span>
+              <span v-if="descOf(m)" class="cm-desc" :title="descOf(m)">{{ descOf(m) }}</span>
+            </span>
+          </el-option>
+        </el-option-group>
+        <el-option :value="CUSTOM_NEW" label="＋ 新增自定义视频模型" />
       </el-select>
     </div>
   </div>
+  <UserModelDialog v-model="dialogVisible" default-type="VIDEO" create-on-open @saved="onModelSaved" />
   <div class="section-title">提示词</div>
   <textarea :value="videoPrompt" @input="$emit('update:videoPrompt', $event.target.value)" class="prompt-input" placeholder="描述你想要生成的视频画面..." rows="5"></textarea>
   <div class="section-title">首帧参考图 (可选)</div>
@@ -43,8 +65,12 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import logoUrl from '@/assets/dcdr-logo.png'
+import UserModelDialog from '@/components/UserModelDialog.vue'
+import { useModelIcons } from '@/composables/useModelIcons'
+import { resolveModelBrand } from '@/utils/modelLogo'
+import { creativeModelDesc } from '@/utils/modelMeta'
 
 /**
  * 创作页「视频生成」控制面板（从 CreativeView 拆出，第 5 批）。
@@ -52,7 +78,7 @@ import logoUrl from '@/assets/dcdr-logo.png'
  * <p>能力开关（尾帧 / 反向词 / 种子）由后端 ModelInfo.capabilities 下发，父组件算好传进来 ——
  * 子组件不猜模型能力，只按开关决定显不显示这几项。
  */
-defineProps({
+const props = defineProps({
   videoModels: { type: Array, default: () => [] },
   selectedVideoModel: { type: String, default: '' },
   videoPrompt: { type: String, default: '' },
@@ -74,6 +100,38 @@ const emit = defineEmits([
 
 const videoFileInput = ref(null)
 const videoEndFileInput = ref(null)
+const dialogVisible = ref(false)
+/** 下拉末尾的「新增」哨兵值：不参与模型选择，只用来打开配置弹窗 */
+const CUSTOM_NEW = '__custom_new__'
+
+// 与对话模型下拉同构：内置/自定义分组 + 品牌图标 + 一行说明
+const modelIcons = useModelIcons()
+const isCustom = (m) => typeof m.name === 'string' && m.name.startsWith('custom:')
+const builtinModels = computed(() => (props.videoModels || []).filter((m) => !isCustom(m)))
+const customModels = computed(() => (props.videoModels || []).filter(isCustom))
+const iconOf = (m) => modelIcons.value[resolveModelBrand(m?.name, props.videoModels)] || ''
+const descOf = (m) => creativeModelDesc(m)
+/** 收起状态的触发区也带图标：与下拉项一致，一眼看出当前选的是哪家模型 */
+const currentIcon = computed(() => {
+  const hit = (props.videoModels || []).find((m) => m.name === props.selectedVideoModel)
+  return hit ? iconOf(hit) : ''
+})
+
+function onModelChange(val) {
+  if (val === CUSTOM_NEW) {
+    dialogVisible.value = true
+    return
+  }
+  emit('update:selectedVideoModel', val)
+}
+
+/** 新增成功且类型匹配时直接选中新模型，省去用户再翻一次下拉 */
+function onModelSaved(payload) {
+  if (payload?.id && payload.modelType === 'VIDEO') {
+    emit('update:selectedVideoModel', `custom:${payload.id}`)
+  }
+}
+
 
 function readAsDataUrl(file, key) {
   if (!file) return

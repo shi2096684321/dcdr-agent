@@ -41,8 +41,18 @@ public class UserModelConfigEntity implements OwnedEntity {
     @Column(length = 128)
     private String name;
 
-    /** 厂商名: openai-compatible 等 (信息展示用) */
-    @Schema(description = "厂商/类型标识", example = "openai-compatible")
+    /**
+     * 模型类型: CHAT / IMAGE / VIDEO。
+     * <p>存量数据(null/空)一律按 CHAT 处理, 与 V3.1 只支持对话模型的语义一致。
+     * <p>列可为 NULL 是刻意的: 老库由 {@code ddl-auto=update} 直接加列时, 带 NOT NULL 且无默认值
+     * 会在已有数据上直接失败。建表脚本(v4.0_schema.sql)仍按 NOT NULL DEFAULT 'CHAT' 写入。
+     */
+    @Schema(description = "模型类型", allowableValues = {"CHAT", "IMAGE", "VIDEO"}, example = "CHAT")
+    @Column(name = "model_type", length = 16)
+    private String modelType = "CHAT";
+
+    /** 厂商名/协议: 对话=openai-compatible; 图片=openai; 视频=kling/wan */
+    @Schema(description = "厂商/协议标识", example = "openai-compatible")
     @Column(length = 64)
     private String provider;
 
@@ -55,6 +65,14 @@ public class UserModelConfigEntity implements OwnedEntity {
     @Schema(description = "模型名", example = "gpt-4o")
     @Column(nullable = false, length = 128)
     private String model;
+
+    /**
+     * 图生视频模型名(仅视频模型、wan 协议使用)。
+     * <p>万相 t2v 与 i2v 是两个模型名, 不能靠改字符串推导; 留空时沿用 {@link #model}。
+     */
+    @Schema(description = "图生视频模型名(仅 wan 视频协议使用, 空则沿用 model)")
+    @Column(name = "i2v_model", length = 128)
+    private String i2vModel;
 
     /** AES-GCM 密文 */
     @Schema(description = "apiKey (AES-GCM 密文, 对外不回显)")

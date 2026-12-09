@@ -62,6 +62,14 @@ public class KlingVideoProvider implements VideoModelProvider {
         this.name = name;
     }
 
+    /** 复用外部 WebClient（自定义模型由 WebClientFactory 统一连接池），鉴权沿用默认 Bearer */
+    public KlingVideoProvider(WebClient webClient, String apiKey, String model, String name) {
+        this.demo = apiKey == null || apiKey.isBlank() || apiKey.toLowerCase().contains("demo");
+        this.webClient = webClient;
+        this.model = model;
+        this.name = name;
+    }
+
     @Override public String getName() { return name; }
     @Override public ModelType getType() { return ModelType.VIDEO; }
     @Override public String getLabel() { return model; }

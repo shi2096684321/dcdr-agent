@@ -64,6 +64,44 @@ const CAP_LABEL = {
 }
 
 /**
+ * 创作模式（图片/视频）模型下拉的说明行。
+ *
+ * <p>对话模型的说明走 {@link modelIntro}（厂商 + 能力 + 上下文窗口）；图片/视频没有上下文窗口，
+ * 硬套会得到"未声明上下文窗口"这种噪音。这里只保留两件对选择有用的事：厂商/协议 + 生成能力。
+ *
+ * @param {object} m /api/models 返回的单个模型项
+ * @returns {string} 认不出任何信息时返回空串（模板据此不渲染第二行）
+ */
+export function creativeModelDesc(m) {
+  if (!m) return ''
+  const provider = String(m.provider || '').toLowerCase()
+  // 自定义模型的 provider 恒为 custom，真正有辨识度的是它配置的模型名
+  if (provider === 'custom' || provider === 'openai-compatible') {
+    return ['自定义', m.model].filter(Boolean).join(' · ')
+  }
+  const brand = CREATIVE_PROVIDER_LABEL[provider] || provider
+  const caps = (Array.isArray(m.capabilities) ? m.capabilities : [])
+    .map((c) => CREATIVE_CAP_LABEL[c])
+    .filter(Boolean)
+  return [brand, caps.join('、')].filter(Boolean).join(' · ')
+}
+
+const CREATIVE_PROVIDER_LABEL = {
+  qwen: '通义千问',
+  wan: '通义万相',
+  kuaishou: '可灵',
+  zhipu: '智谱',
+  openai: 'OpenAI'
+}
+
+/** 只翻译创作侧会下发的能力；对话能力（vision / function_calling）不进这个列表 */
+const CREATIVE_CAP_LABEL = {
+  'end-image': '首尾帧',
+  'negative-prompt': '反向提示词',
+  seed: '种子'
+}
+
+/**
  * 模型简介：由厂商 / 能力 / 窗口拼一句。
  *
  * <p>后端 {@code ModelInfo.desc} 字段存在但从未赋值，这里不新增配置项 ——

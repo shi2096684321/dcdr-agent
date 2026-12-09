@@ -29,9 +29,17 @@ public class OpenAiImageProvider implements ImageModelProvider {
     private final String defaultSize;
 
     public OpenAiImageProvider(String baseUrl, String apiKey, String model, String defaultSize, String name) {
-        this.webClient = WebClient.builder().baseUrl(baseUrl)
+        this(WebClient.builder().baseUrl(baseUrl)
                 .defaultHeader("Authorization", "Bearer " + apiKey)
-                .defaultHeader("Content-Type", "application/json").build();
+                .defaultHeader("Content-Type", "application/json").build(), model, defaultSize, name);
+    }
+
+    /**
+     * 复用外部构建的 WebClient（动态的自定义模型必须由 WebClientFactory 提供，
+     * 避免每个用户配置各自建一套连接池）。
+     */
+    public OpenAiImageProvider(WebClient webClient, String model, String defaultSize, String name) {
+        this.webClient = webClient;
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("图片模型未配置: agent.models.image 条目缺少 name");
         }

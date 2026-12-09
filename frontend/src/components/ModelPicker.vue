@@ -1,8 +1,7 @@
 <template>
-  <!-- 模型选择器 + 自定义模型管理(原在顶栏 AppHeader, 现挪到对话输入区)。
-       自带两个弹窗: 下拉末尾的「管理自定义模型」是唯一入口, 所以这个组件必须
-       同时持有下拉和管理入口 —— 拆成两处会出现"下拉在这、弹窗在那"的耦合。
-       行内不再挂思考强度条与编辑图标: 悬停模型名一行会展开详情卡片。 -->
+  <!-- 模型选择器（对话模型下拉）。
+       自定义模型的增删改在 UserModelDialog 中，入口保留下拉末尾 —— 一个入口、两处职责，
+       表单状态不会污染这里的选择逻辑。 -->
   <div class="model-picker" @blur.capture="onRootBlur">
     <!-- fit-input-width=false: 触发区只有 172px, 而模型名常带日期后缀 + 类型徽章,
          下拉面板跟触发器同宽会把选项撑成省略号; 让面板按内容展开 -->
@@ -48,87 +47,19 @@
       </el-option>
     </el-select>
 
-    <!-- 自定义模型管理 -->
-    <el-dialog v-model="umVisible" title="管理自定义模型" width="560px">
-      <div class="um-toolbar">
-        <span class="um-tip">自定义 OpenAI 兼容 LLM（base-url + API Key + 模型名），保存后即可在下拉中选择</span>
-        <el-button type="primary" size="small" @click="openUmCreate">新增</el-button>
-      </div>
-      <div class="um-list" v-loading="umLoading">
-        <div v-for="m in umItems" :key="m.id" class="um-item">
-          <div class="um-info">
-            <span class="um-name">{{ m.name || m.model }}</span>
-            <el-tag size="small" :type="m.enabled ? 'success' : 'info'">{{ m.enabled ? '启用' : '禁用' }}</el-tag>
-            <span class="um-model">{{ m.model }}</span>
-          </div>
-          <div class="um-ops">
-            <el-button size="small" @click="openUmEdit(m)">编辑</el-button>
-            <el-button size="small" type="danger" plain @click="deleteUm(m)">删除</el-button>
-          </div>
-        </div>
-        <div v-if="!umLoading && !umItems.length" class="um-empty">暂无自定义模型，点击「新增」配置一个</div>
-      </div>
-    </el-dialog>
-
-    <!-- 自定义模型新增/编辑表单 -->
-    <el-dialog v-model="umFormVisible" :title="umTitle" width="500px">
-      <el-form label-width="92px">
-        <el-form-item label="选择厂商">
-          <el-select v-model="umPreset" placeholder="内置常见厂商(自动填 endpoint)" clearable filterable style="width: 100%">
-            <el-option v-for="p in PRESETS" :key="p.label" :label="p.label" :value="p.label">
-              <span>{{ p.label }}</span>
-              <span class="um-preset-url">{{ p.baseUrl }}</span>
-            </el-option>
-          </el-select>
-        </el-form-item>
-        <el-form-item label="名称">
-          <el-input v-model="umForm.name" placeholder="如: 我的 DeepSeek" maxlength="64" />
-        </el-form-item>
-        <el-form-item label="Base URL" required>
-          <el-input v-model="umForm.baseUrl" placeholder="https://api.deepseek.com" />
-        </el-form-item>
-        <el-form-item label="API Key" :required="!umForm.id">
-          <el-input v-model="umForm.apiKey" type="password" show-password :placeholder="umForm.id ? '留空则保留原 Key' : 'sk-xxx'" />
-        </el-form-item>
-        <el-form-item label="模型名" required>
-          <el-input v-model="umForm.model" :placeholder="defaultModelPlaceholder" />
-        </el-form-item>
-        <el-form-item label="采样温度">
-          <el-input-number v-model="umForm.temperature" :min="0" :max="2" :step="0.1" />
-        </el-form-item>
-        <el-form-item label="单次输出上限">
-          <el-select v-model="umForm.limitChoice" style="width: 100%">
-            <el-option v-for="o in outputLimitOptions" :key="String(o.value)" :label="o.label" :value="o.value" />
-          </el-select>
-          <div class="um-tip">模型一次最多能写多少。思考型模型的思考与正文<b>共用</b>这份预算，选小了会「想完就没、正文空白」；拿不准就留在「自动」。</div>
-        </el-form-item>
-        <el-form-item label="思考档位">
-          <el-select v-model="umForm.thinkingEfforts" style="width: 100%">
-            <el-option v-for="o in THINKING_EFFORT_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
-          </el-select>
-          <div class="um-tip">决定这个模型在模型列表里能调哪几档（即厂商的 <code>reasoning_effort</code>）。「自动」按 Base URL 识别厂商，识别不出就不可调；明确知道型号支持哪些档位时再手选。</div>
-        </el-form-item>
-        <el-form-item label="启用">
-          <el-switch v-model="umForm.enabled" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="umFormVisible = false">取消</el-button>
-        <el-button type="primary" :loading="umSaving" @click="submitUm">保存</el-button>
-      </template>
-    </el-dialog>
+    <!-- 自定义模型管理拆到独立组件: 这里只保留入口，避免表单状态把模型选择器撑大 -->
+    <UserModelDialog v-model="umVisible" />
   </div>
 </template>
 
 <script setup>
-import { reactive, ref, computed, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ref, computed } from 'vue'
 import { useModelStore } from '@/stores/model'
 import ModelDetailPopover from '@/components/ModelDetailPopover.vue'
+import UserModelDialog from '@/components/UserModelDialog.vue'
 import { useModelIcons } from '@/composables/useModelIcons'
 import { formatWindow } from '@/utils/modelMeta'
 import { resolveModelBrand } from '@/utils/modelLogo'
-import { getUserModels, createUserModel, updateUserModel, deleteUserModel, extractMessage } from '@/api'
 
 const props = defineProps({
   /** 当前选中的模型名 */
@@ -164,19 +95,6 @@ function onDropdownVisible(visible) {
 }
 
 const isCustom = (m) => typeof m.name === 'string' && m.name.startsWith('custom:')
-
-// 内置常见 OpenAI 兼容厂商 (V3.1)
-const PRESETS = [
-  { label: 'DeepSeek', baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' },
-  { label: '通义千问 (DashScope)', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
-  { label: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-plus' },
-  { label: 'Kimi (Moonshot)', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
-  { label: '百度文心 (千帆)', baseUrl: 'https://qianfan.baidubce.com/v2', model: 'ernie-5.1' },
-  { label: '腾讯混元 (TokenHub)', baseUrl: 'https://tokenhub.tencentmaas.com/v1', model: 'hy4' },
-  { label: 'MiniMax', baseUrl: 'https://api.minimax.cn/v1', model: 'MiniMax-M3.1-Flash' },
-  { label: 'Ollama (本地)', baseUrl: 'http://localhost:11434/v1', model: 'llama3' },
-  { label: 'SiliconFlow', baseUrl: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3' }
-]
 
 const modelStore = useModelStore()
 const modelIcons = useModelIcons()
@@ -249,147 +167,12 @@ function onModelChange(val) {
   emit('update:model', val)
 }
 
-// ===== 自定义模型管理 (V3.1) =====
+// ===== 自定义模型管理入口 =====
+// 弹窗与表单都在 UserModelDialog 里；这里只保留"打开"这一个动作
 const umVisible = ref(false)
-const umLoading = ref(false)
-const umItems = ref([])
-const umFormVisible = ref(false)
-const umSaving = ref(false)
-const umPreset = ref('')
-const anyPreset = computed(() => PRESETS.find((p) => p.label === umPreset.value))
-const defaultModelPlaceholder = computed(() => (anyPreset.value ? `如: ${anyPreset.value.model}` : 'deepseek-chat'))
-const umForm = reactive({ id: '', name: '', baseUrl: '', apiKey: '', model: '', temperature: 0.7, limitChoice: 'auto', thinkingEfforts: 'auto', enabled: true })
-// 思考档位声明: 与后端 UserModelConfigDTO.thinkingEfforts 同口径('auto' / 'none' / 逗号分隔档位名)。
-// 做成预设项而不是让用户手填逗号串: 档位名是厂商词表, 写错一个字母就等于没配。
-const THINKING_EFFORT_OPTIONS = [
-  { value: 'auto', label: '自动（按 Base URL 识别厂商）' },
-  { value: 'none', label: '不支持（该模型没有思考档位）' },
-  { value: 'low,medium,high', label: '低 / 中 / 高' },
-  { value: 'low,medium,xhigh', label: '低 / 中 / 极高（Qwen3.8）' },
-  { value: 'low,high,max', label: '低 / 高 / 最大（DeepSeek）' }
-]
-// 单次输出上限(max_tokens): 刻意不让用户填数字 —— 这是"模型的输出能力", 不是业务参数,
-// 而填错的后果(正文空白)与那个数字之间没有任何直观联系。做成档位, 与「总上下文」下拉同构。
-const OUTPUT_LIMITS = [
-  { value: 8192, label: '8K · 日常对话' },
-  { value: 16384, label: '16K · 长回答 / 代码' },
-  { value: 32768, label: '32K · 长文分析' },
-  { value: 65536, label: '64K · 超长输出（部分模型不支持）' }
-]
-// 'auto' = 不传 max_tokens, 由模型自己决定(最不容易报错, 推荐默认);
-// 历史数据里可能存着 2000 这类自由填写的值, 单独抽一项出来显示, 否则下拉框会显示成空白
-const outputLimitOptions = computed(() => {
-  const cur = umForm.limitChoice
-  const auto = { value: 'auto', label: '自动（交给模型决定，推荐）' }
-  if (typeof cur !== 'number' || OUTPUT_LIMITS.some((o) => o.value === cur)) return [auto, ...OUTPUT_LIMITS]
-  return [auto, { value: cur, label: `${cur} · 当前值${cur < 4096 ? '（偏小，建议上调）' : ''}` }, ...OUTPUT_LIMITS]
-})
-const umTitle = computed(() => (umForm.id ? '编辑自定义模型' : '新增自定义模型'))
-
-// 选中内置厂商后自动填 endpoint, 名称留空则带上厂商名
-watch(umPreset, (val) => {
-  const p = PRESETS.find((x) => x.label === val)
-  if (!p) return
-  if (umForm.baseUrl === '' || !umForm.id) umForm.baseUrl = p.baseUrl
-  if (!umForm.name.trim()) umForm.name = p.label
-  if (!umForm.id && !umForm.model.trim()) umForm.model = p.model
-})
-
-function emptyUm() {
-  umForm.id = ''
-  umForm.name = ''
-  umForm.baseUrl = ''
-  umForm.apiKey = ''
-  umForm.model = ''
-  umForm.temperature = 0.7
-  umForm.limitChoice = 'auto'
-  umForm.thinkingEfforts = 'auto'
-  umForm.enabled = true
-}
 
 function openUmDialog() {
   umVisible.value = true
-  loadUm()
-}
-
-async function loadUm() {
-  umLoading.value = true
-  try {
-    umItems.value = await getUserModels()
-  } catch (e) {
-    ElMessage.error(extractMessage(e) || '加载失败')
-  } finally {
-    umLoading.value = false
-  }
-}
-
-function openUmCreate() {
-  umPreset.value = ''
-  emptyUm()
-  umFormVisible.value = true
-}
-
-function openUmEdit(m) {
-  umPreset.value = ''
-  Object.assign(umForm, {
-    id: m.id,
-    name: m.name,
-    baseUrl: m.baseUrl,
-    apiKey: '',
-    model: m.model,
-    temperature: m.temperature,
-    limitChoice: m.maxTokens ?? 'auto',
-    // 存量数据没有该字段(null=自动), 回填成 'auto' 才不会出现空白下拉
-    thinkingEfforts: m.thinkingEfforts || 'auto',
-    enabled: m.enabled
-  })
-  umFormVisible.value = true
-}
-
-async function submitUm() {
-  if (!umForm.baseUrl.trim()) return ElMessage.warning('请填写 Base URL')
-  if (!umForm.model.trim()) return ElMessage.warning('请填写模型名')
-  if (!umForm.id && !umForm.apiKey.trim()) return ElMessage.warning('请填写 API Key')
-  umSaving.value = true
-  try {
-    const payload = {
-      name: umForm.name.trim() || umForm.model.trim(),
-      provider: 'openai-compatible',
-      baseUrl: umForm.baseUrl.trim(),
-      apiKey: umForm.apiKey.trim(),
-      model: umForm.model.trim(),
-      temperature: umForm.temperature,
-      maxTokens: umForm.limitChoice === 'auto' ? null : umForm.limitChoice,
-      thinkingEfforts: umForm.thinkingEfforts,
-      enabled: umForm.enabled
-    }
-    if (umForm.id) await updateUserModel(umForm.id, payload)
-    else await createUserModel(payload)
-    ElMessage.success('保存成功')
-    umFormVisible.value = false
-    loadUm()
-    // 刷新模型下拉
-    modelStore.loadModels(true).catch(() => {})
-  } catch (e) {
-    ElMessage.error(extractMessage(e) || '保存失败')
-  } finally {
-    umSaving.value = false
-  }
-}
-
-function deleteUm(m) {
-  ElMessageBox.confirm(`确定删除模型「${m.name || m.model}」?`, '提示', { type: 'warning' })
-    .then(async () => {
-      try {
-        await deleteUserModel(m.id)
-        ElMessage.success('已删除')
-        loadUm()
-        modelStore.loadModels(true).catch(() => {})
-      } catch (e) {
-        ElMessage.error(extractMessage(e) || '删除失败')
-      }
-    })
-    .catch(() => {})
 }
 </script>
 
@@ -517,79 +300,5 @@ function deleteUm(m) {
 /* 触发区前缀槽里的图标: Element Plus 已给 .el-select__prefix 留了间距, 这里只补一点 */
 .trigger-logo {
   margin-right: 2px;
-}
-
-/* ---------- 自定义模型管理对话框 ---------- */
-.um-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.um-tip {
-  color: var(--dcdr-text-2);
-  font-size: var(--dcdr-fs-sm);
-  flex: 1;
-}
-
-.um-list {
-  max-height: 420px;
-  overflow-y: auto;
-}
-
-.um-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--dcdr-border);
-}
-
-.um-item:last-child {
-  border-bottom: none;
-}
-
-.um-info {
-  flex: 1;
-}
-
-.um-name {
-  font-weight: 500;
-  font-size: var(--dcdr-fs-sm);
-  margin-right: 8px;
-}
-
-.um-model {
-  color: var(--dcdr-text-3);
-  font-size: var(--dcdr-fs-xs);
-  font-family: var(--dcdr-font-mono);
-}
-
-.um-ops {
-  display: flex;
-  gap: 4px;
-}
-
-.um-empty {
-  text-align: center;
-  padding: 40px 0;
-  color: var(--dcdr-text-3);
-}
-
-.um-preset-url {
-  float: right;
-  color: var(--dcdr-text-3);
-  font-size: var(--dcdr-fs-xs);
-  margin-left: 16px;
-}
-
-/* 表单内的说明文字: 比 placeholder 更"该被读到"的告警(如输出上限过小的后果)。
-   注意 .um-tip 在工具栏与表单里都用到, 后者靠这条覆盖字号与上边距 —— 两条都要保留 */
-.um-tip {
-  color: var(--dcdr-text-3);
-  font-size: var(--dcdr-fs-xs);
-  line-height: 1.5;
-  margin-top: 4px;
 }
 </style>

@@ -81,3 +81,17 @@
   border-color: transparent; box-shadow: 0 0 12px rgba(52, 211, 153, 0.4);
 }
 .switch input:checked + .slider:before { transform: translateX(18px); background: var(--dcdr-surface); }
+
+/* ===== 模型下拉行: 品牌图标 + 名称 + 一行说明 =====
+   与对话模型下拉同构：图标认厂商，说明给出协议/生成能力。
+   说明靠右并省略，选项行高保持 34px 不变（两行会把 el-option 撑破）。 */
+.cm-opt { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
+.cm-ico { display: inline-flex; flex: none; width: 16px; height: 16px; }
+.trigger-ico { margin-right: 2px; }
+.cm-ico :deep(svg) { display: block; width: 100%; height: 100%; }
+.cm-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-desc {
+  flex: none; max-width: 55%; margin-left: auto; overflow: hidden;
+  color: var(--dcdr-text-3); font-size: var(--dcdr-fs-2xs);
+  text-overflow: ellipsis; white-space: nowrap;
+}

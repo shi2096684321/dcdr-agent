@@ -6,6 +6,7 @@ import com.dcdr.agent.dto.GenerationDTO;
 import com.dcdr.agent.dto.VideoRequest;
 import com.dcdr.agent.model.provider.VideoModelProvider;
 import com.dcdr.agent.model.registry.ModelRegistry;
+import com.dcdr.agent.service.UserModelService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +30,8 @@ public class VideoGenerationWorker {
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     private final ModelRegistry registry;
+    /** 自定义视频模型(custom: 前缀)按 userId 动态构建 */
+    private final UserModelService userModelService;
     private final ProjectManager projectManager;
     private final GeneratedVideoStorage generatedVideoStorage;
 
@@ -37,9 +40,10 @@ public class VideoGenerationWorker {
      *
      * @param generationId 生成记录 ID(提交阶段已入库, 状态为 pending)
      * @param request      视频生成请求
+     * @param userId       提交人 ID, 解析用户自定义视频模型时校验归属
      */
     @Async("videoExecutor")
-    public void process(String generationId, VideoRequest request) {
+    public void process(String generationId, VideoRequest request, String userId) {
         long start = System.currentTimeMillis();
         GenerationDTO update = new GenerationDTO();
         update.setId(generationId);
@@ -50,7 +54,7 @@ public class VideoGenerationWorker {
         update.setStartedAt(System.currentTimeMillis());
         projectManager.updateGeneration(update);
         try {
-            VideoModelProvider provider = registry.getVideoProvider(request.getModel());
+            VideoModelProvider provider = videoProvider(userId, request.getModel());
             GenerationDTO result = provider.generate(request);
 
             // 下载视频落盘到本地, 转为长期可访问的内网 URL(避免厂商临时链接过期)
@@ -71,6 +75,17 @@ public class VideoGenerationWorker {
         }
         update.setDurationMs(System.currentTimeMillis() - start);
         projectManager.updateGeneration(update);
+    }
+
+    /** 视频 Provider 解析：自定义模型按提交人构建，内置模型走注册中心 */
+    private VideoModelProvider videoProvider(String userId, String model) {
+        if (!userModelService.isCustomModelName(model)) {
+            return registry.getVideoProvider(model);
+        }
+        if (userId == null) {
+            throw new IllegalArgumentException("未登录用户无法使用自定义模型");
+        }
+        return userModelService.resolveVideoProvider(userId, model);
     }
 
     /** 序列化视频生成参数, 便于详情回显与套用(首帧/尾帧仅记录是否使用, 不存 base64) */

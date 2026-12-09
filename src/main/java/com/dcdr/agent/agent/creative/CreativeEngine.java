@@ -2,12 +2,14 @@ package com.dcdr.agent.agent.creative;
 
 import com.dcdr.agent.agent.session.ProjectManager;
 import com.dcdr.agent.agent.prompt.SystemPromptResolver;
+import com.dcdr.agent.common.exception.BusinessException;
 import com.dcdr.agent.common.util.ReferImageStorage;
 import com.dcdr.agent.dto.GenerationDTO;
 import com.dcdr.agent.dto.ImageRequest;
 import com.dcdr.agent.dto.VideoRequest;
 import com.dcdr.agent.model.provider.VideoModelProvider;
 import com.dcdr.agent.model.registry.ModelRegistry;
+import com.dcdr.agent.service.UserModelService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -33,13 +35,16 @@ public class CreativeEngine {
     private final ReferImageStorage referImageStorage;
     private final ObjectMapper objectMapper;
     private final SystemPromptResolver systemPromptResolver;
+    /** 创作链路也要认用户自定义的图片/视频模型(custom: 前缀) */
+    private final UserModelService userModelService;
 
     public CreativeEngine(ModelRegistry registry, ProjectManager projectManager,
                           ImageGenerationWorker imageGenerationWorker,
                           VideoGenerationWorker videoGenerationWorker,
                           ReferImageStorage referImageStorage,
                           ObjectMapper objectMapper,
-                          SystemPromptResolver systemPromptResolver) {
+                          SystemPromptResolver systemPromptResolver,
+                          UserModelService userModelService) {
         this.registry = registry;
         this.projectManager = projectManager;
         this.imageGenerationWorker = imageGenerationWorker;
@@ -47,6 +52,7 @@ public class CreativeEngine {
         this.referImageStorage = referImageStorage;
         this.objectMapper = objectMapper;
         this.systemPromptResolver = systemPromptResolver;
+        this.userModelService = userModelService;
     }
 
     /**
@@ -65,6 +71,12 @@ public class CreativeEngine {
         // 分层 system prompt(文生图 / 图生图场景): 作为前置增强拼到用户 prompt 前。
         // 图像模型协议不支持 system 消息, 故以"质量/风格约束前缀"形式注入。
         boolean isImageToImage = request.getReferImage() != null && !request.getReferImage().isBlank();
+        // 自定义图片模型只接入了文生图(/images/generations); 参考图会被 Provider 忽略,
+        // 用户以为"按这张图改"却拿到一张全新图。这里显式拒绝, 比静默丢弃参考图可诊断。
+        if (isImageToImage && userModelService.isCustomModelName(request.getModel())) {
+            throw new BusinessException(400, "自定义图片模型暂不支持图生图(参考图), 请改用内置图生图模型",
+                    "CUSTOM_IMAGE_I2I_UNSUPPORTED");
+        }
         String scenePrompt = isImageToImage
                 ? systemPromptResolver.resolveImageToImage()
                 : systemPromptResolver.resolveTextToImage();
@@ -88,7 +100,7 @@ public class CreativeEngine {
             GenerationDTO record = createPendingRecord(single, projectId, referImageUrl, paramsJson);
             projectManager.addGeneration(projectId, record);
             // 后台异步执行(各自独立线程), 不阻塞当前请求线程
-            imageGenerationWorker.process(record.getId(), single);
+            imageGenerationWorker.process(record.getId(), single, userId);
             records.add(record);
         }
 
@@ -143,7 +155,7 @@ public class CreativeEngine {
             throw new IllegalArgumentException("提示词不能为空");
         }
 
-        VideoModelProvider provider = registry.getVideoProvider(request.getModel());
+        VideoModelProvider provider = videoProvider(userId, request.getModel());
         GenerationDTO result = provider.generate(request);
 
         long duration = System.currentTimeMillis() - start;
@@ -196,7 +208,7 @@ public class CreativeEngine {
 
         projectManager.addGeneration(projectId, record);
         // 后台异步执行, 不阻塞当前请求线程
-        videoGenerationWorker.process(record.getId(), request);
+        videoGenerationWorker.process(record.getId(), request, userId);
 
         log.info("视频生成任务已提交, id={}, 状态=pending", record.getId());
         return record;
@@ -221,6 +233,20 @@ public class CreativeEngine {
 
     private int calculateCredits(String prompt) {
         return Math.max(1, (int) Math.ceil((prompt.length() * 1.0) / 50));
+    }
+
+    /**
+     * 视频 Provider 解析：自定义模型（custom: 前缀）必须按所属用户构建，
+     * 内置模型仍走注册中心 —— 两者不能混在一个 Map 里，用户模型是按请求动态生成的。
+     */
+    private VideoModelProvider videoProvider(String userId, String model) {
+        if (!userModelService.isCustomModelName(model)) {
+            return registry.getVideoProvider(model);
+        }
+        if (userId == null) {
+            throw new IllegalArgumentException("未登录用户无法使用自定义模型");
+        }
+        return userModelService.resolveVideoProvider(userId, model);
     }
 
     /** 将提交给模型的扩展参数序列化进 paramsJson, 便于后续回显与审计 */

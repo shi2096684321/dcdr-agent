@@ -154,6 +154,22 @@ const commandOpen = ref(false)
 const imageModels = computed(() => modelStore.imageModels)
 const videoModels = computed(() => modelStore.videoModels)
 
+/**
+ * 对话 / 空间与创作共用 currentModel，但创作页选模型时会把 currentModel 改成图片/视频模型。
+ * 切回对话若直接沿用，输入框会显示图片模型名（或 custom:xxx），发送也会带错模型。
+ * 这里记住最近一次选过的对话模型，切回对话/空间时换回来；都没有则回到默认对话模型。
+ */
+const lastChatModel = ref('')
+const isChatModel = (name) => (modelStore.chatModels || []).some((m) => m.name === name)
+watch(currentModel, (v) => {
+  if (isChatModel(v)) lastChatModel.value = v
+})
+watch(mode, (m) => {
+  if (m !== 'chat' && m !== 'space') return
+  if (isChatModel(currentModel.value)) return
+  currentModel.value = lastChatModel.value || modelStore.defaultChatModelName()
+})
+
 async function loadModels() {
   try {
     await modelStore.loadModels()

@@ -160,6 +160,18 @@ ALTER TABLE user_model_configs ADD COLUMN IF NOT EXISTS thinking_efforts VARCHAR
 COMMENT ON COLUMN user_model_configs.thinking_efforts IS '思考档位声明: NULL=按端点自动, none=不支持, 其余为逗号分隔档位名';
 
 -- =============================================================================
+-- 用户自定义模型类型 (V4.0)
+--   CHAT  = 对话模型(OpenAI 兼容 /chat/completions), 存量数据的默认值
+--   IMAGE = 图片模型(OpenAI 兼容 /images/generations)
+--   VIDEO = 视频模型(kling / wan 协议, 见 provider 列)
+-- i2v_model 仅 VIDEO + wan 有意义: 万相 t2v/i2v 是两个模型名, 不能靠改字符串推导; 空则沿用 model。
+-- =============================================================================
+ALTER TABLE user_model_configs ADD COLUMN IF NOT EXISTS model_type VARCHAR(16) NOT NULL DEFAULT 'CHAT';
+COMMENT ON COLUMN user_model_configs.model_type IS '模型类型: CHAT=对话, IMAGE=图片, VIDEO=视频';
+ALTER TABLE user_model_configs ADD COLUMN IF NOT EXISTS i2v_model VARCHAR(128);
+COMMENT ON COLUMN user_model_configs.i2v_model IS '图生视频模型名(仅 wan 视频协议, 空则沿用 model)';
+
+-- =============================================================================
 -- 知识库默认向量化模型对齐 (V4.0)
 -- 建表脚本(v2.0)里的默认值曾是 text-embedding-v3, 但 v3 不支持 1536 维,
 -- 与 document_chunks.embedding VECTOR(1536) 及 application.yml 的 text-embedding-v4 冲突。
