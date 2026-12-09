@@ -41,7 +41,6 @@ const STREAM_RENDER_INTERVAL = 80
  * @param {() => void} ctx.scrollBottom 贴底才跟随滚动
  * @param {() => void} ctx.loadTodos 刷新任务清单
  * @param {() => void} ctx.loadSessions 刷新会话列表
- * @param {(id: string) => void} ctx.loadSummary 刷新历史摘要
  * @param {(id?: string) => void} ctx.loadPendingApprovals 刷新挂起中的审批
  */
 export function useChatStream(ctx) {
@@ -643,8 +642,6 @@ export function useChatStream(ctx) {
         // 模型这一轮可能刚改过文件 / 刚跑过命令, 两个面板的计数要跟着走,
         // 否则用户得手动点开面板才看到(命令输出尤其: 数字不变会让人以为没留存)
         ctx.refreshPanels()
-        // 压缩发生在准备阶段: 这一轮结束后摘要可能刚生成/刚更新, 面板要跟上
-        if (ctx.currentSessionId.value) ctx.loadSummary(ctx.currentSessionId.value)
         // 将后端 seq 回写到本地消息, 以支持编辑/重试时按 seq 截断历史(同样仅在归属会话当前展示时)
         if (stillOnOwnerSession && ctx.currentSessionId.value) {
           getMessages(ctx.currentSessionId.value)

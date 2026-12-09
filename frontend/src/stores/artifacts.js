@@ -148,12 +148,16 @@ export const useArtifactStore = defineStore('artifacts', () => {
       const rest = tabs.value
       activeId.value = rest[Math.min(pos, rest.length - 1)] || null
     }
+    // 最后一个 tab 关掉后面板没有可预览的内容，直接收起而不是留一张空预览
+    if (!tabs.value.length) open.value = false
   }
 
   function closeAll() {
     // 只关当前会话的：别的会话的 tab 还在那儿开着，关掉等于替用户做主
     allTabs.value = allTabs.value.filter((t) => t.sessionId !== sessionId.value)
     activeId.value = null
+    // 全部关闭 = 当前会话已经没有 tab，面板一起收起
+    if (!tabs.value.length) open.value = false
   }
 
   function showPanel() {

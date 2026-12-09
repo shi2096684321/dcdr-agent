@@ -3,7 +3,7 @@
     <!-- 不设闸门的话，一张 200MB 的 PDF 会整块进内存再转 blob。文本预览后面有后端的
          2MB 限制挡着，二进制走 /download 是一路放行的，得在这边自己拦 -->
     <div v-if="tooLarge" class="am-state">
-      <p>文件较大（{{ sizeText }}），不适合内联预览。<br />请下载后用本机应用打开。</p>
+      <p>文件较大（{{ sizeText }}），不适合内联预览。<br />可用上方「新窗口打开」查看。</p>
     </div>
 
     <div v-else-if="loading" class="am-state">读取中…</div>

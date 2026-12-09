@@ -14,16 +14,15 @@
       <span v-if="activeCount" class="ap-trigger-count">{{ activeCount }}</span>
     </button>
 
-    <div v-if="store.open" class="ap-mask" @click.self="store.open = false">
+    <div v-if="store.open" class="ap-mask" :class="{ docked: dockOpen }" @click.self="store.open = false">
+      <ArtifactDockResizer
+        v-if="dockOpen"
+        :width="dockWidth"
+        :min="dockMin"
+        :max="dockMax"
+        @resize="setDockWidth"
+      />
       <aside ref="panelEl" class="ap-panel" tabindex="-1">
-        <header class="ap-head">
-          <div>
-            <h3>{{ store.mode === 'list' ? '本会话的产出' : '产物预览' }}</h3>
-            <p class="ap-sub">{{ headSub }}</p>
-          </div>
-          <button class="ap-x" title="关闭" aria-label="关闭" @click="store.open = false">×</button>
-        </header>
-
         <!-- 完整清单 -->
         <ArtifactList
           v-if="store.mode === 'list'"
@@ -47,7 +46,7 @@
           />
 
           <div v-if="store.activeItem" class="ap-toolbar">
-            <span class="ap-path" :title="store.activeItem.path">{{ store.activeItem.path }}</span>
+            <span v-if="showActivePath" class="ap-path" :title="store.activeItem.path">{{ store.activeItem.path }}</span>
             <div v-if="canDiff" class="ap-seg">
               <button type="button" :class="{ on: store.contentView === 'diff' }" @click="store.contentView = 'diff'">改动</button>
               <button
@@ -59,18 +58,31 @@
             </div>
             <span v-if="store.isReverted(store.activeItem.id)" class="ap-reverted">这次改动已撤销</span>
             <span class="ap-grow"></span>
-            <!-- 已删除的文件点下载必然 404，置灰比弹「下载失败」诚实 -->
+            <!-- 已删除的文件既没有字节也没有目录，两个动作都置灰 -->
             <button
               class="ap-icon"
               type="button"
-              :title="store.activeItem.changeType === 'deleted' ? '文件已删除，无法下载' : '下载原文件'"
-              aria-label="下载"
+              :title="openHint"
+              aria-label="在新窗口打开"
               :disabled="store.activeItem.changeType === 'deleted'"
-              @click="download"
+              @click="openInNewWindow"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
                    stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 4v11" /><path d="M8 11l4 4 4-4" /><path d="M5 19h14" />
+                <path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 13v6H5V6h6" />
+              </svg>
+            </button>
+            <button
+              class="ap-icon"
+              type="button"
+              :title="store.activeItem.changeType === 'deleted' ? '文件已删除，没有所在文件夹' : '打开文件所在文件夹'"
+              aria-label="打开文件所在文件夹"
+              :disabled="store.activeItem.changeType === 'deleted'"
+              @click="revealInFolder"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+                   stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3.6 7.4C3.6 6.2 4.6 5.2 5.8 5.2H9.4L11.2 7.2H18.2C19.4 7.2 20.4 8.2 20.4 9.4V17.4C20.4 18.6 19.4 19.6 18.2 19.6H5.8C4.6 19.6 3.6 18.6 3.6 17.4V7.4Z" />
               </svg>
             </button>
           </div>
@@ -84,7 +96,6 @@
               :diff-mode="store.diffMode"
               @update:content-view="store.contentView = $event"
               @update:diff-mode="store.diffMode = $event"
-              @download="downloadItem"
             />
             <div v-else class="ap-empty">
               <p>还没有打开任何产物。</p>
@@ -99,12 +110,14 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
 import ArtifactList from '@/components/ArtifactList.vue'
 import ArtifactPreview from '@/components/ArtifactPreview.vue'
 import ArtifactTabs from '@/components/ArtifactTabs.vue'
+import ArtifactDockResizer from '@/components/ArtifactDockResizer.vue'
 import { useArtifactStore } from '@/stores/artifacts'
-import { extractMessage } from '@/api/http'
+import { useArtifactDock } from '@/composables/useArtifactDock'
+import { useArtifactFileActions } from '@/composables/useArtifactFileActions'
+import { kindOf, mimeOf } from '@/utils/artifact'
 
 const props = defineProps({
   sessionId: { type: String, default: '' }
@@ -112,25 +125,37 @@ const props = defineProps({
 
 const store = useArtifactStore()
 const panelEl = ref(null)
+const {
+  dockOpen,
+  width: dockWidth,
+  minWidth: dockMin,
+  maxWidth: dockMax,
+  setWidth: setDockWidth
+} = useArtifactDock(computed(() => store.open))
 
 const activeCount = computed(() => store.currentItems.filter((a) => a.active).length)
-
-const headSub = computed(() => {
-  const all = store.currentItems
-  // 读失败时要说失败：此时清单是空的，说"还没有产出物"是撒谎
-  if (store.error) return `读取失败：${store.error}`
-  if (store.loading) return '读取中…'
-  if (!all.length) return '还没有产出物。模型新建或改动文件后会出现在这里。'
-  const c = { added: 0, modified: 0, deleted: 0 }
-  for (const a of all) c[a.changeType] = (c[a.changeType] || 0) + 1
-  return [c.added && `${c.added} 新增`, c.modified && `${c.modified} 改动`, c.deleted && `${c.deleted} 删除`]
-    .filter(Boolean)
-    .join(' · ')
-})
 
 const canDiff = computed(
   () => !!store.activeItem && store.activeItem.changeType !== 'added' && !store.activeItem.binary
 )
+
+/** tab 已经显示文件名；路径没有目录信息时不再重复一遍 */
+const showActivePath = computed(() => {
+  const path = store.activeItem?.path || ''
+  return path.includes('/') || path.includes('\\')
+})
+
+/**
+ * 没有可渲染 MIME 的类型（Office / 压缩包 / 音视频）点了不会开窗口，而是直接下载，
+ * tooltip 先说清楚，免得用户以为按钮坏了。
+ */
+const openHint = computed(() => {
+  const item = store.activeItem
+  if (!item) return '在新窗口打开'
+  if (item.changeType === 'deleted') return '文件已删除，无法打开'
+  if (kindOf(item.path) === 'html' || mimeOf(item.path)) return '在新窗口打开'
+  return '浏览器无法预览该格式，将直接下载'
+})
 
 function toggle() {
   if (store.open) {
@@ -153,17 +178,12 @@ function onKeydown(e) {
   }
 }
 
-async function downloadItem(item) {
-  try {
-    await store.download(item)
-  } catch (e) {
-    ElMessage.error(extractMessage(e) || '下载失败')
-  }
-}
-
-function download() {
-  if (store.activeItem) downloadItem(store.activeItem)
-}
+const { openInNewWindow, revealInFolder } = useArtifactFileActions(() => {
+  const item = store.activeItem
+  if (!item || item.changeType === 'deleted') return null
+  const { workspaceId, path } = store.locate(item.id)
+  return workspaceId ? { item, workspaceId, path } : null
+})
 
 // 会话切换时对齐 store（面板常驻在输入框上方，切会话不会重新挂载）
 watch(() => props.sessionId, (id) => store.setSession(id || ''), { immediate: true })
@@ -176,7 +196,8 @@ watch(
       return
     }
     document.addEventListener('keydown', onKeydown)
-    // 焦点进面板：纯键盘用户不打这一枪，Tab 得先穿过整页才够得着抽屉
+    // 停靠模式下不抢焦点：用户还要接着在对话里输入；遮罩模式才把焦点移进抽屉
+    if (dockOpen.value) return
     await nextTick()
     panelEl.value?.focus()
   }
@@ -249,33 +270,6 @@ defineExpose({
 /* 打开时把焦点移进抽屉（键盘可达性），但这圈 outline 只会在面板边缘画一整圈，
    对"我进来了"没有提示作用，等于噪音 */
 .ap-panel:focus { outline: none; }
-
-.ap-head {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px 16px 12px;
-  border-bottom: 1px solid var(--dcdr-border);
-}
-
-.ap-head h3 { margin: 0; font-size: var(--dcdr-fs-lg); font-weight: 600; line-height: 1.3; }
-.ap-sub { margin: 2px 0 0; font-size: var(--dcdr-fs-xs); color: var(--dcdr-text-3); }
-
-.ap-x {
-  margin-left: auto;
-  width: 26px;
-  height: 26px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--dcdr-text-2);
-  font-size: var(--dcdr-fs-xl);
-  line-height: 1;
-  cursor: pointer;
-}
-
-.ap-x:hover { background: var(--dcdr-hover); color: var(--dcdr-text-1); }
 
 .ap-toolbar {
   flex: 0 0 auto;

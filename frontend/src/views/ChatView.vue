@@ -64,19 +64,6 @@
         </div>
         <div class="chead-acts">
           <span class="chead-model">{{ chatModelLabel }}</span>
-          <button
-            class="chead-icon chead-panel"
-            type="button"
-            :aria-label="panelOpen ? '收起上下文' : '展开上下文'"
-            :aria-pressed="panelOpen"
-            :title="panelOpen ? '收起上下文' : '展开上下文'"
-            @click="panelOpen = !panelOpen"
-          >
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <rect x="3.6" y="4.4" width="16.8" height="15.2" rx="2.4" stroke="currentColor" stroke-width="1.7" />
-              <path d="M14.6 4.6v14.8" stroke="currentColor" stroke-width="1.7" />
-            </svg>
-          </button>
           <el-dropdown trigger="click" @command="onSessionCommand">
             <button class="chead-icon chead-more" type="button" aria-label="更多会话操作" title="更多">
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -418,39 +405,10 @@
       />
     </div>
 
-    <!-- 右侧上下文面板(第 15 项从本组件拆出): 只呈现真实状态，不放占位内容。
-         「工具 / 链路追踪」需要接 ToolRegistry 与 trace 数据，属下一阶段（B），不做假 tab。
-         状态全部留在本组件，子组件只负责画 + 抛事件。 -->
-    <ChatContextPanel
-      v-model:open="panelOpen"
-      :model-label="chatModelLabel"
-      :web-search="webSearch"
-      :thinking-enabled="thinkingEnabled"
-      :thinking-effort="thinkingEffort"
-      :turns="turns"
-      :agent-name="currentAgentName"
-      :kb-ids="selectedKbIds"
-      :kb-names="selectedKbNames"
-      :skill-names="selectedSkillNames"
-      :summary-view="summaryView"
-      :summary-snippet="summarySnippet"
-      :context-usage="contextUsage"
-      :session-id="currentSessionId || ''"
-      @edit-summary="openSummaryEditor"
-      @clear-summary="onClearSummary"
-      @open-compactions="openCompactions"
-    />
-
-    <!-- 页面级弹窗组(第 1 批拆出): 摘要编辑 / 压缩记录 / 图片预览 / 代码预览。
-         共同点是与消息区无耦合, 打开它们的动作都在消息区之外 -->
+    <!-- 页面级弹窗组: 图片预览 / 代码预览; 与消息区无耦合 -->
     <ChatDialogs
-      ref="dialogsRef"
       v-model:image-url="previewImageUrl"
       v-model:code-preview="codePreview"
-      :session-id="currentSessionId"
-      :summary-text="summaryView?.text || ''"
-      @summary-updated="onSummaryUpdated"
-      @summary-cleared="onSummaryCleared"
     />
   </div>
 </template>
@@ -461,7 +419,6 @@ import {
   getSessions, createSession, getMessages, deleteMessages,
   setSessionKnowledgeBases, renameSession, deleteSession, buildExportUrl,
   getKnowledgeBases, getAgents, getSkills, rewindSession, undoOperation,
-  getSessionSummary,
   getInterjectCapability,
   extractMessage
 } from '@/api'
@@ -470,7 +427,6 @@ import logoUrl from '@/assets/dcdr-logo.png'
 import ChatSessionSidebar from '@/components/ChatSessionSidebar.vue'
 import ChatDialogs from '@/components/ChatDialogs.vue'
 import MessageBubble from '@/components/MessageBubble.vue'
-import ChatContextPanel from '@/components/ChatContextPanel.vue'
 import ChatInputBox from '@/components/ChatInputBox.vue'
 import FollowUpChips from '@/components/FollowUpChips.vue'
 import ArtifactSlot from '@/components/ArtifactSlot.vue'
@@ -515,8 +471,6 @@ function onStreamClick(e) {
   const img = e.target instanceof Element ? e.target.closest('.msg-bubble img') : null
   if (img) previewImage(img.src)
 }
-/** 页面级弹窗组(摘要 / 压缩记录 / 两张预览)的句柄: 打开动作来自右侧面板与消息区 */
-const dialogsRef = ref(null)
 const props = defineProps({
   currentModel: String,
   webSearch: { type: Boolean, default: false },
@@ -699,25 +653,6 @@ const sessionTotalTokens = computed(() =>
     (sum, m) => sum + (m.role === 'assistant' && m.tokenUsage != null ? Number(m.tokenUsage) || 0 : 0),
     0))
 
-// ===== 历史摘要 (V3.4) =====
-/** 当前会话的压缩摘要(available=false 表示还没压缩过)。弹窗本体在 ChatDialogs, 这里留视图给右侧面板 */
-const summaryView = ref(null)
-/** 卡片里只露前 120 字: 摘要动辄上千字, 全铺开会把右侧面板顶满 */
-const summarySnippet = computed(() => {
-  const t = summaryView.value?.text || ''
-  return t.length > 120 ? t.slice(0, 120) + '…' : t
-})
-
-/**
- * 摘要 / 压缩记录的打开动作由右侧面板发起, 弹窗内部状态在 ChatDialogs ——
- * 这里只做转发, 免得父组件为了两个动作去持有整套弹窗状态。
- */
-function openSummaryEditor() { dialogsRef.value?.openSummaryEditor() }
-function openCompactions() { dialogsRef.value?.openCompactions() }
-function onClearSummary() { dialogsRef.value?.onClearSummary() }
-function onSummaryUpdated(view) { summaryView.value = view }
-function onSummaryCleared() { loadSummary(currentSessionId.value) }
-
 // 消息编辑/重试
 const editingSeq = ref(null)
 const editBuffer = ref('')
@@ -815,12 +750,7 @@ const agents = ref([])
 const selectedAgentId = ref('')
 const agentLoading = ref(false)
 
-/* 全部读真实状态；≤1240px 转右抽屉，默认收起避免一进对话就被遮罩盖住 */
-const panelOpen = ref(!window.matchMedia('(max-width: 1240px)').matches)
 const currentAgentName = computed(() => agents.value.find((a) => a.id === selectedAgentId.value)?.name || '')
-const selectedKbNames = computed(() =>
-  selectableKnowledgeBases.value.filter((k) => selectedKbIds.value.includes(k.id)).map((k) => k.name)
-)
 
 async function loadAgents() {
   agentLoading.value = true
@@ -864,27 +794,6 @@ function onPickerOpen() {
   if (knowledgeBases.value.length === 0) loadKnowledgeBases()
   loadSkills()
   if (agents.value.length === 0) loadAgents()
-}
-
-/* ---------- 历史摘要 (V3.4) ---------- */
-
-/**
- * 读某个会话的摘要。
- * <p>回填前必须校验「回来时这个 id 还是当前会话」: 快速连点两个会话时, 先发的请求可能后到,
- * 把 A 的摘要写到 B 的卡片上 —— 而这个错误的摘要用户会当成真的(它决定模型记得什么)。
- * 与流式输出用 streamSessionId 做归属判断是同一个道理。
- */
-async function loadSummary(sessionId) {
-  if (!sessionId) { summaryView.value = null; return }
-  try {
-    const view = await getSessionSummary(sessionId)
-    if (currentSessionId.value !== sessionId) return
-    summaryView.value = view
-  } catch (e) {
-    // 摘要读不到不影响对话: 面板那块直接不显示即可
-    console.error('加载历史摘要失败', e)
-    if (currentSessionId.value === sessionId) summaryView.value = null
-  }
 }
 
 /**
@@ -964,9 +873,8 @@ async function newSession(plan = false, workspaceId = '') {
   if (selectedKbIds.value.length) {
     setSessionKnowledgeBases(s.id, [...selectedKbIds.value]).catch(() => {})
   }
-  // 新会话没有快照与摘要: 清空而不是沿用上一个会话的
+  // 新会话没有上下文用量快照: 清空而不是沿用上一个会话的
   contextUsage.value = null
-  summaryView.value = null
 }
 
 /** 新建计划会话: 建完直接进会话, 提示用户先说需求(模型只会出计划) */
@@ -1051,9 +959,8 @@ async function switchSession(id) {
   if (isNarrow()) sidebarCollapsed.value = true
   currentSessionId.value = id
   messages.value = await getMessages(id)
-  // 占用与摘要都按会话独立, 切过去就要换成这个会话的
+  // 占用按会话独立, 切过去就要换成这个会话的
   loadContextUsage(id)
-  loadSummary(id)
   loadTodos()
   // 挂起中的命令属于会话: 切过来就要看到(可能是十分钟前挂起的)
   loadPendingApprovals(id)
@@ -1147,11 +1054,10 @@ function onSessionRemoved(id) {
     currentSessionId.value = null
     messages.value = []
     contextWarning.value = null
-    // 会话级派生状态必须一起清: 清单/占用/摘要都不是全局的。
+    // 会话级派生状态必须一起清: 清单/占用都不是全局的。
     // 漏掉清单时, 删掉最后一个对话后空态页面仍挂着上一个会话的任务进度条
     resetTodos()
     contextUsage.value = null
-    summaryView.value = null
   }
 }
 
@@ -1407,27 +1313,6 @@ const rows = computed(() => {
  */
 const turnMessages = computed(() => turnMessagesOf(orderedMessages.value))
 
-/**
- * 轮次 = 用户<b>真正发起</b>的提问次数。
- * <p>
- * 不按 user 消息条数算：回答提问卡片（"邵阳"）也是一条 user 消息，但它属于上一轮的追问，
- * 按条数就会把一次交互算成两轮。反过来，也不按消息区的块数（{@code rows.length}）算 ——
- * 一次交互本来就是"用户气泡 + AI 块"两块，块数天然是轮次的两倍。
- * <p>
- * 口径：user 消息里，凡是紧跟在 ask 之后的（{@link isAskAnswerIn}）都不计，
- * 于是"问天气 → 卡片问城市 → 答邵阳 → 多云"= 1 轮。
- */
-const turns = computed(() => {
-  const list = orderedMessages.value
-  let n = 0
-  for (let i = 0; i < list.length; i++) {
-    if (list[i]?.role !== 'user') continue
-    if (isAskAnswerIn(list, i)) continue
-    n++
-  }
-  return n
-})
-
 /** row 的主消息：提问轮有后续回答时用回答那条（操作/反馈/seq 都该落在它身上） */
 function rowMessage(row) {
   return row.type === 'ask' ? (row.follow || row.ask) : row.msg
@@ -1504,7 +1389,6 @@ const {
   scrollBottom: () => scrollBottom(),
   loadTodos,
   loadSessions,
-  loadSummary,
   loadPendingApprovals,
   // 追问建议: 一轮正常结束后异步请求。可选回调 —— composable 不认识这个功能时什么都不发生
   onRoundDone: ({ sessionId }) => requestFollowUps(sessionId)

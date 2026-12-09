@@ -97,14 +97,21 @@ test('opIdsOfMessages 取多条消息的并集（一轮可能落成两条 assist
   assert.deepEqual(opIdsOfMessages(null), [])
 })
 
-test('mimeOf 给内联渲染的格式真实 MIME，其余交回空串', () => {
+test('mimeOf 给浏览器能内联打开的格式真实 MIME，其余交回空串', () => {
   assert.equal(mimeOf('report/季度汇总.pdf'), 'application/pdf')
   assert.equal(mimeOf('a.PNG'), 'image/png')
   assert.equal(mimeOf('a.jpg'), 'image/jpeg')
   assert.equal(mimeOf('a.svg'), 'image/svg+xml')
-  // 文本/未知类型不必贴 MIME：它们本来就不走 img/iframe
-  assert.equal(mimeOf('a.md'), '')
+  // 文本/代码/表格统一 text/plain：text/markdown、text/csv 会被浏览器当下载
+  assert.equal(mimeOf('a.md'), 'text/plain;charset=utf-8')
+  assert.equal(mimeOf('a.json'), 'text/plain;charset=utf-8')
+  assert.equal(mimeOf('a.csv'), 'text/plain;charset=utf-8')
+  assert.equal(mimeOf('a.java'), 'text/plain;charset=utf-8')
+  // 没有渲染器的类型，点了只能下载
   assert.equal(mimeOf('a.xlsx'), '')
+  assert.equal(mimeOf('a.docx'), '')
+  assert.equal(mimeOf('a.zip'), '')
+  assert.equal(mimeOf('a.mp4'), '')
   assert.equal(mimeOf(''), '')
 })
 

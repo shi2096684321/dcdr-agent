@@ -89,13 +89,25 @@ export function kindOf(path) {
   return KIND_BY_EXT[extOf(path)] || 'file'
 }
 
-/** 需要内联渲染的格式 → 真实 MIME。其余类型不必列：它们本来就走"下载" */
+/**
+ * 浏览器能内联打开的格式 → 真实 MIME。其余类型不必列：它们没有渲染器，只能下载。
+ * <p>文本/代码/表格不逐个列，统一由 mimeOf 兜底成 `text/plain;charset=utf-8` ——
+ * `text/markdown`、`text/csv` 这类 MIME 浏览器会当下载处理，只有 text/plain 才当场显示原文。
+ */
 const MIME_BY_EXT = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
   webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp',
   ico: 'image/x-icon', avif: 'image/avif',
   pdf: 'application/pdf'
 }
+
+/**
+ * 可以当纯文本打开的 kind。
+ * <p>按 kind 判而不是逐个扩展名列 MIME：代码类有 30+ 个扩展名，
+ * 列两遍迟早漏一个 —— kind 表是唯一真值源。
+ */
+const TEXT_KINDS = new Set(['markdown', 'text', 'code', 'table'])
+const TEXT_MIME = 'text/plain;charset=utf-8'
 
 /**
  * 内联预览用的 MIME。
@@ -105,9 +117,15 @@ const MIME_BY_EXT = {
  * 但 `<iframe src=blobURL>` 拿到 octet-stream 会当成下载请求、**PDF 直接白屏** ——
  * 浏览器内置 PDF 阅读器只认 `application/pdf`。`<img>` 碰巧靠内容嗅探能显示，
  * 让人误以为"换了 blob URL 就够了"。
+ *
+ * <p>文本/代码/表格统一给 text/plain：它们没有专门的渲染器，但浏览器能当纯文本显示，
+ * 比"点开变成下载"更符合预期。
  */
 export function mimeOf(path) {
-  return MIME_BY_EXT[extOf(path)] || ''
+  const ext = extOf(path)
+  const type = MIME_BY_EXT[ext]
+  if (type) return type
+  return TEXT_KINDS.has(KIND_BY_EXT[ext]) ? TEXT_MIME : ''
 }
 
 export function metaOf(kind) {

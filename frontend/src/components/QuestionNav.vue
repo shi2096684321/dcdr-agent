@@ -90,10 +90,11 @@ onUnmounted(() => { if (closeTimer) clearTimeout(closeTimer) })
 </script>
 
 <style scoped>
-/* 停靠在消息区右侧的竖中线上: 按钮在此, 面板以它为锚向左浮出, 不参与布局 */
+/* 贴着 900px 消息列的右缘，而不是整个对话区的最右边：
+   right = (对话区宽度 - 消息列宽) / 2 - 按钮宽 - 间隙；窄屏用 10px 兜底 */
 .qnav-dock {
   position: absolute;
-  right: 10px;
+  right: max(10px, calc(50% - 484px));
   top: 50%;
   transform: translateY(-50%);
   z-index: 6;

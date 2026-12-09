@@ -5,9 +5,8 @@
 
       <div v-else-if="error" class="ap-state ap-error">
         <p>{{ error }}</p>
-        <div class="ap-actions">
-          <button v-if="canDownload" type="button" class="ap-btn" @click="$emit('download', item)">下载原文件</button>
-          <button v-if="canRetry" type="button" class="ap-btn" @click="reload">重试</button>
+        <div v-if="canRetry" class="ap-actions">
+          <button type="button" class="ap-btn" @click="reload">重试</button>
         </div>
       </div>
 
@@ -58,8 +57,7 @@
         <ArtifactText v-else-if="previewType === 'text'" :text="text || ''" :path="item.path" />
 
         <div v-else-if="previewType === 'fallback'" class="ap-state">
-          <p>{{ meta.label }} 暂不支持内联预览。下载原文件用本机应用打开，体验一样。</p>
-          <button type="button" class="ap-btn" @click="$emit('download', item)">下载原文件</button>
+          <p>{{ meta.label }} 暂不支持内联预览。可用上方按钮在新窗口打开，或打开文件所在文件夹。</p>
         </div>
 
         <div v-else class="ap-state"><p>这个文件没有可预览的内容。</p></div>
@@ -116,7 +114,7 @@ const props = defineProps({
   diffMode: { type: String, default: 'inline' }
 })
 
-defineEmits(['update:diffMode', 'update:contentView', 'download'])
+defineEmits(['update:diffMode', 'update:contentView'])
 
 const { renderMarkdown } = useMarkdown()
 
@@ -126,7 +124,7 @@ const error = ref('')
 const imgSize = ref(null)
 const copied = ref(false)
 let copyTimer = null
-/** 错误分类：决定给什么补救动作（下载 / 重试），不是只换一句文案 */
+/** 错误分类：决定给什么补救动作（重试），不是只换一句文案 */
 const errorKind = ref('')
 const text = ref(null)
 /** `/changes` 返回的单个 FileChange: diff 行在 `diff` 字段, 增删数在顶层(不要包成 {lines}) */
@@ -157,9 +155,6 @@ const mdHtml = computed(() => (text.value ? renderMarkdown(text.value) : ''))
 const emptyText = computed(
   () => text.value === '' && previewType.value !== 'fallback' && !mediaKind.value
 )
-
-/** 只有"文件本身没问题、只是这里看不了"的错误才值得给下载入口 */
-const canDownload = computed(() => errorKind.value === 'tooLarge' || errorKind.value === 'binary')
 
 /** 过大 / 二进制重试一百次也是同一个结果，不给这个按钮 */
 const canRetry = computed(
@@ -242,7 +237,7 @@ function classify(e) {
   const code = e?.code
   const msg = e?.message || ''
   if (code === 413 || msg.includes('过大')) {
-    return { kind: 'tooLarge', text: '文件超过预览上限（默认 2MB），下载后用本机应用打开。' }
+    return { kind: 'tooLarge', text: '文件超过预览上限（默认 2MB），可用上方「新窗口打开」查看。' }
   }
   if (code === 404 || msg.includes('不存在')) {
     return { kind: 'notFound', text: '文件不存在或已被移走（可能刚被删除、重命名）。' }
@@ -279,7 +274,7 @@ async function load() {
       if (view?.binary) {
         // 后端判定为二进制却不属于已知媒体类型：不给半个乱码屏幕
         errorKind.value = 'binary'
-        error.value = '这是二进制文件，无法作为文本显示。'
+        error.value = '这是二进制文件，无法作为文本显示。可用上方「新窗口打开」或打开所在文件夹。'
         return
       }
       text.value = view?.text ?? ''
