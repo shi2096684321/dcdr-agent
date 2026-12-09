@@ -654,19 +654,19 @@ defineExpose({ refresh: load })
 .wc-tbl .sign { display: inline-block; width: 1.1em; color: var(--dcdr-code-dim); }
 .wc-tbl .code { padding-left: 2px; }
 
-/* 正负行：颜色 + 底色双重区分，不只靠颜色 */
+/* 正负行：颜色 + 底色双重区分；用 diff 专用令牌，避免浅色主题下深色代码底上看不清 */
 .wc-tbl .r-add .code,
 .wc-tbl .code.c-add {
-  color: var(--dcdr-success);
-  background: color-mix(in srgb, var(--dcdr-success) 12%, transparent);
+  color: var(--dcdr-diff-add-fg);
+  background: var(--dcdr-diff-add-bg);
 }
 .wc-tbl .r-del .code,
 .wc-tbl .code.c-del {
-  color: var(--dcdr-danger);
-  background: color-mix(in srgb, var(--dcdr-danger) 12%, transparent);
+  color: var(--dcdr-diff-del-fg);
+  background: var(--dcdr-diff-del-bg);
 }
-.wc-tbl .r-add .sign, .wc-tbl .code.c-add .sign { color: var(--dcdr-success); }
-.wc-tbl .r-del .sign, .wc-tbl .code.c-del .sign { color: var(--dcdr-danger); }
+.wc-tbl .r-add .sign, .wc-tbl .code.c-add .sign { color: var(--dcdr-diff-add-fg); }
+.wc-tbl .r-del .sign, .wc-tbl .code.c-del .sign { color: var(--dcdr-diff-del-fg); }
 
 /* 折叠条：一眼看出"这里还有内容没显示"，且可点开 */
 .skip-cell {

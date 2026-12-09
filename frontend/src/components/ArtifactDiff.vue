@@ -140,21 +140,22 @@ const sideRows = computed(() => {
 .ad-sign { display: inline-block; width: 1.1em; color: var(--dcdr-code-dim); }
 .ad-code { padding-left: 3px; }
 
-/* 颜色 + 底色双重区分：只看色相的话，色弱用户分不出增删 */
+/* 颜色 + 底色双重区分：只看色相的话，色弱用户分不出增删。
+   用 diff 专用令牌而不是 success/danger：这两个色会随主题翻转，浅色主题下压在深色代码底上看不清 */
 .ad-tbl tr.r-add .ad-code,
 .ad-tbl .ad-code.c-add {
-  color: var(--dcdr-success);
-  background: color-mix(in srgb, var(--dcdr-success) 12%, transparent);
+  color: var(--dcdr-diff-add-fg);
+  background: var(--dcdr-diff-add-bg);
 }
 
 .ad-tbl tr.r-del .ad-code,
 .ad-tbl .ad-code.c-del {
-  color: var(--dcdr-danger);
-  background: color-mix(in srgb, var(--dcdr-danger) 12%, transparent);
+  color: var(--dcdr-diff-del-fg);
+  background: var(--dcdr-diff-del-bg);
 }
 
-.ad-tbl tr.r-add .ad-sign { color: var(--dcdr-success); }
-.ad-tbl tr.r-del .ad-sign { color: var(--dcdr-danger); }
+.ad-tbl tr.r-add .ad-sign { color: var(--dcdr-diff-add-fg); }
+.ad-tbl tr.r-del .ad-sign { color: var(--dcdr-diff-del-fg); }
 
 .ad-skip,
 .ad-hunk {

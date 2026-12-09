@@ -1,0 +1,14 @@
+/**
+ * diff 增删行配色（产物改动 / 工作区改动共用）。
+ *
+ * <p>为什么不放 theme.css：diff 与代码块一样<b>恒为深色底</b>，而 theme.css 里的
+ * success / danger 会随主题翻转 —— 浅色主题下它们是深绿/深红，压在 #0b101c 上
+ * 对比度只有 3 左右，小字基本看不清。这里固定给深底上的亮色，两套主题共用。
+ * 单独成文件而不是塞进 base.css：它是 diff 专用语义，不参与页面通用配色。
+ */
+:root {
+  --dcdr-diff-add-fg: #6ee7a8;
+  --dcdr-diff-add-bg: rgba(110, 231, 168, 0.16);
+  --dcdr-diff-del-fg: #ff9fb0;
+  --dcdr-diff-del-bg: rgba(255, 159, 176, 0.16);
+}
